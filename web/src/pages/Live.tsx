@@ -4,7 +4,7 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { Card } from '../components/ui/Card'
 import { Diamond } from '../record/Diamond'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BOARD, CountLights, LineScoreBoard, type BoardTeam } from '../components/ui/Scoreboard'
+import { BOARD, CountLights, OutfieldLineScore, type BoardTeam } from '../components/ui/Scoreboard'
 import { TeamLogo } from '../components/ui/TeamLogo'
 import { oppErrorCount, ourErrorCount } from '../data/errors'
 import { OppMark } from '../components/ui/GameCard'
@@ -78,7 +78,7 @@ function IdleCard({ error, next, last }: { error: string | null; next?: Game; la
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start">
         {last && usTeam && oppTeam && (
           <section aria-label="最近一場" className="@container relative overflow-hidden rounded-[var(--radius)]"
-            style={{ background: `linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 30%), ${BOARD.bg}`, color: BOARD.ink, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), 0 22px 50px -20px rgba(0,0,0,0.55)' }}>
+            style={{ background: `linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 30%), ${BOARD.bg}`, color: BOARD.ink, fontFamily: 'var(--font-sans)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), 0 22px 50px -20px rgba(0,0,0,0.55)' }}>
             <div className="flex items-center gap-3 px-4 @xl:px-6 h-12 border-b text-[13px]" style={{ borderColor: BOARD.line }}>
               <span className="figure font-bold tracking-[0.1em] shrink-0" style={{ color: BOARD.muted }}>FINAL</span>
               <span className="min-w-0 truncate" style={{ color: BOARD.muted }}>{[dayText(last.game.date), last.game.tournament, last.game.venue].filter(Boolean).join('・')}</span>
@@ -88,7 +88,7 @@ function IdleCard({ error, next, last }: { error: string | null; next?: Game; la
               {team(weTop ? oppTeam : usTeam, weTop ? lost : won)}
               <span className="sr-only">{resultText(last.result)} {last.runsUs}:{last.runsOpp}</span>
             </div>
-            <LineScoreBoard bare compact className="border-t" innings={Math.max(last.lineUs.length, last.lineOpp.length, last.game.innings ?? 0)} top={weTop ? usTeam : oppTeam} bottom={weTop ? oppTeam : usTeam} />
+            <OutfieldLineScore className="border-t px-2 @4xl:px-5 py-2" accent={BOARD_ACCENT} innings={Math.max(last.lineUs.length, last.lineOpp.length, last.game.innings ?? 0)} top={weTop ? usTeam : oppTeam} bottom={weTop ? oppTeam : usTeam} />
             <div className="px-4 @xl:px-6 py-4 border-t" style={{ borderColor: BOARD.line }}>
               <Link to={`/games?game=${encodeURIComponent(last.game.id)}`} className="press flex items-center justify-center h-11 rounded-full text-[14px] font-bold" style={{ background: BOARD_ACCENT, color: BOARD.bg }}>看這場的成績</Link>
             </div>
@@ -135,9 +135,9 @@ export function LivePage() {
   return <LiveBoard live={live} error={error} />
 }
 
-// the board is always dark: the team colour is lifted toward the board's ink so a navy or a dark amber still glows
-const BOARD_ACCENT = 'color-mix(in srgb, var(--accent) 62%, #f3efe7)'
-const LED_DOTS = 'radial-gradient(rgba(255,255,255,0.055) 0.9px, transparent 1.3px)'
+// the board is always dark: the team's colour for dark surfaces (teamDefaults accentDark — 霸龍's gold, the 校隊's light
+// blue, the 系隊's amber), a little toward the board's ink (2026-11-28: the light-mode navy mixed in read grey on the board)
+const BOARD_ACCENT = `color-mix(in srgb, ${TEAM.accentDark} 80%, ${BOARD.ink})`
 /** One character per pitch, so a called strike (好) and a whiff (空) differ in words, not only in colour. */
 const PITCH_COLOR: Record<string, string> = { B: BOARD.ball, S: BOARD.strike, CS: BOARD.strike, SS: BOARD.out, F: BOARD.strike, IP: BOARD.ink }
 /** A runner play between pitches, as one character between the squares (its title is the whole sentence). */
@@ -184,16 +184,29 @@ function BoardPitches({ pitches, plays, big, speeds }: { pitches: string[]; play
   )
 }
 
-/** One team's row of the scorebug: mark, name, ▶ when at bat, the runs lit up in their own column. */
-function TeamRow({ name, mark, runs, us, batting, big, tight }: { name: string; mark: ReactNode; runs: number; us: boolean; batting: boolean; big: boolean; tight: boolean }) {
+/**
+ * One team of the face-off (2026-11-28 scoreboard E): a column — mark, name, score — (larger from @2xl), and from a board 1500 px
+ * wide (大螢幕 on a wide screen: room for 「喝FIN就好BA」 beside the score) a row toward the middle, the score nearest the
+ * bases (away: name, mark, score; home: score, mark, name). The side at bat says so and has a lit bar under its score.
+ */
+function FaceTeam({ name, mark, runs, us, batting, side, big, tight }: { name: string; mark: (size: number) => ReactNode; runs: number; us: boolean; batting: boolean; side: 'left' | 'right'; big: boolean; tight: boolean }) {
+  const right = side === 'right'
   return (
-    <div className={cx('flex items-center min-w-0', big ? 'gap-3 @xl:gap-4' : 'gap-1.5 @xl:gap-3', big ? '' : 'h-11 @xl:h-[84px]')}>
-      {mark}
-      <span className={cx('min-w-0 truncate font-semibold', big ? 'text-[28px]' : 'text-[15px] @xl:text-[20px]')} style={{ color: us ? BOARD_ACCENT : BOARD.ink }}>{name}</span>
-      <span aria-label={batting ? '進攻中' : undefined} className={cx('shrink-0', big ? 'text-[16px]' : 'text-[10px] @xl:text-[12px]')} style={{ color: BOARD.strike, visibility: batting ? 'visible' : 'hidden' }}>▶</span>
-      <span className={cx('figure ml-auto shrink-0 font-bold leading-none tabular-nums text-right', big ? (tight ? 'text-[112px] @xl:text-[136px]' : 'text-[120px] @xl:text-[180px]') : 'min-w-7 pl-1 @xl:min-w-20 text-[40px] @xl:text-[84px]')}
-        style={{ color: BOARD.ink, textShadow: us ? `0 0 24px color-mix(in srgb, ${BOARD_ACCENT} 55%, transparent)` : '0 0 18px rgba(243,239,231,0.18)' }}>
-        <RollingNumber text={String(runs)} />
+    <div className={cx('min-w-0 flex flex-col items-center gap-1.5 @2xl:gap-2.5 @min-[1500px]:gap-6', right ? '@min-[1500px]:flex-row-reverse' : '@min-[1500px]:flex-row', '@min-[1500px]:justify-end')}>
+      <div className={cx('min-w-0 max-w-full flex flex-col items-center', right ? '@min-[1500px]:items-start' : '@min-[1500px]:items-end')}>
+        <span className={cx('max-w-full truncate font-semibold leading-tight', big ? 'text-[24px] @2xl:text-[34px] @min-[1500px]:text-[40px]' : 'text-[15px] @2xl:text-[22px] @4xl:text-[26px] @min-[1500px]:text-[30px]')} style={{ color: us ? BOARD_ACCENT : BOARD.ink }}>{name}</span>
+        <span aria-label={batting ? '進攻中' : undefined} className={cx('whitespace-nowrap', big ? 'text-[14px] @min-[1500px]:text-[18px]' : 'text-[11px] @2xl:text-[13px] @min-[1500px]:text-[14px]')} style={{ color: BOARD.strike, visibility: batting ? 'visible' : 'hidden' }}>▶ 進攻中</span>
+      </div>
+      <span className="order-first @min-[1500px]:order-none shrink-0">
+        <span className="@2xl:hidden">{mark(big ? 52 : 40)}</span>
+        <span className="hidden @2xl:inline-flex">{mark(big ? 84 : 64)}</span>
+      </span>
+      <span className="flex flex-col items-center gap-1.5 @min-[1500px]:gap-2">
+        <span className={cx('figure font-bold leading-[0.82] tabular-nums', big ? (tight ? 'text-[96px] @2xl:text-[140px] @min-[1500px]:text-[160px]' : 'text-[110px] @2xl:text-[170px] @min-[1500px]:text-[210px]') : 'text-[64px] @2xl:text-[120px] @min-[1500px]:text-[150px]')}
+          style={{ color: BOARD.ink }}>
+          <RollingNumber text={String(runs)} />
+        </span>
+        <span aria-hidden className={cx('rounded-full', big ? 'h-1.5 w-12 @min-[1500px]:w-20' : 'h-1 w-9 @2xl:w-14 @min-[1500px]:w-16')} style={{ background: batting ? BOARD.strike : 'transparent', boxShadow: batting ? `0 0 10px color-mix(in srgb, ${BOARD.strike} 70%, transparent)` : undefined }} />
       </span>
     </div>
   )
@@ -398,46 +411,38 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   const closeBig = () => { setBig(false); if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined) }
 
   const line = BOARD.line
-  const meta = [s.game.tournament, s.game.venue, live.by && `紀錄 ${live.by}`, s.firstPitchAt && `${hhmm(s.firstPitchAt)} 開賽`].filter(Boolean).join('・')
-  const markSize = big ? 34 : 22
+  const where = [s.game.tournament, s.game.venue].filter(Boolean).join('・')
+  const meta = [live.by && `紀錄 ${live.by}`, s.firstPitchAt && `${hhmm(s.firstPitchAt)} 開賽`].filter(Boolean).join('・')
   const board = (
     <div className={cx('@container relative overflow-hidden', big ? 'rounded-[22px] min-h-full flex flex-col' : 'rounded-[var(--radius)]')}
-      style={{ background: `linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 30%), ${BOARD.bg}`, color: BOARD.ink, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), inset 0 0 0 1px rgba(255,255,255,0.06), 0 22px 50px -20px rgba(0,0,0,0.55)' }}>
-      <div aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: LED_DOTS, backgroundSize: '4px 4px' }} />
+      style={{ background: `linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 30%), ${BOARD.bg}`, color: BOARD.ink, fontFamily: 'var(--font-sans)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), inset 0 0 0 1px rgba(255,255,255,0.06), 0 22px 50px -20px rgba(0,0,0,0.55)' }}>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-40" style={{ background: `radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, ${BOARD_ACCENT} 14%, transparent), transparent 70%)` }} />
-      {/* A: LIVE, the inning, the last update, 大螢幕 */}
+      {/* A: LIVE, where, the last update, 大螢幕 (the inning sits in the middle of the face-off) */}
       <div className={cx('relative flex items-center gap-3 px-3 @xl:px-6 border-b', big ? 'h-14' : 'h-12')} style={{ borderColor: line }}>
         <span className="inline-flex items-center gap-1.5 text-[12px] font-bold tracking-[0.14em] shrink-0" style={{ color: BOARD.out }}>
           <span className="relative inline-flex size-2"><span className={cx('absolute inset-0 rounded-full', !reduced && 'animate-ping')} style={{ background: BOARD.out, opacity: 0.6 }} /><span className="relative size-2 rounded-full" style={{ background: BOARD.out }} /></span>LIVE
         </span>
-        <span className={cx('figure font-bold whitespace-nowrap tabular-nums', big ? 'text-[26px]' : 'text-[15px]')} aria-label={`第 ${s.inning} 局${s.half === 'top' ? '上' : '下'}`}>
-          {ended || !inPlay ? '比賽結束' : <><span style={{ color: BOARD.strike }}>{s.half === 'top' ? '▲' : '▼'}</span>{boardInning(s.inning, s.half)}</>}
-        </span>
-        <span className="ml-auto figure text-[12px] tabular-nums whitespace-nowrap" style={{ color: BOARD.muted }}>{error ? '重新連線中…' : `${hhmm(live.updatedAt)} 更新`}</span>
+        {where && <span className={cx('min-w-0 truncate', big ? 'text-[15px]' : 'text-[12px] @4xl:text-[14px]')} style={{ color: BOARD.muted }}>{where}</span>}
+        <span className="ml-auto figure text-[12px] @4xl:text-[14px] tabular-nums whitespace-nowrap" style={{ color: BOARD.muted }}>{error ? '重新連線中…' : `${hhmm(live.updatedAt)} 更新`}</span>
         <button type="button" onClick={big ? closeBig : openBig} aria-label={big ? '離開大螢幕' : '大螢幕'} title={big ? '離開大螢幕（Esc）' : '全螢幕投影在球場'}
           className="inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2 rounded-[8px] text-[12px] font-medium cursor-pointer transition-colors hover:bg-white/10 shrink-0" style={{ color: BOARD.ink, boxShadow: `inset 0 0 0 1px ${line}` }}>
           {big ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}{!narrow && <span>{big ? '離開大螢幕' : '大螢幕'}</span>}
         </button>
       </div>
-      {/* B: the scorebug — away team on top, then home; the bases and S/B/O on the right */}
-      <div className={cx('relative grid items-center gap-x-2 px-3 @xl:px-6', big ? 'grid-cols-1 @xl:grid-cols-[minmax(0,1fr)_auto] gap-y-3 @xl:gap-x-10' : 'grid-cols-[minmax(0,1fr)_120px] @xl:grid-cols-[minmax(0,1fr)_250px] @xl:gap-x-8', big ? (tight ? 'py-3 flex-1' : 'py-6 @xl:py-10 flex-1') : 'py-2 @xl:py-4')}>
-        <div className={cx('min-w-0 flex flex-col', big ? 'gap-2 @xl:gap-4 w-full max-w-[52rem] justify-self-center' : '')}>
-          <TeamRow name={top.name} mark={top.us ? markUs(markSize) : markOpp(markSize)} runs={top.r} us={!!top.us} batting={s.half === 'top'} big={big} tight={tight} />
-          <TeamRow name={bottom.name} mark={bottom.us ? markUs(markSize) : markOpp(markSize)} runs={bottom.r} us={!!bottom.us} batting={s.half === 'bottom'} big={big} tight={tight} />
+      {/* B: the face-off (scoreboard E) — away | the inning, the bases, S/B/O | home */}
+      <div className={cx('relative grid items-center grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] gap-2 px-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(220px,auto)_minmax(0,1fr)] @2xl:gap-6 @2xl:px-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(280px,auto)_minmax(0,1fr)] @4xl:px-12', big ? '@min-[1500px]:grid-cols-[minmax(0,1fr)_minmax(380px,auto)_minmax(0,1fr)] @min-[1500px]:gap-10 @min-[1500px]:px-16 flex-1' : '@min-[1500px]:grid-cols-[minmax(0,1fr)_minmax(320px,auto)_minmax(0,1fr)] @min-[1500px]:gap-7 @min-[1500px]:px-14', big ? (tight ? 'py-3' : 'py-6 @2xl:py-10') : 'py-4 @2xl:py-8')}>
+        <FaceTeam side="left" name={top.name} mark={top.us ? markUs : markOpp} runs={top.r} us={!!top.us} batting={inPlay && s.half === 'top'} big={big} tight={tight} />
+        <div className="flex flex-col items-center gap-1.5 @2xl:gap-3 @2xl:py-1 @2xl:border-x @2xl:px-6" style={{ borderColor: 'rgba(255,255,255,0.10)' }}>
+          <span className={cx('figure font-bold whitespace-nowrap tabular-nums leading-none', big ? 'text-[24px] @2xl:text-[38px] @min-[1500px]:text-[44px]' : 'text-[18px] @2xl:text-[30px] @min-[1500px]:text-[34px]')} aria-label={`第 ${s.inning} 局${s.half === 'top' ? '上' : '下'}`}>
+            {ended || !inPlay ? '比賽結束' : <><span style={{ color: BOARD.strike }}>{s.half === 'top' ? '▲' : '▼'}</span>{boardInning(s.inning, s.half)}</>}
+          </span>
+          <span className="@2xl:hidden"><Diamond runners={s.runners} size={big ? 96 : 74} onBoard /></span>
+          <span className="hidden @2xl:inline-flex"><Diamond runners={s.runners} size={big ? (tight ? 130 : 180) : 140} onBoard /></span>
+          {/* (the wrappers hide one of the two: CountLights' own inline-flex would win over a hidden passed to it) */}
+          <span className="@2xl:hidden"><CountLights balls={c.balls} strikes={c.strikes} outs={s.outs} order="SBO" size={big ? 'md' : 'sm'} onBoard /></span>
+          <span className="hidden @2xl:inline-flex"><CountLights inline balls={c.balls} strikes={c.strikes} outs={s.outs} order="SBO" size="lg" onBoard /></span>
         </div>
-        <div className={cx('flex items-center justify-end', big ? 'justify-center gap-6' : 'gap-2 @xl:gap-4')}>
-          {big ? (
-            <>
-              <Diamond runners={s.runners} size={tight ? 96 : 150} onBoard />
-              <CountLights balls={c.balls} strikes={c.strikes} outs={s.outs} order="SBO" size="lg" onBoard />
-            </>
-          ) : (
-            <>
-              <span className="inline-flex @xl:hidden items-center gap-1.5"><Diamond runners={s.runners} size={56} onBoard /><CountLights balls={c.balls} strikes={c.strikes} outs={s.outs} order="SBO" size="sm" onBoard /></span>
-              <span className="hidden @xl:inline-flex items-center gap-5"><Diamond runners={s.runners} size={118} onBoard /><CountLights balls={c.balls} strikes={c.strikes} outs={s.outs} order="SBO" size="lg" onBoard /></span>
-            </>
-          )}
-        </div>
+        <FaceTeam side="right" name={bottom.name} mark={bottom.us ? markUs : markOpp} runs={bottom.r} us={!!bottom.us} batting={inPlay && s.half === 'bottom'} big={big} tight={tight} />
         <AnimatePresence>
           {flash && (
             <motion.div key={flash.key} role="status" className="absolute inset-0 grid place-items-center pointer-events-none"
@@ -449,8 +454,8 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
           )}
         </AnimatePresence>
       </div>
-      {/* C: the line score — marks instead of names, R H E always on screen */}
-      <LineScoreBoard bare compact className="relative border-t" innings={ended ? Math.max(s.inning - 1, s.game.innings ?? 0) : n} current={ended ? undefined : { inning: s.inning, half: s.half }} top={top} bottom={bottom} />
+      {/* C: the line score as the outfield board (scoreboard F) — R H E always on screen */}
+      <OutfieldLineScore className="relative border-t px-1.5 @4xl:px-8 py-2 @4xl:py-4" big={big} accent={BOARD_ACCENT} innings={ended ? Math.max(s.inning - 1, s.game.innings ?? 0) : n} current={ended ? undefined : { inning: s.inning, half: s.half }} top={top} bottom={bottom} />
       {/* D: the matchup — 大螢幕 only: on the page it is the 本打席 card under the board (2026-11-28 redesign A+D) */}
       {big && <div className="relative border-t" style={{ borderColor: line }}>
         {!inPlay ? (
@@ -626,7 +631,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
       <button type="button" onClick={() => boardRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })}
         aria-label={`比分 ${top.name} ${top.r} 比 ${bottom.name} ${bottom.r}，${inPlay ? boardInning(s.inning, s.half) : '比賽結束'}，回到計分板`}
         className="pointer-events-auto w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-stretch h-14 rounded-[14px] overflow-hidden text-left cursor-pointer"
-        style={{ background: BOARD.bg, color: BOARD.ink, boxShadow: '0 10px 24px -12px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.06)' }}>
+        style={{ background: BOARD.bg, color: BOARD.ink, fontFamily: 'var(--font-sans)', boxShadow: '0 10px 24px -12px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.06)' }}>
         {[top, bottom].map((t, i) => (
           <span key={i} aria-hidden className="flex items-center gap-2 px-3 min-w-0" style={(i === 0) === (s.half === 'top') && inPlay ? { background: `color-mix(in srgb, ${BOARD_ACCENT} 16%, transparent)` } : undefined}>
             {t.us ? markUs(22) : markOpp(22)}

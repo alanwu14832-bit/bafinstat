@@ -8,13 +8,13 @@ export const BOARD = {
 }
 
 /** The classic B / S / O lights: three balls, two strikes, two outs. `order="SBO"` (即時比分) puts strikes first, the CPBL board's order. */
-export function CountLights({ balls, strikes, outs, size = 'md', onBoard, className, order = 'BSO' }: { balls: number; strikes: number; outs: number; size?: 'sm' | 'md' | 'lg'; onBoard?: boolean; className?: string; order?: 'BSO' | 'SBO' }) {
+export function CountLights({ balls, strikes, outs, size = 'md', onBoard, className, order = 'BSO', inline = false }: { balls: number; strikes: number; outs: number; size?: 'sm' | 'md' | 'lg'; onBoard?: boolean; className?: string; order?: 'BSO' | 'SBO'; /** the three rows side by side (即時比分's board, 2026-11-28) */ inline?: boolean }) {
   const dot = size === 'lg' ? 'size-3.5' : size === 'sm' ? 'size-2' : 'size-2.5'
   const text = size === 'lg' ? 'text-[13px]' : 'text-[11px]'
   const off = onBoard ? BOARD.off : 'var(--surface-3)'
   const row = (label: string, n: number, max: number, color: string) => (
     <div key={label} className="flex items-center gap-1.5" aria-label={`${label} ${n}`}>
-      <span className={cx('w-3 font-semibold tabular-nums', text)} style={{ color: onBoard ? BOARD.muted : 'var(--muted)' }}>{label}</span>
+      <span className={cx('figure w-3 font-semibold tabular-nums', text)} style={{ color: onBoard ? BOARD.muted : 'var(--muted)' }}>{label}</span>
       {Array.from({ length: max }, (_, i) => (
         <span key={i} className={cx('rounded-full transition-colors duration-[var(--dur-fast)]', dot)} style={{ background: i < n ? color : off, boxShadow: i < n ? `0 0 6px ${color}66` : undefined }} />
       ))}
@@ -22,7 +22,7 @@ export function CountLights({ balls, strikes, outs, size = 'md', onBoard, classN
   )
   const b = row('B', Math.min(balls, 3), 3, BOARD.ball), st = row('S', Math.min(strikes, 2), 2, BOARD.strike)
   return (
-    <div className={cx('inline-flex flex-col gap-1', className)} role="group" aria-label="球數">
+    <div className={cx('inline-flex', inline ? cx('flex-row items-center', size === 'lg' ? 'gap-5' : 'gap-3') : 'flex-col gap-1', className)} role="group" aria-label="球數">
       {order === 'SBO' ? [st, b] : [b, st]}
       {row('O', Math.min(outs, 2), 2, BOARD.out)}
     </div>
@@ -94,6 +94,68 @@ export function LineScoreBoard({ top, bottom, innings, current, showErrors = tru
   )
   if (bare) return <div className={className} style={{ color: BOARD.ink, borderColor: BOARD.line }}>{table}</div>
   return <BoardTray className={className}>{table}</BoardTray>
+}
+
+/**
+ * The line score as the outfield board (即時比分, 2026-11-28 scoreboard E+F): a boxed cell per inning with big figures, the
+ * inning in play lit, R in the team colour (`accent`), H and E beside it. On a narrow board the innings scroll and the
+ * mark and R H E stay put (sticky, fixed widths); from @4xl the innings share the width and the names show.
+ */
+export function OutfieldLineScore({ top, bottom, innings, current, accent, big = false, className }: { top: BoardTeam; bottom: BoardTeam; innings: number; current?: { inning: number; half: 'top' | 'bottom' }; accent: string; big?: boolean; className?: string }) {
+  const n = Math.max(innings, top.line.length, bottom.line.length, 1)
+  const h = big ? 'h-14 @4xl:h-[100px]' : 'h-12 @4xl:h-[84px]'
+  const digit = big ? 'text-[30px] @4xl:text-[58px]' : 'text-[26px] @4xl:text-[50px]'
+  // (narrow: fixed widths so the sticky columns know where they sit; 3 px of padding around every box)
+  const pad = 'p-[3px] @4xl:p-[4px]'
+  const stickR = (right: number) => ({ className: 'sticky @4xl:static z-[1]', style: { right, background: BOARD.bg } as CSSProperties })
+  const shown = (t: BoardTeam, i: number) => { const v = t.line[i]; return v === null || v === undefined ? (i + 1 < (current?.inning ?? 0) ? 0 : '') : v }
+  const row = (t: BoardTeam, half: 'top' | 'bottom') => (
+    <tr>
+      <th scope="row" className={cx(pad, 'sticky left-0 z-[1] text-left font-semibold @4xl:w-[210px]')} style={{ background: BOARD.bg }}>
+        <span className="flex items-center gap-3 min-w-0">
+          <span className="shrink-0">{t.mark}</span>
+          <span className="sr-only @4xl:not-sr-only min-w-0 truncate text-[22px]" style={{ color: t.us ? accent : BOARD.ink }}>{t.name}</span>
+        </span>
+      </th>
+      {Array.from({ length: n }, (_, i) => {
+        const live = current && current.inning === i + 1 && current.half === half
+        const col = current && current.inning === i + 1
+        return (
+          <td key={i} className={pad}>
+            <span className={cx('figure flex items-center justify-center rounded-[9px] @4xl:rounded-[11px] font-bold tabular-nums leading-none w-full min-w-[38px] @4xl:min-w-14', h, digit)}
+              style={{ background: 'rgba(0,0,0,0.34)', color: live ? BOARD.strike : BOARD.ink, boxShadow: `inset 0 0 0 1px ${live ? BOARD.strike : col ? `color-mix(in srgb, ${BOARD.strike} 30%, transparent)` : 'rgba(255,255,255,0.05)'}, inset 0 2px 6px rgba(0,0,0,0.4)`, textShadow: live ? `0 0 14px color-mix(in srgb, ${BOARD.strike} 60%, transparent)` : undefined }}>
+              {shown(t, i)}
+            </span>
+          </td>
+        )
+      })}
+      <td {...stickR(68)} className={cx(stickR(0).className, pad, '@4xl:pl-4')}>
+        <span className={cx('figure flex items-center justify-center rounded-[10px] @4xl:rounded-[13px] font-bold tabular-nums leading-none w-11 @4xl:w-[112px]', h, big ? 'text-[36px] @4xl:text-[80px]' : 'text-[32px] @4xl:text-[68px]')}
+          style={{ background: `color-mix(in srgb, ${accent} 16%, transparent)`, boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${accent} 55%, transparent)`, color: `color-mix(in srgb, ${accent} 45%, ${BOARD.ink})`, textShadow: `0 0 16px color-mix(in srgb, ${accent} 50%, transparent)` }}>{t.r}</span>
+      </td>
+      <td {...stickR(34)} className={cx(stickR(0).className, pad)}><span className={cx('figure flex items-center justify-center font-semibold tabular-nums w-7 @4xl:w-[72px]', h, big ? 'text-[22px] @4xl:text-[42px]' : 'text-[20px] @4xl:text-[36px]')} style={{ color: BOARD.muted }}>{t.h}</span></td>
+      <td {...stickR(0)} className={cx(stickR(0).className, pad)}><span className={cx('figure flex items-center justify-center font-semibold tabular-nums w-7 @4xl:w-[72px]', h, big ? 'text-[22px] @4xl:text-[42px]' : 'text-[20px] @4xl:text-[36px]')} style={{ color: BOARD.muted }}>{t.e ?? 0}</span></td>
+    </tr>
+  )
+  const head = (label: string, right: number | null, extra: string, style: CSSProperties = {}) => (
+    <th className={cx(pad, 'figure font-bold text-[12px] @4xl:text-[16px]', right !== null && 'sticky @4xl:static z-[1]', extra)} style={{ ...(right !== null ? { right, background: BOARD.bg } : {}), ...style }}>{label}</th>
+  )
+  return (
+    <div className={cx('overflow-x-auto scroll-x', className)} style={{ color: BOARD.ink, borderColor: BOARD.line }}>
+      <table className="border-collapse min-w-full @4xl:w-full">
+        <thead>
+          <tr>
+            <th className={cx(pad, 'sticky left-0 z-[1] @4xl:w-[210px]')} style={{ background: BOARD.bg }}><span className="sr-only">隊伍</span></th>
+            {Array.from({ length: n }, (_, i) => <th key={i} className={cx(pad, 'figure font-bold text-[12px] @4xl:text-[16px]')} style={{ color: current?.inning === i + 1 ? BOARD.strike : BOARD.muted }}>{i + 1}</th>)}
+            {head('R', 68, '@4xl:pl-4', { color: BOARD.ink })}
+            {head('H', 34, '', { color: BOARD.muted })}
+            {head('E', 0, '', { color: BOARD.muted })}
+          </tr>
+        </thead>
+        <tbody>{row(top, 'top')}{row(bottom, 'bottom')}</tbody>
+      </table>
+    </div>
+  )
 }
 
 /** Home-plate shaped number badge for batting slots and jersey numbers. */

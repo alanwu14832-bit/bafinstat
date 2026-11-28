@@ -132,6 +132,15 @@ A database change needs a migration in both repos, and the user must run it in b
   on the board; a tap goes back to it; the names only from 420 px). `src/test/liveRedesign.test.tsx`.
   Between games the board shows the last game as FINAL with its line score and 看這場的成績, the next game beside it.
   `tools/gamesim/live.mjs` reads the card's rows, opens the Box Score from the switch at 1400 too and checks the pinned bar.
+- 計分板 E＋F (2026-11-28, the user's pick from a second canvas of three boards; all three sites): the face-off on top
+  (`FaceTeam` in pages/Live.tsx: away | the inning, the bases and S/B/O | home — a column per team, larger from @2xl, and
+  from a board 1500 px wide (大螢幕 on a wide screen) a row with the score nearest the middle; the side at bat reads 進攻中
+  with a lit bar under its score), the outfield line score under it (`OutfieldLineScore` in components/ui/Scoreboard.tsx:
+  a boxed cell per inning, the inning in play lit, R in the team colour, H E; narrow: the innings scroll and the mark and
+  R H E stay (sticky); from @4xl the names show and the innings share the width). No LED dot texture (the user's call).
+  The board keeps its own fonts (`var(--font-sans)`, figures in Barlow) whatever 宋 says; CountLights `inline` lays S/B/O
+  side by side. `BOARD_ACCENT` is the team's `accentDark` 80% toward the board's ink (the light-mode navy read grey on the
+  dark board). The FINAL board between games uses the same line score.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

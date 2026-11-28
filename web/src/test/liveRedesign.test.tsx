@@ -145,3 +145,20 @@ describe('between games: the board keeps the last game', () => {
     expect(within(box).getByRole('link', { name: '看這場的成績' }).getAttribute('href')).toBe(`/games?game=${g.id}`)
   })
 })
+
+describe('the scoreboard (E + F, 2026-11-28)', () => {
+  it('the teams face to face with the inning between them, the outfield line score, its own fonts, no dot texture', async () => {
+    show(game())
+    const inning = await screen.findByLabelText('第 1 局下')
+    const board = inning.closest('.\\@container') as HTMLElement
+    // (宋 does not turn the board into the serif face; the LED dots are gone)
+    expect(board.style.fontFamily).toBe('var(--font-sans)')
+    expect(board.innerHTML).not.toContain('radial-gradient(rgba(255,255,255,0.055)')
+    // the side at bat says so (1▼: the home side, 對手)
+    expect(within(board).getAllByLabelText('進攻中').length).toBeGreaterThan(0)
+    // the outfield board: a row per team, R H E pinned on a narrow board
+    const rows = within(board).getAllByRole('row')
+    expect(rows.map((r) => within(r).queryAllByRole('cell').at(-3)?.textContent)).toEqual([undefined, '2', '0'])
+    for (const k of ['R', 'H', 'E']) expect(within(board).getByRole('columnheader', { name: k }).className).toContain('sticky')
+  })
+})
