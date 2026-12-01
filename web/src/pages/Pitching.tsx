@@ -83,7 +83,13 @@ export function PitchingPage() {
   const winNote = `WPA、RE24 依獲勝機率模型估計，Excel 總表不計算${teamWin.approxPas ? `；其中 ${Math.round((100 * teamWin.approxPas) / teamWin.pas)}% 打席的壘上狀況是推估` : ''}；描述發生了什麼，不代表預測能力`
   const rows = useMemo(() => (qualifiedOnly ? pitchers.filter((p) => p.outs >= minOuts) : pitchers), [pitchers, qualifiedOnly, minOuts])
 
-  const eraFip = useMemo(() => s.pitchers.filter((p) => p.outs >= minOuts).map((p) => ({ name: p.name, ERA: Number((p.era ?? 0).toFixed(2)), FIP: Number((p.fip ?? 0).toFixed(2)) })), [s.pitchers, minOuts])
+  // ERA 與 FIP: the pitchers who reach the 門檻; while fewer than 3 do, the ones with 3 innings or more, said to be a small
+  // sample (one bar for the one qualified pitcher read as the whole staff, 2026-12-01)
+  const eraPool = useMemo(() => {
+    const q = s.pitchers.filter((p) => p.outs >= minOuts)
+    return q.length >= 3 || minOuts <= 9 ? { list: q, small: false } : { list: s.pitchers.filter((p) => p.outs >= 9), small: true }
+  }, [s.pitchers, minOuts])
+  const eraFip = useMemo(() => eraPool.list.map((p) => ({ name: p.name, ERA: Number((p.era ?? 0).toFixed(2)), FIP: Number((p.fip ?? 0).toFixed(2)) })), [eraPool])
   // 好壞球分佈: every pitcher who threw (the card sorts them itself)
   const mix = useMemo(() => s.pitchers.filter((p) => p.pc > 0).map((p) => ({ name: p.name, strikes: p.strikes, balls: p.balls })), [s.pitchers])
   const csw = useMemo(() => [...s.pitchers].filter((p) => p.pc >= 20).sort((a, b) => (b.cswPct ?? 0) - (a.cswPct ?? 0)).map((p) => ({ name: p.name, csw: Number(((p.cswPct ?? 0) * 100).toFixed(1)) })), [s.pitchers])
@@ -164,7 +170,7 @@ export function PitchingPage() {
       <SplitsCard id="splits" side="pit" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} title="情境拆分（面對的打者）" />
       <Section id="charts">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-        <BarChartCard title="ERA 與 FIP" subtitle="差距可能來自守備、事件順序或樣本太少，場數少時僅供參考；點長條看那位投手" data={eraFip} onBarClick={openPlayer} series={[{ key: 'ERA', label: 'ERA' }, { key: 'FIP', label: 'FIP' }]} formatValue={(v) => v.toFixed(2)} />
+        <BarChartCard title="ERA 與 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}差距可能來自守備、事件順序或樣本太少，場數少時僅供參考；點長條看那位投手`} emptyText="還沒有投手投滿 3 局" data={eraFip} onBarClick={openPlayer} series={[{ key: 'ERA', label: 'ERA' }, { key: 'FIP', label: 'FIP' }]} formatValue={(v) => v.toFixed(2)} />
         <StrikeRatioCard rows={mix} onPick={(name) => openPlayer({ name })} />
         <BarChartCard title="CSW% 排行" subtitle="用球數 ≥ 20；未揮棒好球＋揮空 ÷ 用球數" data={csw} onBarClick={openPlayer} series={[{ key: 'csw', label: 'CSW%' }]} layout="horizontal" showLabels formatValue={(v) => `${v.toFixed(1)}%`} categoryWidth={64} />
         <LineChartCard title="ERA / WHIP 走勢" subtitle={s.summaries.length >= 5 ? '近 5 場滾動；點一下看那一場' : `目前 ${s.summaries.length} 場，為累計（滿 5 場後改為近 5 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => v.toFixed(2)} />

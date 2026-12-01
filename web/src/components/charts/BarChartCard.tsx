@@ -9,6 +9,8 @@ export interface BarDatum {
 export interface BarChartCardProps extends Omit<ChartFrameProps, 'children' | 'legend'> {
   data: BarDatum[]
   series: SeriesConfig[]
+  /** said in the card when there is nothing to draw (never a blank plot) */
+  emptyText?: string
   /** 'vertical' = bars rise from the bottom (default); 'horizontal' = bars extend to the right. */
   layout?: 'vertical' | 'horizontal'
   /** Only this category's bar keeps series-1; the rest are muted. Single-series only. */
@@ -51,8 +53,9 @@ function NameTick({ x = 0, y = 0, payload, sub }: TickProps & { sub: (i: number)
 const MUTED = 'var(--surface-3)'
 
 export function BarChartCard({
-  data, series, layout = 'vertical', highlightKey, showLabels, formatValue, categoryWidth = 56, height, nameFor, xSubKey, onBarClick, ...frame
+  data, series, layout = 'vertical', highlightKey, showLabels, formatValue, categoryWidth = 56, height, nameFor, xSubKey, onBarClick, emptyText, ...frame
 }: BarChartCardProps) {
+  if (!data.length) return <ChartFrame height={120} {...frame}><p className="h-full flex items-center justify-center text-center px-4 text-[13px] text-muted">{emptyText ?? '還沒有資料'}</p></ChartFrame>
   const resolved = resolveSeries(series)
   const anim = useChartAnimation()
   const horizontal = layout === 'horizontal'
