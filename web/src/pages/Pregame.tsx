@@ -441,7 +441,7 @@ export function PregamePage() {
             {points.map((p) => (
               <li key={p.tag} className="flex gap-3 items-start">
                 <Badge variant="accent" className="mt-0.5 shrink-0">{p.tag}</Badge>
-                <p className="m-0 text-[15px] leading-relaxed text-ink">{p.parts.map((x, i) => (x.b ? <b key={i}>{x.t}</b> : <span key={i}>{x.t}</span>))}</p>
+                <p className="m-0 text-[15px] leading-relaxed text-ink flex flex-col gap-0.5">{p.lines.map((line, k) => <span key={k}>{line.map((x, i) => (x.b ? <b key={i}>{x.t}</b> : <span key={i}>{x.t}</span>))}</span>)}</p>
               </li>
             ))}
           </ul>

@@ -93,9 +93,18 @@ describe('賽前近況: what the page works out', () => {
   it('賽前重點: ours first (打線, 投手), then theirs (開局); a line only when the numbers carry it', () => {
     const tags = pregamePoints(r).map((p) => p.tag)
     expect(tags).toEqual(['打線', '投手', '開局'])
-    const text = (tag: string) => pregamePoints(r).find((p) => p.tag === tag)!.parts.map((x) => x.t).join('')
+    const text = (tag: string) => pregamePoints(r).find((p) => p.tag === tag)!.lines.map((l) => l.map((x) => x.t).join('')).join('\n')
     expect(text('打線')).toBe('上次交手由右投林先發。')
     expect(text('開局')).toBe('對方對我隊的 2 分裡，有 2 分在第 1 局。')
+  })
+  it('賽前重點: different kinds of things are separate lines, never one run-on sentence (手感熱 / 手感冷; who rests / who may pitch)', () => {
+    const yi = r.form.find((f) => f.name === '乙')!, jia = r.form.find((f) => f.name === '甲')!
+    const resting = { ...r.rest, available: [], resting: [{ name: '甲', asOf: '2026-12-10', days: [{ date: '2026-12-08', pitches: 80, games: [], rest: 4, until: '2026-12-13', overMax: false, unknownPAs: 0 }], earliest: '2026-12-13', available: false, warnings: [], last7: 80 }], idle: ['丙', '丁'] }
+    const pts = pregamePoints({ ...r, form: [{ ...yi, trend: 'hot' }, { ...jia, trend: 'cold' }], rest: resting })
+    const lines = (tag: string) => pts.find((p) => p.tag === tag)!.lines.map((l) => l.map((x) => x.t).join(''))
+    expect(lines('手感')).toEqual(['手感熱：乙', '手感冷：甲'])
+    expect(lines('投手')).toEqual(['休息中：甲（12/08 投 80 球，12/13（日）起可投）', '可以投：丙、丁'])
+    for (const p of pts) for (const l of p.lines) expect(l.map((x) => x.t).join('')).not.toMatch(/；/)
   })
   it('投手可用度: the last 14 days up to the game, the pitches each day and the days to rest', () => {
     const tl = pitchTimeline(pregameReport(ds, NEXT).rest, '2026-11-02')

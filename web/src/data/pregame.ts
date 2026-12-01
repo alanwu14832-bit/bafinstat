@@ -13,7 +13,7 @@ import { playedGames } from './filters'
 import { asBattingPA } from './splits'
 import { isHitResult, lineFor, pitchTotals, summarizeGame, type BattingLine, type GameSummary } from './stats'
 import { dirWord } from './broadcast'
-import { md, restBoard, type RestStatus } from './pitchRest'
+import { backOn, md, restBoard, type RestStatus } from './pitchRest'
 import { seasonOfDate } from './seasons'
 import { addDays } from '../lib/dates'
 import { isPA, oppBatterName, type BattingPA, type Dataset, type Game, type OppHand } from './types'
@@ -250,8 +250,10 @@ export function pitchTimeline(rest: PregameReport['rest'], date: string, days = 
   return [...rest.available, ...rest.resting].map(row).filter((r) => r.cells.some((c) => c.pitches !== undefined || c.rest) || !r.available)
 }
 
-/** A line of 賽前重點: a tag and the sentence, with the part worth reading first marked `b`. */
-export interface PregamePoint { tag: '打線' | '手感' | '投手' | '開局' | '守備'; parts: Array<{ t: string; b?: boolean }> }
+/** A point of 賽前重點: a tag and its lines — one line per kind of thing (手感熱 and 手感冷, who rests and who may pitch:
+ *  never run together in one sentence, the user's call 2026-12-01) —, the part worth reading first marked `b`. */
+export type PointPart = { t: string; b?: boolean }
+export interface PregamePoint { tag: '打線' | '手感' | '投手' | '開局' | '守備'; lines: PointPart[][] }
 const HAND_WORD: Record<OppHand, string> = { L: '左投', R: '右投' }
 const avg3 = (v: number | null) => (v === null ? '—' : v.toFixed(3).replace(/^0/, ''))
 /** What the numbers say before the game, in a few sentences: ours first (打線, 手感, 投手), then theirs (開局, 守備).
@@ -264,34 +266,34 @@ export function pregamePoints(r: PregameReport): PregamePoint[] {
     const all = r.starters.length > 1 && r.starters.every((x) => x.name === st.name)
     const best = r.form.map((f) => ({ f, l: st.hand === 'L' ? f.vsL : f.vsR })).filter((x) => x.l.pa >= PREGAME_SMALL && x.l.avg !== null)
       .sort((a, b) => (b.l.avg ?? 0) - (a.l.avg ?? 0)).slice(0, 3)
-    out.push({ tag: '打線', parts: [
-      { t: all ? `前 ${r.starters.length} 次交手都由` : '上次交手由' }, { t: `${hw}${st.name}`, b: true }, { t: '先發。' },
-      ...(best.length ? [{ t: `我隊本季對${hw}最好：` }, { t: best.map((x) => `${x.f.name} ${avg3(x.l.avg)}`).join('、') }, { t: '。' }] : []),
+    out.push({ tag: '打線', lines: [
+      [{ t: all ? `前 ${r.starters.length} 次交手都由` : '上次交手由' }, { t: `${hw}${st.name}`, b: true }, { t: '先發。' }],
+      ...(best.length ? [[{ t: `我隊本季對${hw}最好：` }, { t: best.map((x) => `${x.f.name} ${avg3(x.l.avg)}`).join('、') }, { t: '。' }]] : []),
     ] })
   }
   const hot = r.form.filter((f) => f.trend === 'hot').map((f) => f.name), cold = r.form.filter((f) => f.trend === 'cold').map((f) => f.name)
-  if (hot.length || cold.length) out.push({ tag: '手感', parts: [
-    ...(hot.length ? [{ t: '手感熱：' }, { t: hot.join('、'), b: true }, { t: cold.length ? '；' : '。' }] : []),
-    ...(cold.length ? [{ t: '手感冷：' }, { t: cold.join('、') }, { t: '。' }] : []),
+  if (hot.length || cold.length) out.push({ tag: '手感', lines: [
+    ...(hot.length ? [[{ t: '手感熱：' }, { t: hot.join('、'), b: true }]] : []),
+    ...(cold.length ? [[{ t: '手感冷：' }, { t: cold.join('、') }]] : []),
   ] })
   const resting = r.rest.resting, avail = r.rest.available.map((s) => s.name).concat(r.rest.idle)
   if (resting.length) {
     const s = resting[0], last = s.days[s.days.length - 1]
-    out.push({ tag: '投手', parts: [
-      { t: `${s.name} ${last ? `${md(last.date)} 投了 ${last.pitches} 球，` : ''}${md(r.game.date)} 還在休息`, b: true },
-      { t: resting.length > 1 ? `（另有 ${resting.length - 1} 人休息中）` : '' },
-      { t: avail.length ? `；可以投：${avail.slice(0, 4).join('、')}${avail.length > 4 ? ' 等' : ''}。` : '。' },
+    const list = (xs: string[]) => `${xs.slice(0, 4).join('、')}${xs.length > 4 ? ` 等 ${xs.length} 人` : ''}`
+    out.push({ tag: '投手', lines: [
+      [{ t: '休息中：' }, { t: `${s.name}（${last ? `${md(last.date)} 投 ${last.pitches} 球，` : ''}${backOn(s)}）`, b: true }, ...(resting.length > 1 ? [{ t: `、${resting.slice(1).map((x) => x.name).join('、')}` }] : [])],
+      ...(avail.length ? [[{ t: '可以投：' }, { t: list(avail) }]] : []),
     ] })
-  } else if (avail.length) out.push({ tag: '投手', parts: [{ t: '投手都可以投', b: true }, { t: `：${avail.slice(0, 4).join('、')}${avail.length > 4 ? ' 等' : ''}。` }] })
+  } else if (avail.length) out.push({ tag: '投手', lines: [[{ t: '投手都可以投', b: true }, { t: `：${avail.slice(0, 4).join('、')}${avail.length > 4 ? ` 等 ${avail.length} 人` : ''}` }]] })
   const top = [...r.byInning].sort((a, b) => b.opp - a.opp)[0]
-  if (top && r.meetings.runsOpp >= 2 && top.opp / r.meetings.runsOpp >= 0.4) out.push({ tag: '開局', parts: [
+  if (top && r.meetings.runsOpp >= 2 && top.opp / r.meetings.runsOpp >= 0.4) out.push({ tag: '開局', lines: [[
     { t: `對方對我隊的 ${r.meetings.runsOpp} 分裡，` }, { t: `有 ${top.opp} 分在第 ${top.inning} 局`, b: true }, { t: '。' },
-  ] })
+  ]] })
   const f = r.oppField
   if (f.bip >= 10) {
     const side = (['L', 'C', 'R'] as const).reduce((a, b) => (f.sides[b] > f.sides[a] ? b : a), 'L' as FieldSide)
     const pct = Math.round((f.sides[side] / f.bip) * 100)
-    if (pct >= 50) out.push({ tag: '守備', parts: [{ t: `對方 ${f.bip} 顆打進場內的球，` }, { t: `${f.sides[side]} 顆（${pct}%）打向${SIDE_WORD[side]}`, b: true }, { t: '。' }] })
+    if (pct >= 50) out.push({ tag: '守備', lines: [[{ t: `對方 ${f.bip} 顆打進場內的球，` }, { t: `${f.sides[side]} 顆（${pct}%）打向${SIDE_WORD[side]}`, b: true }, { t: '。' }]] })
   }
   return out
 }
