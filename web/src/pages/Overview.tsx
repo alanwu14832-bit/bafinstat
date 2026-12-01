@@ -10,6 +10,10 @@ import { DemoBanner } from '../components/ui/DemoBanner'
 import { BarChartCard } from '../components/charts/BarChartCard'
 import { AreaChartCard } from '../components/charts/AreaChartCard'
 import { LineChartCard } from '../components/charts/LineChartCard'
+import { GameDiffCard } from '../components/charts/GameDiffCard'
+import { VersusCard, type VersusRow } from '../components/charts/VersusCard'
+import { InsightCard } from '../components/ui/InsightCard'
+import { overviewInsights } from '../data/insights'
 import { SprayChart } from '../components/charts/SprayChart'
 import { useStats } from '../hooks/useStats'
 import { sprayCounts, teamBatting } from '../data/stats'
@@ -73,7 +77,7 @@ export function OverviewPage() {
   const oppLabel = opponentFilter.length === 1 ? opponentFilter[0] : '對手'
   const heroTitle = tournamentFilter.length ? `${TEAM.org}・${tournamentFilter.join('、')}` : TEAM.org
 
-  const perGame = useMemo(() => summaries.map((g, i) => ({ name: `${shortDate(g.game.date)}`, idx: i, id: g.game.id, us: g.runsUs, opp: g.runsOpp, opponent: g.game.opponent })), [summaries])
+  const diffGames = useMemo(() => summaries.map((g) => ({ id: g.game.id, date: g.game.date, opponent: g.game.opponent, us: g.runsUs, opp: g.runsOpp, result: g.result })), [summaries])
   const cumulative = useMemo(() => {
     let acc = 0
     return summaries.map((g) => ({ id: g.game.id, name: shortDate(g.game.date), diff: (acc += g.runsUs - g.runsOpp) }))
@@ -98,6 +102,19 @@ export function OverviewPage() {
     return { total, chances: po + total, perGame: summaries.length ? total / summaries.length : 0, fpct: po + total > 0 ? po / (po + total) : null }
   }, [summaries, s.fielders])
   const recentGames = useMemo(() => [...summaries].reverse().slice(0, 4), [summaries])
+  // 本季重點 and 我隊和對手 (數據呈現改版 A, 2026-12-02)
+  const insights = useMemo(() => overviewInsights({ summaries, summary, teamPitch, errors: errors.total }), [summaries, summary, teamPitch, errors.total])
+  const versus = useMemo<VersusRow[]>(() => {
+    const n = summaries.length, errOpp = summaries.reduce((a, g) => a + g.errorsOpp, 0)
+    const f1 = (v: number) => v.toFixed(1)
+    return [
+      { label: '每場得分', us: summary.runsPerGame, opp: summary.runsAllowedPerGame, format: f1 },
+      { label: '打擊率', us: team.avg, opp: teamPitch.oppAvg, format: (v) => f3(v) },
+      { label: '上壘率', us: team.obp, opp: teamPitch.oppObp, format: (v) => f3(v) },
+      { label: '保送率', us: team.bbPct, opp: teamPitch.bbPct, format: (v) => pct0(v) },
+      { label: '每場失誤', us: n ? errors.total / n : null, opp: n ? errOpp / n : null, format: f1, low: true },
+    ]
+  }, [summaries, summary, team, teamPitch, errors.total])
   if (summaries.length === 0) {
     return (
       <>
@@ -142,6 +159,7 @@ export function OverviewPage() {
       <SeasonHero summary={summary} summaries={summaries} stories={stories} next={next} title={heroTitle} />
       <FilterChips />
       <DemoBanner />
+      <InsightCard title="本季重點" items={insights} />
       {/* the team's numbers in two labelled groups (打擊 / 投球與守備), each with a way into the full tables */}
       <SummaryHead title="打擊摘要" lead={`${summary.rs} 分・${team.h} 支安打・${team.bb} 次保送`} to="/batting" />
       <StatGroup columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
@@ -163,8 +181,8 @@ export function OverviewPage() {
       </StatGroup>
       <SummaryHead title="球季走勢" lead={`${summaries.length} 場比賽，一場一場看`} to="/games?view=results" toLabel="全部比賽 →" />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-        <BarChartCard wipe title="逐場得失分" subtitle="每場比賽我隊與對手得分；點長條看那一場" data={perGame} onBarClick={openGame} series={[{ key: 'us', label: TEAM_NAME }, { key: 'opp', label: oppLabel }]}
-          xSubKey="opponent" nameFor={(k, d) => (k === 'opp' ? String(d.opponent) : TEAM_NAME)} />
+        <GameDiffCard className="lg:col-span-2" games={diffGames} onPick={(g) => openGame({ id: g.id })} title="逐場得失分" />
+        <VersusCard usName={TEAM_NAME} oppName={oppLabel} rows={versus} />
         <AreaChartCard wipe title="累積得失分差" subtitle="賽季走勢；零線以上代表淨勝分；點一下看那一場" onPointClick={openGame} data={cumulative} series={{ key: 'diff', label: '累積得失分差' }} zeroLine formatValue={(v) => signedInt(Math.round(v))} />
         <LineChartCard wipe title="OPS / OBP 走勢" subtitle={summaries.length >= 5 ? '近 5 場滾動平均；點一下看那一場' : `目前 ${summaries.length} 場，為累計平均（滿 5 場後改為近 5 場滾動）；點一下看那一場`} onPointClick={openGame} data={opsTrend} series={[{ key: 'ops', label: 'OPS' }, { key: 'obp', label: 'OBP' }]} formatValue={(v) => f3(v)} yWidth={52} />
         <BarChartCard wipe title="逐局得失分" subtitle={opponentFilter.length === 1 ? `對 ${opponentFilter[0]} 各局合計` : opponentFilter.length ? `對 ${opponentFilter.join('、')} 各局合計` : '所有比賽各局合計；篩選單一對手時會顯示其隊名'} data={innings} series={[{ key: 'us', label: TEAM_NAME }, { key: 'opp', label: oppLabel }]} />

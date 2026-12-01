@@ -24,6 +24,12 @@ import { BelowMinimum, compactColumns, tagNameColumn, useTableView, withFraction
 import { withNumbers } from '../data/rosterSort'
 import { LeaderStrip, leaderOf, tieNote, type Leader, type LeaderResult } from '../components/ui/Leaders'
 import { BarChartCard } from '../components/charts/BarChartCard'
+import { DotRankCard } from '../components/charts/DotRankCard'
+import { RankGrid, type RankMetric } from '../components/charts/RankGrid'
+import { InsightCard } from '../components/ui/InsightCard'
+import { StatGroup, StatTile } from '../components/ui/StatTile'
+import { battingInsights, INSIGHT_PA } from '../data/insights'
+import { paContexts, platoonRows } from '../data/splits'
 import { DonutCard } from '../components/charts/DonutCard'
 import { useStats } from '../hooks/useStats'
 import type { BattingLine } from '../data/stats'
@@ -86,7 +92,6 @@ export function BattingPage() {
     return q.length >= 3 || minPA <= 5 ? { list: q, small: false } : { list: s.batters.filter((b) => b.pa >= 5), small: true }
   }, [s.batters, minPA])
   const chartNote = chartPool.small ? `還沒有 3 位打者達門檻（PA ≥ ${minPA}），先列打席 ≥ 5 的打者，樣本還小，僅供參考` : '達門檻打者'
-  const opsRank = useMemo(() => [...chartPool.list].filter((b) => b.ops !== null).sort((a, b) => (b.ops ?? 0) - (a.ops ?? 0)).slice(0, 12).map((b) => ({ name: b.name, ops: Number((b.ops ?? 0).toFixed(3)) })), [chartPool])
   const bbType = useMemo(() => [{ key: 'gb', label: '滾地球', value: s.team.gb }, { key: 'fb', label: '飛球', value: s.team.fb }, { key: 'ld', label: '平飛球', value: s.team.ld }], [s.team])
   // the donut counts only the batted balls that have a 軌跡 (BIP counts every one), and says so when some lack it
   const trajNote = `全隊有記軌跡的擊球：滾地／飛球／平飛比例${s.team.bip > s.team.bipTraj ? `（BIP ${s.team.bip}，${s.team.bip - s.team.bipTraj} 個沒記軌跡）` : ''}`
@@ -97,6 +102,34 @@ export function BattingPage() {
   // 選球紀律: the batters who came up most first (the numbers that mean the most on top), each with his plate appearances
   const discipline = useMemo(() => [...chartPool.list].sort((a, b) => b.pa - a.pa || (a.kPct ?? 0) - (b.kPct ?? 0)).slice(0, 12).map((b) => ({ name: b.name, pa: `${b.pa} 打席`, 'K%': Number(((b.kPct ?? 0) * 100).toFixed(1)), 'BB%': Number(((b.bbPct ?? 0) * 100).toFixed(1)) })), [chartPool])
 
+  // 重點 / 每個人的 OPS / 六項排行 (數據呈現改版 A＋B, 2026-12-02)
+  const platoon = useMemo(() => {
+    const t = platoonRows(s.batting, paContexts(s.dataset, 'bat'), 'bat', s.dataset.roster)[0]
+    return t ? { L: { pa: t.L.pa, ops: t.L.ops }, R: { pa: t.R.pa, ops: t.R.ops } } : undefined
+  }, [s.batting, s.dataset])
+  const insights = useMemo(() => battingInsights({ pool: chartPool.list, team: s.team, teamPitch: s.teamPitch, platoon }), [chartPool, s.team, s.teamPitch, platoon])
+  const opsDots = useMemo(() => [...chartPool.list].filter((b) => b.ops !== null).sort((a, b) => b.pa - a.pa || (b.ops ?? 0) - (a.ops ?? 0)).slice(0, 12).map((b) => ({ name: b.name, value: b.ops as number, n: String(b.pa), low: (b.ops as number) < 0.65 })), [chartPool])
+  const opsScale = useMemo(() => {
+    const vs = [...opsDots.map((d) => d.value), s.team.ops ?? 0.7]
+    const lo = Math.max(0, Math.floor((Math.min(...vs) - 0.05) * 10) / 10), hi = Math.ceil((Math.max(...vs) + 0.05) * 10) / 10
+    const step = (hi - lo) / 3
+    return { lo, hi, ticks: [lo, lo + step, lo + 2 * step, hi] }
+  }, [opsDots, s.team.ops])
+  const rankMetrics = useMemo<RankMetric[]>(() => {
+    const pool = chartPool.list
+    const mk = (key: string, title: string, get: (b: BattingLine) => number | null, avg: number | null, format: (v: number) => string, low = false, ok: (b: BattingLine) => boolean = () => true): RankMetric => {
+      const rows = pool.filter((b) => ok(b) && get(b) !== null).map((b) => ({ name: b.name, value: get(b) as number })).sort((a, b) => (low ? a.value - b.value : b.value - a.value)).slice(0, 4)
+      const top = Math.max(0, ...rows.map((r) => r.value), avg ?? 0)
+      return { key, title, low, avg, max: top * 1.15 || 1, format, rows }
+    }
+    const p1 = (v: number) => `${(v * 100).toFixed(0)}%`
+    return [
+      mk('avg', '打擊率', (b) => b.avg, s.team.avg, f3), mk('obp', '上壘率', (b) => b.obp, s.team.obp, f3), mk('slg', '長打率', (b) => b.slg, s.team.slg, f3),
+      mk('k', '三振率', (b) => b.kPct, s.team.kPct, p1, true, (b) => b.pa >= INSIGHT_PA), mk('bb', '保送率', (b) => b.bbPct, s.team.bbPct, p1, false, (b) => b.pa >= INSIGHT_PA),
+      mk('hard', '強擊率', (b) => b.hardPct, s.team.hardPct, p1, false, (b) => b.bipQuality >= 3),
+    ]
+  }, [chartPool, s.team])
+  const bigGames = useMemo(() => s.summaries.filter((g) => g.runsUs >= 10).length, [s.summaries])
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])
   const leaders = useMemo(() => {
     const q = (b: BattingLine) => b.pa >= minPA
@@ -160,8 +193,20 @@ export function BattingPage() {
   return (
     <>
       <PageHeader scoped title="打擊" description={`${s.batters.length} 位打者。排行門檻 PA ≥ ${minPA}${college ? '（大專規程）' : ''}。`} />
-      <SectionNav items={[{ id: 'leaders', label: '領先者' }, { id: 'stats', label: '成績表' }, { id: 'platoon', label: '左右投' }, { id: 'splits', label: '情境' }, { id: 'charts', label: '圖表' }]} />
+      <SectionNav items={[{ id: 'highlights', label: '重點' }, { id: 'ranks', label: '排行' }, { id: 'leaders', label: '領先者' }, { id: 'stats', label: '成績表' }, { id: 'platoon', label: '左右投' }, { id: 'splits', label: '情境' }, { id: 'charts', label: '圖表' }]} />
       <DemoBanner />
+      <InsightCard id="highlights" title="打線重點" items={insights} />
+      <StatGroup>
+        <StatTile label="全隊打擊率" to="?view=basic&sort=avg#stats" value={s.team.avg ?? 0} format="decimal3" note={s.teamPitch.oppAvg === null || s.team.avg === null ? `${s.team.h} H / ${s.team.ab} AB` : `對手打我們 ${f3(s.teamPitch.oppAvg)}・${s.team.avg >= s.teamPitch.oppAvg ? '高' : '低'} ${f3(Math.abs(s.team.avg - s.teamPitch.oppAvg))}`} />
+        <StatTile label="上壘率" to="?view=basic&sort=obp#stats" value={s.team.obp ?? 0} format="decimal3" note={s.teamPitch.oppObp === null || s.team.obp === null ? undefined : `對手 ${f3(s.teamPitch.oppObp)}・${s.team.obp >= s.teamPitch.oppObp ? '高' : '低'} ${f3(Math.abs(s.team.obp - s.teamPitch.oppObp))}`} />
+        <StatTile label="長打率" to="?view=basic&sort=slg#stats" value={s.team.slg ?? 0} format="decimal3" note={`OPS ${f3(s.team.ops)}`} />
+        <StatTile label="每場得分" to="/games?view=results" value={s.summary.runsPerGame ?? 0} display={s.summary.runsPerGame === null ? undefined : s.summary.runsPerGame.toFixed(1)} note={bigGames ? `${bigGames} 場得分 10 分以上` : `${s.summary.rs} 分・${s.summary.games} 場`} />
+      </StatGroup>
+      <div id="ranks" className="scroll-mt-28 flex flex-col gap-4 md:gap-5">
+        <DotRankCard title="每個人的 OPS" subtitle={`${chartNote}，打席多的在上面；虛線是全隊平均；藍點是 OPS 低於 .650；點一列看那位球員`} rows={opsDots} avg={s.team.ops} avgLabel={`全隊 ${f3(s.team.ops)}`} lo={opsScale.lo} hi={opsScale.hi} ticks={opsScale.ticks}
+          format={(v) => f3(v)} valueHeader="OPS" nHeader="打席" onPick={(name) => openPlayer({ name })} emptyText="還沒有打者打滿 5 個打席" />
+        <RankGrid metrics={rankMetrics} onPick={(name) => openPlayer({ name })} />
+      </div>
       <LeaderStrip id="leaders" leaders={leaders} numbers={numbers} rule={`打擊率、OPS：${college ? '規定打席' : '隊內'} PA ≥ ${minPA}`} caption={college ? `・規定打席：打擊率、OPS 需 PA ≥ ${minPA}（大專規程 2.1 × ${s.summary.games} 場，小數進位）；同數依規程比較` : `・依上方篩選；打擊率、OPS 需 PA ≥ ${minPA}`} />
       <Card id="stats" title="打擊成績" subtitle={`點欄位標題排序；點球員開啟個人檔案。OPS+、wRC+ 以目前篩選範圍的全隊為 100${minPA > 1 ? `；PA < ${minPA} 標${college ? '還差幾個打席' : '「未達門檻」'}，不列入打擊率、OPS 領先者` : '；率值旁的小字是分子／分母，樣本少時請一起看'}${view === 'advanced' ? `。${winNote}` : view === 'batted' ? '。每個比率只算有記那一項的擊球，小字是 分子/分母；GB＋LD＋FB＋PU＝100%（PU 是內野飛球），Pull／Center／Oppo 用球員名單的打擊慣用加落點；BABIP 不含全壘打與觸擊' : ''}`} flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}{printButton}{qualSelect}<Checkbox label="只看達門檻" checked={qualifiedOnly} onChange={setQualifiedOnly} /></span>}>
         {/* the column set sits right on the table it changes (on a phone the table is screens below the page title) */}
@@ -172,7 +217,6 @@ export function BattingPage() {
       <SplitsCard id="splits" side="bat" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} perPlayer={!!splitWho} />
       <Section id="charts">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-        <BarChartCard title="OPS 排行" subtitle={`${chartNote}，前 12 名；點長條看那位球員`} emptyText="還沒有打者打滿 5 個打席" data={opsRank} onBarClick={openPlayer} series={[{ key: 'ops', label: 'OPS' }]} layout="horizontal" showLabels formatValue={(v) => f3(v)} categoryWidth={64} />
         <DonutCard title="擊球型態" subtitle={trajNote} segments={bbType} centerCaption="有記軌跡" />
         <BarChartCard title="強擊率 Hard Hit%" subtitle={`強勁擊球 ÷ 有記強度的擊球，由高到低（有記強度的擊球 ≥ 3 的打者，前 12 名）${teamHard === null ? '' : `；全隊 ${(teamHard * 100).toFixed(1)}%`}`}
           data={hardHit} onBarClick={openPlayer} series={[{ key: 'hard', label: '強擊率' }]} layout="horizontal" showLabels categoryWidth={64}
