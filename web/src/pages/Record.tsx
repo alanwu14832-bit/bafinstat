@@ -349,7 +349,7 @@ function Setup({ onStart, practice = false }: { onStart: (s: RecordState) => voi
           </>}
         </div>}
       </Card>
-      <Card className="xl:col-span-3" title={intraOn ? `${teamA || '第一隊'}先發打序與守位` : '先發打序與守位'} action={<RosterSortToggle />} subtitle={[lineupNote, saved ? (lineupOpen ? '已帶入「先發陣容」頁排好的陣容，可直接修改' : '已帶入「先發陣容」頁排好的陣容') : last ? `已帶入上一場（${last.date} vs ${last.opponent}）的打序，可直接修改` : '選打序人數和先發打序'].filter(Boolean).join('；')}
+      <Card className="xl:col-span-3" title={intraOn ? `${teamA || '第一隊'}先發打序與守位` : '先發打序與守位'} action={<RosterSortToggle />} subtitle={<>{[lineupNote, saved ? (lineupOpen ? '已帶入「先發陣容」頁排好的陣容，可直接修改' : '已帶入「先發陣容」頁排好的陣容') : last ? `已帶入上一場（${last.date} vs ${last.opponent}）的打序，可直接修改` : '選打序人數和先發打序'].filter(Boolean).map((t) => <span key={t} className="block">{t}</span>)}</>}
 >
         {/* also decides who the bench chips offer, so it stays when the lineup is folded */}
         {listed && <RegistrationHint reg={reg!} everyone={everyone} onToggle={() => setEveryone(!everyone)} className="mb-3" />}
@@ -1108,7 +1108,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
                   <div className="ml-auto max-sm:w-full flex flex-col items-end gap-1 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-3 max-sm:px-3 max-sm:py-2 max-sm:bg-surface max-sm:border-t max-sm:border-border max-sm:items-stretch">
                     <p className="text-[12px] text-ink-2 truncate max-sm:text-left" aria-live="polite">{planSummary}</p>
                     <Button variant="primary" size="lg" onClick={confirm} disabled={problems.length > 0 || needBall || needErrBy} aria-describedby={needBall || needErrBy ? 'pa-missing' : undefined} className="max-sm:w-full">{willEnd ? '送出並結束半局' : '送出這個打席'}</Button>
-                    {(needBall || needErrBy) && <span id="pa-missing" className="text-[12px] font-medium text-ink-2">{[missingBattedBallText(missingBall), needErrBy ? '還沒點誰失誤' : ''].filter(Boolean).join('；')}</span>}
+                    {(needBall || needErrBy) && <span id="pa-missing" className="text-[12px] font-medium text-ink-2 flex flex-col">{[missingBattedBallText(missingBall), needErrBy ? '還沒點誰失誤' : ''].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</span>}
                   </div>
                 </div>
               </div>
