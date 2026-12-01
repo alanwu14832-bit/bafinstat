@@ -155,6 +155,21 @@ A database change needs a migration in both repos, and the user must run it in b
   Who sees it: everyone here (`openPregame` on in teamDefaults); 教練以上 = `canCoach` (hooks/useAccess: coach, recorder, admin), `RequireCoach` in Gate.tsx (the
   site's own GateNotice with its own words), `coach` on the nav item. Like every level, the site's gate only: the rows are
   public. `src/test/pregame.test.tsx`.
+- 數據呈現改版 (2026-12-02, the user's pick of 「照你的建議」 from a canvas of 3 × 5 pages; **this site first**, 校隊 and 霸龍 follow once the
+  user has seen it): every stats page opens with its numbers written out and charts that each carry a reference line.
+  `data/insights.ts` writes the sentences (`overviewInsights`, `battingInsights`, `pitchingInsights`, `fieldingInsights`,
+  `playerBatInsights`, `playerPitInsights`: a line only when the sample and the gap carry it; no full-width 「）」 before a
+  comma) and `components/ui/InsightCard` draws them. 總覽: 本季重點, `GameDiffCard` (逐場得失分差, wins up / losses down),
+  `VersusCard` (我隊和對手 on one scale), the cumulative diff kept. 打擊: 打線重點, four tiles with the opponents' number,
+  `DotRankCard` (每個人的 OPS on one scale, team line dashed, blue under .650) and `RankGrid` (six small rankings). 投球: 投手群重點,
+  `WorkloadCard` (誰投了多少, a segment a game), `DumbbellCard` (防禦率和 FIP), `PitchCountCard` (pick a pitcher, one column a game,
+  the team's `pitchRest.dailyMax` dashed) and `AvailabilityCard` (誰可以投, from `restBoard`). 守備: 守備重點,
+  `PositionFieldCard` (the field coloured by errors or chances, a click lists who played there and the games with an error;
+  `data/fieldingView.positionStats`) and `ErrorsByGameCard` (both sides' errors, our unearned runs, `moreErrorsNote`). 球員: 數據重點,
+  `PaGridCard` (each game a column, each plate appearance a square, from `data/playerView`) and `SprayFilterCard` (落點 by 安打／出局
+  and 左投／右投). The tables stay where they were (below the new cards) so the `#stats` links and `?sort=` keep working.
+  Not drawn from the canvas: 失誤之後丟的分 by position (the data cannot say which error cost which run; the per-game
+  unearned runs are shown instead). `src/test/dataViz.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

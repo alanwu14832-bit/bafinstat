@@ -53,7 +53,13 @@ import { LineChartCard } from '../components/charts/LineChartCard'
 import { useStats } from '../hooks/useStats'
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
 import { isPA, type BattingPA } from '../data/types'
-import { battingLines, ipDisplay, pitchingLines, sprayCounts, type BattingLine, type PitchingLine } from '../data/stats'
+import { battingLines, ipDisplay, pitchingLines, resultText, sprayCounts, type BattingLine, type PitchingLine } from '../data/stats'
+import { InsightCard } from '../components/ui/InsightCard'
+import { PaGridCard } from '../components/charts/PaGridCard'
+import { SprayFilterCard } from '../components/charts/SprayFilterCard'
+import { playerBatInsights, playerPitInsights } from '../data/insights'
+import { playerGamePAs } from '../data/playerView'
+import { paContexts, platoonRows } from '../data/splits'
 import { f2, f3, pct0, percentile, posLabel, shortDate } from '../lib/fmt'
 import { cx } from '../lib/format'
 import { PlayerBackdrop } from '../components/ui/PlayerArt'
@@ -321,7 +327,21 @@ export function PlayersPage() {
       return { id: rows[i].id, name: shortDate(rows[i].date), AVG: Number((l?.avg ?? 0).toFixed(3)), OPS: Number((l?.ops ?? 0).toFixed(3)) }
     })
   }, [gameLog, s.batting, s.dataset, selected])
-  const spray = useMemo(() => sprayCounts(s.batting.filter((p) => p.batter === selected)), [s.batting, selected])
+
+  // 重點 / 每一場的每一個打席 (數據呈現改版 A＋C, 2026-12-02)
+  const batPlatoon = useMemo(() => {
+    const rows = s.batting.filter((p) => p.batter === selected)
+    const t = rows.length ? platoonRows(rows, paContexts(s.dataset, 'bat'), 'bat', s.dataset.roster)[0] : undefined
+    return t ? { L: { pa: t.L.pa, ops: t.L.ops }, R: { pa: t.R.pa, ops: t.R.ops } } : undefined
+  }, [s.batting, s.dataset, selected])
+  const teamFpct = useMemo(() => { const x = s.fielders.reduce((a, f) => ({ ok: a.ok + f.po + f.a, tc: a.tc + f.tc }), { ok: 0, tc: 0 }); return x.tc ? x.ok / x.tc : null }, [s.fielders])
+  const batInsights = useMemo(() => (bat ? playerBatInsights({ bat, team: s.team, pool: batPool.pool, platoon: batPlatoon, field: fld, teamFpct }) : []), [bat, s.team, batPool, batPlatoon, fld, teamFpct])
+  const pitInsights = useMemo(() => (pit ? playerPitInsights({ pit, teamPitch: s.teamPitch, pool: pitPool.pool }) : []), [pit, s.teamPitch, pitPool])
+  const paCells = useMemo(() => playerGamePAs(s.batting, selected), [s.batting, selected])
+  const paGames = useMemo(() => {
+    const byId = new Map(s.allSummaries.map((g) => [g.game.id, g]))
+    return [...gameLog].reverse().map((g) => { const sm = byId.get(g.id); return { id: g.id, date: g.date, opponent: g.opponent, text: sm ? `${sm.runsUs} 比 ${sm.runsOpp} ${resultText(sm.result)}` : '' } })
+  }, [gameLog, s.allSummaries])
 
   // 投球: his games on the mound, newest first, each with the ERA he had after it
   const pitchLog: PitchLogRow[] = useMemo(() => {
@@ -606,6 +626,7 @@ export function PlayersPage() {
           ) : tab === 'batting' ? (
             !bat ? <Card><EmptyState compact title="目前篩選條件下沒有打席" description={pit ? '這位球員有投球紀錄：點上面的「投球」看' : undefined} action={noDataActions} /></Card> : (
               <>
+            <InsightCard id="p-highlights" title="數據重點" items={batInsights} />
             <Section id="p-numbers">
             <p className="text-[12px] text-muted -mb-1">{qualPA}</p>
             <StatGroup columns="grid-cols-2 md:grid-cols-4 xl:grid-cols-5">
@@ -640,9 +661,10 @@ export function PlayersPage() {
               )}</>}
               series={compare ? [{ key: 'player', label: player.name }, { key: 'other', label: compare }] : basis ? [{ key: 'player', label: player.name }, { key: 'other', label: basis.short }] : [{ key: 'player', label: player.name }]}
               formatValue={(v) => `PR ${Math.round(v)}`} detail={(d, k) => String(d[k === 'player' ? 'playerDetail' : 'otherDetail'] ?? '')} />}
-            <SprayChart title="落點分佈" subtitle="安打 / 場內球" counts={spray.all} secondary={spray.hits} />
+            <SprayFilterCard rows={splitBat} />
           </div>
           {trend.length > 1 && <LineChartCard id="p-trend" title="AVG / OPS 累積走勢" subtitle="賽季至今；點一下看那一場" onPointClick={openGame} data={trend} series={[{ key: 'AVG', label: 'AVG' }, { key: 'OPS', label: 'OPS' }]} formatValue={(v) => f3(v)} yWidth={52} />}
+          <PaGridCard id="p-pas" games={paGames} cells={paCells} onGame={(id) => openGame({ id })} />
           {bat.pa >= batFloor && <Section id="p-splits">
           {bat.bip > 0 && <BattedBallTable kind="bat" rows={[{ name: player.name, line: bat }, { name: '全隊', line: s.team }]} />}
           <SplitsCard side="bat" only="hand" title="對左投・對右投" subtitle="這位打者面對左投、右投的成績；打席不到 10 個的列變淡。" rows={splitBat} who={player.name} perPlayer />
@@ -656,6 +678,7 @@ export function PlayersPage() {
           ) : (
             !pit ? <Card><EmptyState compact title="目前篩選條件下沒有投球紀錄" description={bat ? '這位球員有打擊紀錄：點上面的「打擊」看' : undefined} action={noDataActions} /></Card> : (
               <>
+            <InsightCard id="p-highlights" title="數據重點" items={pitInsights} />
             <Section id="p-numbers">
             <p className="text-[12px] text-muted -mb-1">{qualIP}</p>
             <StatGroup>
