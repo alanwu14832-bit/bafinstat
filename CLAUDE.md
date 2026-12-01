@@ -142,14 +142,19 @@ A database change needs a migration in both repos, and the user must run it in b
   side by side. `BOARD_ACCENT` is the team's `accentDark` 80% toward the board's ink (the light-mode navy read grey on the
   dark board). 大螢幕's 本打席 row shows no 暴／逸 mark (`BALL_PLAYS`, 2026-12-01: the ball is already a square; the
   本打席 card and the 文字轉播 still say who moved up). The FINAL board between games uses the same line score.
-- 賽前近況 (2026-12-01, the user's ask for the coaches; all three sites): /pregame (`pages/Pregame.tsx`, `data/pregame.ts`)
-  for one game, by default the next scheduled one: 交手紀錄, 對方投手 (hand; our line against him), 對方打者 (their line
-  against us and the three commonest 落點, for positioning), 對方上次打序, 我隊近況 (近 3／5／10 場 against the season,
-  手感熱／冷 at an OPS gap of 0.150 with 10+ recent PA; vs 左投／右投), 投手可用度 on the day (pitchRest's `restBoard`),
-  排先發陣容 (紀錄員+) and 列印. Only games played before it count, never 隊內賽; under 5 PA reads 樣本小. Who sees it:
-  everyone here (`openPregame` on in teamDefaults); 教練以上 = `canCoach` (hooks/useAccess: coach, recorder, admin), `RequireCoach` in Gate.tsx (the site's
-  own GateNotice with its own words), `coach` on the nav item. Like every level, the site's gate only: the rows are public.
-  `src/test/pregame.test.tsx`.
+- 賽前近況 (2026-12-01, the user's ask for the coaches; laid out again the same day from a canvas of three, the user's pick
+  「A＋C」 with our side first; all three sites): /pregame (`pages/Pregame.tsx`, `data/pregame.ts`) for one game, by default
+  the next scheduled one. Top: the game, 交手紀錄 and runs by inning over the meetings (`byInning`), then 賽前重點
+  (`pregamePoints`: sentences, ours first — 打線 vs the hand of their last starter, 手感, 投手 — then 開局, 守備; a line only
+  when the numbers carry it). 我隊: 近況 as an OPS dot-and-line chart (本季 ring, 近 3／5／10 場 dot; 手感熱／冷 at an OPS gap
+  of 0.150 with 10+ recent PA) with vs 左投／右投, and 投手可用度 as a 14-day timeline (`pitchTimeline`: pitches each day,
+  the rest days pitchRest asks for). 對手: their lineup (last order, line against us, 左・中・右 chips) beside a field
+  (`FieldChart`: five outfield slices, four infield, the mound; `FIELD_ZONES`, gaps go to their side) that shows the whole
+  lineup or the batter picked in the table, with his every plate appearance; their pitchers (how our PAs ended: 安打／保送／
+  三振／其他 bar; 好球率, 首球好球, 每打席球數). Only games played before it count, never 隊內賽; under 5 PA reads 樣本小.
+  Who sees it: everyone here (`openPregame` on in teamDefaults); 教練以上 = `canCoach` (hooks/useAccess: coach, recorder, admin), `RequireCoach` in Gate.tsx (the
+  site's own GateNotice with its own words), `coach` on the nav item. Like every level, the site's gate only: the rows are
+  public. `src/test/pregame.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

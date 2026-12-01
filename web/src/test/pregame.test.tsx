@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
-import { pregameReport, defaultPregameGame } from '../data/pregame'
+import { pregameReport, defaultPregameGame, pregamePoints, pitchTimeline } from '../data/pregame'
 import { canCoach, accessOf } from '../hooks/useAccess'
 import { RequireCoach } from '../components/layout/Gate'
 import { Sidebar } from '../components/layout/Sidebar'
@@ -79,6 +79,35 @@ describe('賽前近況: what the page works out', () => {
     expect(back.meetings.games.map((s) => s.game.id)).toEqual([G1.id])
     expect(back.oppBatters.find((b) => b.name === '陳')!.line.pa).toBe(1)
   })
+  it('runs by inning, who started for them, and their batted balls on the field', () => {
+    expect(r.byInning[0]).toEqual({ inning: 1, us: 2, opp: 2 })
+    expect(r.starters.map((x) => `${x.name}${x.hand}`)).toEqual(['林R', '王L'])
+    expect(r.oppField.bip).toBe(4)
+    expect([r.oppField.zones.LF, r.oppField.zones.CF]).toEqual([3, 1])
+    expect(r.oppField.sides).toEqual({ L: 3, C: 1, R: 0 })
+    const wang = r.oppPitchers.find((p) => p.name === '王')!
+    expect(wang.mix).toEqual({ h: 2, bb: 0, so: 1, other: 0 })
+    // 5 pitches to 王's three batters: IP, IP, S S SS → no balls
+    expect(wang.strikePct).toBe(1)
+  })
+  it('賽前重點: ours first (打線, 投手), then theirs (開局); a line only when the numbers carry it', () => {
+    const tags = pregamePoints(r).map((p) => p.tag)
+    expect(tags).toEqual(['打線', '投手', '開局'])
+    const text = (tag: string) => pregamePoints(r).find((p) => p.tag === tag)!.parts.map((x) => x.t).join('')
+    expect(text('打線')).toBe('上次交手由右投林先發。')
+    expect(text('開局')).toBe('對方對我隊的 2 分裡，有 2 分在第 1 局。')
+  })
+  it('投手可用度: the last 14 days up to the game, the pitches each day and the days to rest', () => {
+    const tl = pitchTimeline(pregameReport(ds, NEXT).rest, '2026-11-02')
+    expect(tl).toEqual([])
+    // a game on 10/20: 甲 threw 9 pitches on 10/15 (three batters × 3), no rest needed; 10/01 is outside the 14 days
+    const oct20 = g('G20261020-01', '2026-10-20', '資管', { status: 'scheduled' })
+    const rows = pitchTimeline(pregameReport(ds, oct20).rest, oct20.date)
+    expect(rows.map((x) => x.name)).toEqual(['甲'])
+    expect(rows[0].cells.find((c) => c.date === '2026-10-15')?.pitches).toBe(9)
+    expect(rows[0].cells.some((c) => c.date === '2026-10-01')).toBe(false)
+    expect(rows[0].available).toBe(true)
+  })
   it('the page opens on the next scheduled game', () => {
     expect(defaultPregameGame(ds, '2026-12-01')?.id).toBe(NEXT.id)
   })
@@ -110,21 +139,34 @@ describe('賽前近況: who may open it', () => {
     render(<MemoryRouter><Sidebar /></MemoryRouter>)
     expect(screen.queryByRole('link', { name: '賽前近況' })).toBeNull()
   })
-  it('a coach gets the page for the next game and the menu item', () => {
+  it('a coach gets the page for the next game and the menu item; our side comes first, then the opponent', () => {
     as('coach')
     render(<MemoryRouter><Sidebar /></MemoryRouter>)
     expect(screen.getByRole('link', { name: '賽前近況' })).toBeInTheDocument()
     cleanup()
     render(<MemoryRouter><RequireCoach title="賽前近況"><PregamePage /></RequireCoach></MemoryRouter>)
-    expect(screen.getByText('vs 資管')).toBeInTheDocument()
-    const record = screen.getByText('交手紀錄', { selector: 'h2' }).closest('section')!
-    expect(within(record).getByText('1 勝 1 敗')).toBeInTheDocument()
-    expect(screen.getByRole('table', { name: '對方投手' })).toBeInTheDocument()
-    expect(within(screen.getByRole('table', { name: '對方打者' })).getByText('左外野 2・中外野 1')).toBeInTheDocument()
+    const game = screen.getByRole('region', { name: '這場比賽' })
+    expect(within(game).getByText('vs 資管')).toBeInTheDocument()
+    expect(within(game).getByText('1 勝 1 敗')).toBeInTheDocument()
+    // 我隊 above 對手 (the user's call: the page is about our team first)
+    const ours = screen.getByRole('heading', { level: 2, name: '我隊' }), theirs = screen.getByRole('heading', { level: 2, name: '對手：資管' })
+    expect(ours.compareDocumentPosition(theirs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('table', { name: '我隊近況' }).compareDocumentPosition(theirs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // their lineup: where each batter hits it, left · centre · right
+    const lineup = screen.getByRole('table', { name: '對方打線' })
+    expect(within(lineup).getByLabelText('左 2、中 1、右 0')).toBeInTheDocument()
+    // the field follows the batter picked, and goes back to the whole lineup
+    expect(screen.getByRole('img', { name: /^對方整條打線的擊球落點：左外野 3、中外野 1/ })).toBeInTheDocument()
+    fireEvent.click(within(lineup).getByRole('button', { name: /^陳/ }))
+    expect(screen.getByRole('img', { name: '陳的擊球落點：左外野 2、中外野 1' })).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: '陳的每個打席' })).getByText('中外野・全壘打')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '看整條打線' }))
+    expect(screen.queryByRole('list', { name: '陳的每個打席' })).toBeNull()
+    // their pitchers: how our plate appearances against each ended
+    expect(screen.getByRole('img', { name: '我隊對王：安打 2、保送 0、三振 1、其他 0' })).toBeInTheDocument()
     // 近 3／5／10 場: the table's heading follows the pick, and this device keeps it
-    const form = screen.getByRole('group', { name: '近況看幾場' })
-    fireEvent.click(within(form).getByRole('button', { name: '近 3 場' }))
-    expect(within(screen.getByRole('table', { name: '我隊近況' })).getByText('近 3 場打擊')).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('group', { name: '近況看幾場' })).getByRole('button', { name: '近 3 場' }))
+    expect(within(screen.getByRole('table', { name: '我隊近況' })).getByRole('columnheader', { name: '近 3 場' })).toBeInTheDocument()
     expect(localStorage.getItem('bafin.pregame.recent.v1')).toBe('3')
     // a coach does not write: no 排先發陣容 (that page is the recorders')
     expect(screen.queryByRole('button', { name: '排先發陣容' })).toBeNull()

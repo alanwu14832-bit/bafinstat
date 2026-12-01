@@ -11,10 +11,11 @@ import { lastOppLineup } from './opponents'
 import { isIntra } from './intrasquad'
 import { playedGames } from './filters'
 import { asBattingPA } from './splits'
-import { lineFor, summarizeGame, type BattingLine, type GameSummary } from './stats'
+import { isHitResult, lineFor, pitchTotals, summarizeGame, type BattingLine, type GameSummary } from './stats'
 import { dirWord } from './broadcast'
-import { restBoard } from './pitchRest'
+import { md, restBoard, type RestStatus } from './pitchRest'
 import { seasonOfDate } from './seasons'
+import { addDays } from '../lib/dates'
 import { isPA, oppBatterName, type BattingPA, type Dataset, type Game, type OppHand } from './types'
 
 /** fewer plate appearances than this: a line is shown but called 樣本小 */
@@ -30,6 +31,28 @@ export interface Meetings {
   w: number; l: number; t: number
   runsUs: number; runsOpp: number
 }
+/** The field chart's slices: five in the outfield, four in the infield (a gap goes to the slice on its side), and the
+ *  mound for a ball back to the pitcher or the catcher. */
+export type FieldZone = 'LF' | 'LCF' | 'CF' | 'RCF' | 'RF' | '3B' | 'SS' | '2B' | '1B' | 'P'
+export const FIELD_ZONES: FieldZone[] = ['LF', 'LCF', 'CF', 'RCF', 'RF', '3B', 'SS', '2B', '1B', 'P']
+const ZONE_OF: Record<number, FieldZone> = { 7: 'LF', 78: 'LCF', 8: 'CF', 89: 'RCF', 9: 'RF', 5: '3B', 56: 'SS', 6: 'SS', 46: '2B', 4: '2B', 34: '1B', 3: '1B', 1: 'P', 2: 'P' }
+/** left, centre, right of the field as the batter looks out (up the middle: 中外野, 二游間, the pitcher and catcher) */
+export type FieldSide = 'L' | 'C' | 'R'
+const SIDE_OF: Record<number, FieldSide> = { 7: 'L', 78: 'L', 5: 'L', 56: 'L', 6: 'L', 8: 'C', 46: 'C', 1: 'C', 2: 'C', 89: 'R', 9: 'R', 4: 'R', 34: 'R', 3: 'R' }
+export const SIDE_WORD: Record<FieldSide, string> = { L: '左半邊', C: '中間', R: '右半邊' }
+export interface FieldCounts {
+  zones: Record<FieldZone, number>
+  sides: Record<FieldSide, number>
+  /** batted balls with a 落點 */
+  bip: number
+}
+const emptyField = (): FieldCounts => ({ zones: Object.fromEntries(FIELD_ZONES.map((z) => [z, 0])) as Record<FieldZone, number>, sides: { L: 0, C: 0, R: 0 }, bip: 0 })
+function addBall(f: FieldCounts, loc: number | undefined) {
+  const z = loc ? ZONE_OF[loc] : undefined
+  if (!z) return
+  f.zones[z]++; f.sides[SIDE_OF[loc!]]++; f.bip++
+}
+
 export interface OppPitcherScout {
   name: string
   hand?: OppHand
@@ -37,6 +60,12 @@ export interface OppPitcherScout {
   games: number
   /** our batting against him */
   line: BattingLine
+  /** how our plate appearances against him ended: 安打, 保送 (with 觸身), 三振, everything else */
+  mix: { h: number; bb: number; so: number; other: number }
+  /** of the pitches recorded: not balls; the first pitch of a plate appearance not a ball; pitches per plate appearance */
+  strikePct: number | null
+  firstStrikePct: number | null
+  pPerPA: number | null
   small: boolean
 }
 export interface OppBatterScout {
@@ -45,6 +74,10 @@ export interface OppBatterScout {
   line: BattingLine
   /** where his batted balls went, most first: 「左外野 3」 */
   spray: Array<{ where: string; n: number }>
+  /** the same balls on the field chart */
+  field: FieldCounts
+  /** each plate appearance against us, newest game first: 「左外野・一安」 */
+  pas: Array<{ gameId: string; date: string; where: string; result: string; hit: boolean }>
   /** his batting-order slot in the last game against us that has him */
   lastOrder?: number
   small: boolean
@@ -61,6 +94,12 @@ export interface FormRow {
 export interface PregameReport {
   game: Game
   meetings: Meetings
+  /** runs by inning over the meetings (our runs, theirs) */
+  byInning: Array<{ inning: number; us: number; opp: number }>
+  /** who started for them in each meeting (their pitcher in our first plate appearance), newest first */
+  starters: Array<{ date: string; name: string; hand?: OppHand }>
+  /** every batted ball of theirs in the meetings, named batter or not */
+  oppField: FieldCounts
   oppPitchers: OppPitcherScout[]
   oppBatters: OppBatterScout[]
   lastLineup: ReturnType<typeof lastOppLineup>
@@ -99,6 +138,14 @@ export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_G
     w: summaries.filter((s) => s.result === 'W').length, l: summaries.filter((s) => s.result === 'L').length, t: summaries.filter((s) => s.result === 'T').length,
     runsUs: summaries.reduce((a, s) => a + s.runsUs, 0), runsOpp: summaries.reduce((a, s) => a + s.runsOpp, 0),
   }
+  const innings = Math.max(0, ...summaries.map((s) => Math.max(s.lineUs.length, s.lineOpp.length)))
+  const byInning = Array.from({ length: innings }, (_, i) => ({ inning: i + 1, us: summaries.reduce((a, s) => a + (s.lineUs[i] ?? 0), 0), opp: summaries.reduce((a, s) => a + (s.lineOpp[i] ?? 0), 0) }))
+  const starters = vs.flatMap((g) => {
+    const first = ds.batting.find((p) => p.gameId === g.id && p.oppPitcher?.trim())
+    return first ? [{ date: g.date, name: first.oppPitcher!.trim(), ...(first.oppHand ? { hand: first.oppHand } : {}) }] : []
+  })
+  const oppField = emptyField()
+  for (const g of vs) for (const p of ds.pitching) if (p.gameId === g.id && isPA(p)) addBall(oppField, p.loc)
 
   // their pitchers: our plate appearances against each (the name the recorder typed), newest hand kept
   const byPitcher = new Map<string, { hand?: OppHand; rows: BattingPA[] }>()
@@ -112,17 +159,31 @@ export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_G
   }
   const oppPitchers: OppPitcherScout[] = [...byPitcher].map(([name, e]) => {
     const line = lineFor(name, e.rows, ds.roster)
-    return { name, ...(e.hand ? { hand: e.hand } : {}), games: new Set(e.rows.map((r) => r.gameId)).size, line, small: line.pa < PREGAME_SMALL }
+    let pitches = 0, balls = 0, firsts = 0, firstStrikes = 0, pitched = 0
+    for (const r of e.rows) {
+      if (!isPA(r) || !r.pitches.length) continue
+      const t = pitchTotals(r.pitches)
+      pitches += t.pitches; balls += t.balls; pitched++
+      firsts++; if (pitchTotals(r.pitches.slice(0, 1)).balls === 0) firstStrikes++
+    }
+    const bb = line.bb + line.hbp
+    return {
+      name, ...(e.hand ? { hand: e.hand } : {}), games: new Set(e.rows.map((r) => r.gameId)).size, line,
+      mix: { h: line.h, bb, so: line.so, other: Math.max(0, line.pa - line.h - bb - line.so) },
+      strikePct: pitches ? (pitches - balls) / pitches : null, firstStrikePct: firsts ? firstStrikes / firsts : null, pPerPA: pitched ? pitches / pitched : null,
+      small: line.pa < PREGAME_SMALL,
+    }
   }).sort((a, b) => b.line.pa - a.line.pa || a.name.localeCompare(b.name))
 
   // their batters: our pitching rows that name him
-  const byBatter = new Map<string, { rows: BattingPA[]; lastOrder?: number; lastDate: string }>()
+  const byBatter = new Map<string, { rows: BattingPA[]; dates: string[]; lastOrder?: number; lastDate: string }>()
   for (const g of vs) for (const p of ds.pitching) {
     if (p.gameId !== g.id || !isPA(p)) continue
     const name = oppBatterName(p.oppBatter)
     if (!name) continue
-    const e = byBatter.get(name) ?? { rows: [], lastDate: '' }
+    const e = byBatter.get(name) ?? { rows: [], dates: [], lastDate: '' }
     e.rows.push({ ...asBattingPA(p), batter: name })
+    e.dates.push(g.date)
     // vs is newest first: the first game seen is his last one against us
     if (!e.lastDate) e.lastDate = g.date
     if (e.lastDate === g.date && e.lastOrder === undefined && p.oppOrder) e.lastOrder = p.oppOrder
@@ -133,7 +194,10 @@ export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_G
     const counts = new Map<string, number>()
     for (const r of e.rows) { const w = dirWord(r.loc); if (w) counts.set(w, (counts.get(w) ?? 0) + 1) }
     const spray = [...counts].map(([where, n]) => ({ where, n })).sort((a, b) => b.n - a.n || a.where.localeCompare(b.where))
-    return { name, line, spray, ...(e.lastOrder ? { lastOrder: e.lastOrder } : {}), small: line.pa < PREGAME_SMALL }
+    const field = emptyField()
+    for (const r of e.rows) addBall(field, r.loc)
+    const pas = e.rows.map((r, i) => ({ gameId: r.gameId, date: e.dates[i], where: dirWord(r.loc), result: r.result, hit: isHitResult(r.result) }))
+    return { name, line, spray, field, pas, ...(e.lastOrder ? { lastOrder: e.lastOrder } : {}), small: line.pa < PREGAME_SMALL }
   }).sort((a, b) => (a.lastOrder ?? 99) - (b.lastOrder ?? 99) || b.line.pa - a.line.pa || a.name.localeCompare(b.name))
 
   // our batters: the last `recent` games before this one against the season so far
@@ -155,10 +219,79 @@ export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_G
   }).sort((a, b) => b.recent.pa - a.recent.pa || a.name.localeCompare(b.name))
 
   return {
-    game, meetings, oppPitchers, oppBatters,
+    game, meetings, byInning, starters, oppField, oppPitchers, oppBatters,
     lastLineup: lastOppLineup(scoped, game.opponent),
     form, recentGames,
     // pitchers on the game's day, from the games before it
     rest: restBoard(scoped, game.date),
   }
+}
+
+/** One pitcher on the 投手可用度 timeline: his pitches each day of the last `days` days up to the game, the days the
+ *  rules ask him to rest, and whether he may pitch on the game's day. */
+export interface TimelineRow {
+  name: string
+  available: boolean
+  /** first day he may pitch (the game's day when available) */
+  earliest: string
+  reason?: string
+  cells: Array<{ date: string; pitches?: number; rest: boolean }>
+}
+export function pitchTimeline(rest: PregameReport['rest'], date: string, days = 14): TimelineRow[] {
+  const dates = Array.from({ length: days }, (_, i) => addDays(date, i - days + 1))
+  const row = (s: RestStatus): TimelineRow => ({
+    name: s.name, available: s.available, earliest: s.earliest, ...(s.reason ? { reason: s.reason } : {}),
+    cells: dates.map((d) => {
+      const day = s.days.find((x) => x.date === d)
+      const rest = s.days.some((x) => x.date < d && d < x.until)
+      return { date: d, ...(day ? { pitches: day.pitches } : {}), rest }
+    }),
+  })
+  return [...rest.available, ...rest.resting].map(row).filter((r) => r.cells.some((c) => c.pitches !== undefined || c.rest) || !r.available)
+}
+
+/** A line of 賽前重點: a tag and the sentence, with the part worth reading first marked `b`. */
+export interface PregamePoint { tag: '打線' | '手感' | '投手' | '開局' | '守備'; parts: Array<{ t: string; b?: boolean }> }
+const HAND_WORD: Record<OppHand, string> = { L: '左投', R: '右投' }
+const avg3 = (v: number | null) => (v === null ? '—' : v.toFixed(3).replace(/^0/, ''))
+/** What the numbers say before the game, in a few sentences: ours first (打線, 手感, 投手), then theirs (開局, 守備).
+ *  A line is only written when the numbers carry it. */
+export function pregamePoints(r: PregameReport): PregamePoint[] {
+  const out: PregamePoint[] = []
+  const st = r.starters[0]
+  if (st?.hand) {
+    const hw = HAND_WORD[st.hand]
+    const all = r.starters.length > 1 && r.starters.every((x) => x.name === st.name)
+    const best = r.form.map((f) => ({ f, l: st.hand === 'L' ? f.vsL : f.vsR })).filter((x) => x.l.pa >= PREGAME_SMALL && x.l.avg !== null)
+      .sort((a, b) => (b.l.avg ?? 0) - (a.l.avg ?? 0)).slice(0, 3)
+    out.push({ tag: '打線', parts: [
+      { t: all ? `前 ${r.starters.length} 次交手都由` : '上次交手由' }, { t: `${hw}${st.name}`, b: true }, { t: '先發。' },
+      ...(best.length ? [{ t: `我隊本季對${hw}最好：` }, { t: best.map((x) => `${x.f.name} ${avg3(x.l.avg)}`).join('、') }, { t: '。' }] : []),
+    ] })
+  }
+  const hot = r.form.filter((f) => f.trend === 'hot').map((f) => f.name), cold = r.form.filter((f) => f.trend === 'cold').map((f) => f.name)
+  if (hot.length || cold.length) out.push({ tag: '手感', parts: [
+    ...(hot.length ? [{ t: '手感熱：' }, { t: hot.join('、'), b: true }, { t: cold.length ? '；' : '。' }] : []),
+    ...(cold.length ? [{ t: '手感冷：' }, { t: cold.join('、') }, { t: '。' }] : []),
+  ] })
+  const resting = r.rest.resting, avail = r.rest.available.map((s) => s.name).concat(r.rest.idle)
+  if (resting.length) {
+    const s = resting[0], last = s.days[s.days.length - 1]
+    out.push({ tag: '投手', parts: [
+      { t: `${s.name} ${last ? `${md(last.date)} 投了 ${last.pitches} 球，` : ''}${md(r.game.date)} 還在休息`, b: true },
+      { t: resting.length > 1 ? `（另有 ${resting.length - 1} 人休息中）` : '' },
+      { t: avail.length ? `；可以投：${avail.slice(0, 4).join('、')}${avail.length > 4 ? ' 等' : ''}。` : '。' },
+    ] })
+  } else if (avail.length) out.push({ tag: '投手', parts: [{ t: '投手都可以投', b: true }, { t: `：${avail.slice(0, 4).join('、')}${avail.length > 4 ? ' 等' : ''}。` }] })
+  const top = [...r.byInning].sort((a, b) => b.opp - a.opp)[0]
+  if (top && r.meetings.runsOpp >= 2 && top.opp / r.meetings.runsOpp >= 0.4) out.push({ tag: '開局', parts: [
+    { t: `對方對我隊的 ${r.meetings.runsOpp} 分裡，` }, { t: `有 ${top.opp} 分在第 ${top.inning} 局`, b: true }, { t: '。' },
+  ] })
+  const f = r.oppField
+  if (f.bip >= 10) {
+    const side = (['L', 'C', 'R'] as const).reduce((a, b) => (f.sides[b] > f.sides[a] ? b : a), 'L' as FieldSide)
+    const pct = Math.round((f.sides[side] / f.bip) * 100)
+    if (pct >= 50) out.push({ tag: '守備', parts: [{ t: `對方 ${f.bip} 顆打進場內的球，` }, { t: `${f.sides[side]} 顆（${pct}%）打向${SIDE_WORD[side]}`, b: true }, { t: '。' }] })
+  }
+  return out
 }
