@@ -14,7 +14,13 @@ export function alignSpeeds(speeds: ReadonlyArray<number | null | undefined> | u
 }
 /** 「132,,128」 (修改資料): the speeds of a plate appearance as text, in pitch order, blanks for the ones not measured. */
 export const speedsText = (speeds: ReadonlyArray<number | null> | undefined) => (speeds?.some((v) => v !== null) ? speeds.map((v) => (v === null ? '' : String(v))).join(',') : '')
-export const parseSpeedsText = (text: string, count: number) => alignSpeeds(text.split(/[,，、\s]/).map((t) => (t.trim() ? Number(t.trim()) : null)), count)
+/**
+ * The text back to speeds. A comma (，、 too) closes a pitch, so 「132,,128」 is 132, not measured, 128 and 「132, 128, 125」
+ * is three speeds (the space after a comma is not a pitch of its own); numbers only separated by spaces
+ * (「132 128」) are still read one each. An empty field is "not measured"; anything that is not a number is too.
+ */
+export const parseSpeedsText = (text: string, count: number) =>
+  alignSpeeds(text.split(/[,，、]/).flatMap((field) => { const parts = field.trim().split(/\s+/).filter(Boolean); return parts.length ? parts.map(Number) : [null] }), count)
 
 /** 「135 公里」 */
 export const kmhText = (v: number) => `${v} 公里`

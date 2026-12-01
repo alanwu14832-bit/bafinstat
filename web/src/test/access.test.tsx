@@ -71,6 +71,14 @@ describe('身分分層: who sees what', () => {
     expect(screen.getByRole('link', { name: '帳號管理' })).toBeInTheDocument()
   })
 
+  it('相簿 is open to everyone (2026-12-01): no lock in the menu for a visitor; adding an album still needs a 紀錄員', () => {
+    as(null, false)
+    render(<MemoryRouter><Sidebar /></MemoryRouter>)
+    const link = screen.getByRole('link', { name: '相簿' })
+    expect(link.querySelector('[aria-label="登入後才能看"]')).toBeNull()
+    expect(link.getAttribute('aria-label') ?? '').not.toContain('登入後才能看')
+  })
+
   it('練習紀錄 stays open to everyone; the 紀錄比賽 notice offers it', () => {
     as(null, false)
     render(<MemoryRouter><RequireLevel level={2} open><p>練習畫面</p></RequireLevel></MemoryRouter>)

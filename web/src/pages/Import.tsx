@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Checkbox, Field, Input } from '../components/ui/Input'
 import { cx } from '../lib/format'
+import { localDate } from '../lib/dates'
 import { fipConstantFrom } from '../data/stats'
 import { backupTables, datasetToWorkbook, legacyToDataset, parseWorkbook, type ImportReport } from '../data/xlsx'
 import { useFilterOptions } from '../hooks/useStats'
@@ -96,7 +97,7 @@ export function ImportPage() {
   const [exporting, setExporting] = useState(false)
   const [exportNote, setExportNote] = useState<string | null>(null)
   const exportCurrent = async () => {
-    const name = `${TEAM.filePrefix}_資料備份_${new Date().toISOString().slice(0, 10)}.xlsx`
+    const name = `${TEAM.filePrefix}_資料備份_${localDate()}.xlsx`
     setExporting(true); setExportNote(null)
     try {
       const res = await fetch(TEMPLATE_URL)

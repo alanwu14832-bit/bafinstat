@@ -40,3 +40,19 @@ export function mdw(iso: string): string {
   const [, m, d] = iso.slice(0, 10).split('-').map(Number)
   return `${m}/${d}（${weekday(iso)}）`
 }
+
+/**
+ * The `dates=` value of a Google Calendar "add event" link. No time: the whole day (Google's end date is the day after).
+ * With a start time ('HH:MM'): from then for `hours` (3 by default), into the next day when that runs past midnight.
+ * Day arithmetic is real calendar arithmetic (month ends, year ends, leap days).
+ */
+export function calendarRange(date: string, time?: string, hours = 3): string {
+  const day = date.slice(0, 10)
+  const compact = (iso: string) => iso.replace(/-/g, '')
+  const m = /^(\d{1,2}):?(\d{2})/.exec((time ?? '').trim())
+  const h = m ? Number(m[1]) : NaN, min = m ? Number(m[2]) : NaN
+  if (!m || h > 23 || min > 59) return `${compact(day)}/${compact(addDays(day, 1))}`
+  const end = h * 60 + min + hours * 60
+  const endDay = addDays(day, Math.floor(end / 1440)), endClock = end % 1440
+  return `${compact(day)}T${pad(h)}${pad(min)}00/${compact(endDay)}T${pad(Math.floor(endClock / 60))}${pad(endClock % 60)}00`
+}

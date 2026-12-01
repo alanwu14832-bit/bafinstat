@@ -140,7 +140,16 @@ A database change needs a migration in both repos, and the user must run it in b
   R H E stay (sticky); from @4xl the names show and the innings share the width). No LED dot texture (the user's call).
   The board keeps its own fonts (`var(--font-sans)`, figures in Barlow) whatever 宋 says; CountLights `inline` lays S/B/O
   side by side. `BOARD_ACCENT` is the team's `accentDark` 80% toward the board's ink (the light-mode navy read grey on the
-  dark board). The FINAL board between games uses the same line score.
+  dark board). 大螢幕's 本打席 row shows no 暴／逸 mark (`BALL_PLAYS`, 2026-12-01: the ball is already a square; the
+  本打席 card and the 文字轉播 still say who moved up). The FINAL board between games uses the same line score.
+- 賽前近況 (2026-12-01, the user's ask for the coaches; all three sites): /pregame (`pages/Pregame.tsx`, `data/pregame.ts`)
+  for one game, by default the next scheduled one: 交手紀錄, 對方投手 (hand; our line against him), 對方打者 (their line
+  against us and the three commonest 落點, for positioning), 對方上次打序, 我隊近況 (近 3／5／10 場 against the season,
+  手感熱／冷 at an OPS gap of 0.150 with 10+ recent PA; vs 左投／右投), 投手可用度 on the day (pitchRest's `restBoard`),
+  排先發陣容 (紀錄員+) and 列印. Only games played before it count, never 隊內賽; under 5 PA reads 樣本小. Who sees it:
+  everyone here (`openPregame` on in teamDefaults); 教練以上 = `canCoach` (hooks/useAccess: coach, recorder, admin), `RequireCoach` in Gate.tsx (the site's
+  own GateNotice with its own words), `coach` on the nav item. Like every level, the site's gate only: the rows are public.
+  `src/test/pregame.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
@@ -188,7 +197,7 @@ A database change needs a migration in both repos, and the user must run it in b
   counts recorders and admins only (so players never write), the account list and `add_member` / `set_member_role` /
   `reset_editor` need `is_admin()`, `my_role()` tells the site. The site gates pages by level (`hooks/useAccess.ts`,
   `components/layout/Gate.tsx`, `level` on the menu items): 0 一般人 (即時比分, 比賽, 紀錄簿, 使用指南, 數據字典, a short
-  總覽, 練習紀錄), 1 球員, 2 紀錄員, 3 管理者 (帳號管理 at /accounts, 網站版本). That gate is only what the site shows: the
+  總覽, 練習紀錄, 相簿 — open since 2026-12-01), 1 球員, 2 紀錄員, 3 管理者 (帳號管理 at /accounts, 網站版本). That gate is only what the site shows: the
   plate-appearance rows stay publicly readable because 比賽 and 紀錄簿 are built from them. **This site runs with
   `openStats` on (teamDefaults.ts, 2026-11-17): the 球員 pages are open to everyone, so only 紀錄員 and 管理者 need an
   account; the tests keep the gate on (`VITE_TEAM_OPEN_STATS=0` in vite.config.ts) and the 校隊 keeps it.** 快速登入 is in the sign-in form again

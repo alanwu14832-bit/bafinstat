@@ -13,6 +13,7 @@ import { LIVE_TEXT, summarizeGame } from '../data/stats'
 import { useLiveIds } from '../hooks/useLiveGames'
 import { playedGames } from '../data/filters'
 import { cx } from '../lib/format'
+import { localDate } from '../lib/dates'
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
 const fmtDate = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? iso : `${iso}（${WEEKDAY[d.getDay()]}）` }
@@ -23,7 +24,7 @@ function AlbumForm({ initial, presetGameId, onSave, onCancel, onDelete }: { init
   const games = useMemo(() => [...base.games].sort((a, b) => (a.date < b.date ? 1 : -1)), [base.games])
   const [target, setTarget] = useState<string>(initial?.gameId ?? presetGameId ?? (initial?.title ? 'custom' : games[0]?.id ?? 'custom'))
   const [title, setTitle] = useState(initial?.title ?? '')
-  const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(initial?.date ?? localDate())
   const [url, setUrl] = useState(initial?.url ?? '')
   // a game's link is a photo album or the game's video (albums.title = 比賽影片); a YouTube / Vimeo link picks 比賽影片
   const [kind, setKind] = useState<'photo' | 'video'>(initial && isVideoLink(initial) ? 'video' : 'photo')

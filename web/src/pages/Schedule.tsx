@@ -18,20 +18,18 @@ import { TEAM_NAME } from '../data/seed'
 import type { Game } from '../data/types'
 import { TEAM } from '../config/team'
 import { cx } from '../lib/format'
+import { calendarRange, daysBetween, localDate } from '../lib/dates'
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
-const today = () => new Date().toISOString().slice(0, 10)
+// (the device's own day: toISOString() is UTC, so a Taiwan morning before 08:00 read as yesterday)
+const today = () => localDate()
 const dayOf = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? '' : WEEKDAY[d.getDay()] }
-const daysUntil = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - new Date(`${today()}T00:00:00`).getTime()) / 86_400_000)
+const daysUntil = (iso: string) => daysBetween(today(), iso)
 const whenLabel = (iso: string) => { const n = daysUntil(iso); return n === 0 ? '今天' : n === 1 ? '明天' : n === 2 ? '後天' : n > 0 ? `${n} 天後` : `${-n} 天前` }
 
 /** Google Calendar "add event" link: no file download, works on every phone. */
-function calendarUrl(g: Game): string {
-  const d = g.date.replace(/-/g, '')
-  const t = (g.time ?? '').replace(':', '')
-  const start = t ? `${d}T${t.padEnd(6, '0')}` : d
-  const endDate = t ? `${d}T${String(Math.min(23, Number(t.slice(0, 2)) + 3)).padStart(2, '0')}${t.slice(2, 4).padEnd(4, '0')}` : String(Number(d) + 1)
-  const p = new URLSearchParams({ action: 'TEMPLATE', text: `${TEAM_NAME} vs ${g.opponent}${g.tournament ? `（${g.tournament}）` : ''}`, dates: `${start}/${endDate}`, location: g.venue ?? '', details: g.note ?? '' })
+export function calendarUrl(g: Game): string {
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: `${TEAM_NAME} vs ${g.opponent}${g.tournament ? `（${g.tournament}）` : ''}`, dates: calendarRange(g.date, g.time), location: g.venue ?? '', details: g.note ?? '' })
   return `https://calendar.google.com/calendar/render?${p.toString()}`
 }
 

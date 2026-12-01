@@ -61,6 +61,9 @@ export const TEAM_DEFAULTS = {
   /** VITE_TEAM_OPEN_STATS (1 / 0): the 球員 pages (打擊, 投球, 守備, 球員, 相簿, the full 總覽) are open to everyone, no
    *  account needed; only 紀錄員 and 管理者 sign in. 系隊 chose this on 2026-11-17; with 0 those pages need a 球員 account. */
   openStats: true,
+  /** VITE_TEAM_OPEN_PREGAME (1 / 0): 賽前近況 (the coaches' page before a game) open to everyone. 系隊 chose this on
+   *  2026-12-01; with 0 it is for 教練、紀錄員、管理者 only (the 校隊's and 霸龍's setting). */
+  openPregame: true,
   /** VITE_TEAM_QUAL_RULE (team / college): the 排行門檻 a leaderboard opens with — 隊內 (PA ≥ 1) or 規定打席 (大專規程: PA ≥
    *  2.1 × 球隊場數, IP ≥ 1 × 場數; data/qualify.ts). The viewer can still switch. 規定打席 since 2026-11-27 (the user's call:
    *  總覽, 打擊, 投球 and 球員 had named different leaders — one with 3 at bats). */
@@ -102,6 +105,7 @@ export function resolveTeam(env: Record<string, string | boolean | undefined>): 
   const seasonStart = Number(str('VITE_TEAM_SEASON_START', ''))
   const qual = str('VITE_TEAM_QUAL_RULE', '')
   const open = str('VITE_TEAM_OPEN_STATS', '')
+  const openPregame = str('VITE_TEAM_OPEN_PREGAME', '')
   return {
     name: str('VITE_TEAM_NAME', TEAM_DEFAULTS.name),
     org: str('VITE_TEAM_ORG', TEAM_DEFAULTS.org),
@@ -123,6 +127,7 @@ export function resolveTeam(env: Record<string, string | boolean | undefined>): 
     pitchRest: TEAM_DEFAULTS.pitchRest,
     siteUrl: siteUrl(str('VITE_TEAM_SITE_URL', '')) ?? TEAM_DEFAULTS.siteUrl,
     openStats: open ? !['0', 'false', 'no', 'off'].includes(open.toLowerCase()) : TEAM_DEFAULTS.openStats,
+    openPregame: openPregame ? !['0', 'false', 'no', 'off'].includes(openPregame.toLowerCase()) : TEAM_DEFAULTS.openPregame,
     qualRule: qual === 'college' || qual === 'team' ? qual : TEAM_DEFAULTS.qualRule,
     ogImage: str('VITE_TEAM_OG_IMAGE', TEAM_DEFAULTS.ogImage),
     description: str('VITE_TEAM_DESCRIPTION', TEAM_DEFAULTS.description),

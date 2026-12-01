@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Lock } from 'lucide-react'
 import { ARCHIVE } from '../../config/archive'
-import { LEVEL_LABEL, ROLE_LABEL, useAccess, type Level } from '../../hooks/useAccess'
+import { LEVEL_LABEL, ROLE_LABEL, canCoach, useAccess, type Level } from '../../hooks/useAccess'
 import { AuthDialog } from '../ui/AuthDialog'
 import { HeroGlow } from '../ui/HeroGlow'
 import { Reveal } from '../motion/Reveal'
@@ -23,12 +23,12 @@ export function RequireLevel({ level, title, open = false, extra, children }: {
   return <GateNotice level={level} title={title} extra={extra} />
 }
 
-export function GateNotice({ level, title, extra }: { level: Level; title?: string; extra?: ReactNode }) {
+export function GateNotice({ level, title, extra, head: headText, text: bodyText }: { level: Level; title?: string; extra?: ReactNode; /** words of its own (RequireCoach) */ head?: string; text?: string }) {
   const access = useAccess()
   const [open, setOpen] = useState(false)
   const signedIn = !!access.role
-  const head = signedIn ? `這一頁要${LEVEL_LABEL[level]}以上的帳號` : level === 1 ? '登入後就看得到這一頁' : `這一頁要${LEVEL_LABEL[level]}登入`
-  const text = ARCHIVE
+  const head = headText ?? (signedIn ? `這一頁要${LEVEL_LABEL[level]}以上的帳號` : level === 1 ? '登入後就看得到這一頁' : `這一頁要${LEVEL_LABEL[level]}登入`)
+  const text = bodyText && !ARCHIVE ? bodyText : ARCHIVE
     ? '這是以前的網站版本，不能登入：請到正式網站登入後再看。'
     : signedIn
       ? `你的帳號是${ROLE_LABEL[access.role!]}。需要更多權限的話，請管理者在「帳號管理」幫你調整身分。`
@@ -74,4 +74,14 @@ export function MembersTeaser() {
       <AuthDialog open={open} onClose={() => setOpen(false)} title="登入" />
     </section>
   )
+}
+
+/** A page for 教練以上 (教練、紀錄員、管理者; teamDefaults.openPregame opens it to everyone): anyone else sees why, in the
+ *  site's own notice. */
+export function RequireCoach({ title, children }: { title: string; children: ReactNode }) {
+  const access = useAccess()
+  if (canCoach(access)) return <>{children}</>
+  if (access.pending) return <div aria-busy="true" className="min-h-[40vh]" />
+  return <GateNotice level={2} title={title} head="這一頁給教練、紀錄員和管理者"
+    text={access.role ? `你的帳號是${ROLE_LABEL[access.role]}。需要的話，請管理者在「帳號管理」把你的身分改成教練。` : '請用教練、紀錄員或管理者的帳號登入。'} />
 }

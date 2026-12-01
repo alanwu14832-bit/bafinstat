@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import * as XLSX from 'xlsx'
 import { addPitch, commitPA, defaultPlan, newGame, setSpeed, setSpeedOn, speedAsked, undoPitch } from './model'
 import { alignSpeeds, parseSpeedsText, speedsText } from '../data/speeds'
 import { rowsToDataset, toBattingRow, toPitchingRow } from '../data/supabase'
+import { datasetToWorkbook, parseWorkbook } from '../data/xlsx'
+import { EMPTY_DATASET, type BattingPA, type Dataset } from '../data/types'
 
 const lineup = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬'].map((name, i) => ({ name, pos: ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'][i] }))
 const game = { id: 'G20261123-01', date: '2026-11-23', tournament: '練習', opponent: '練習對手', homeAway: '主' as const }
@@ -46,5 +49,50 @@ describe('球速', () => {
     expect(parseSpeedsText(' ', 3)).toBeUndefined()
     expect(speedsText([132, null, 128])).toBe('132,,128')
     expect(alignSpeeds([132], 3)).toEqual([132, null, null])
+  })
+  it('修改資料 text: a space after the comma is not a pitch of its own (regression: 「132, 128, 125」 read 132, —, 128)', () => {
+    expect(parseSpeedsText('132, 128, 125', 3)).toEqual([132, 128, 125])
+    expect(parseSpeedsText('  132 ,128 ,  125  ', 3)).toEqual([132, 128, 125])
+    expect(parseSpeedsText('132,128,125', 3)).toEqual([132, 128, 125])
+    // numbers only apart by spaces are still one each
+    expect(parseSpeedsText('132 128 125', 3)).toEqual([132, 128, 125])
+    expect(parseSpeedsText('132 128, 125', 3)).toEqual([132, 128, 125])
+  })
+  it('修改資料 text: 中文 separators, blanks kept in place, runs of empty fields, trailing and leading ones', () => {
+    expect(parseSpeedsText('132，128、125', 3)).toEqual([132, 128, 125])
+    expect(parseSpeedsText('132， 128，，125', 4)).toEqual([132, 128, null, 125])
+    expect(parseSpeedsText('132,,,128', 4)).toEqual([132, null, null, 128])
+    expect(parseSpeedsText('132, ,128', 3)).toEqual([132, null, 128])
+    expect(parseSpeedsText(',132', 2)).toEqual([null, 132])
+    expect(parseSpeedsText('132,', 3)).toEqual([132, null, null])
+    // nothing measured → nothing stored
+    expect(parseSpeedsText('', 3)).toBeUndefined()
+    expect(parseSpeedsText(' , ,, ', 3)).toBeUndefined()
+  })
+  it('修改資料 text: a value that is not a speed counts as not measured and does not move the others', () => {
+    expect(parseSpeedsText('132, abc, 125', 3)).toEqual([132, null, 125])
+    expect(parseSpeedsText('132, 13x, 125', 3)).toEqual([132, null, 125])
+    expect(parseSpeedsText('132, 20, 125', 3)).toEqual([132, null, 125])     // below 40
+    expect(parseSpeedsText('132, 999, 125', 3)).toEqual([132, null, 125])    // above 170
+    expect(parseSpeedsText('132, -5, 125', 3)).toEqual([132, null, 125])
+    expect(parseSpeedsText('abc', 2)).toBeUndefined()
+    expect(parseSpeedsText('132.4, 128.6', 2)).toEqual([132, 129])
+  })
+  it('more speeds than pitches are cut to the pitches; fewer are padded', () => {
+    expect(parseSpeedsText('132, 128, 125, 120', 3)).toEqual([132, 128, 125])
+    expect(parseSpeedsText('132, 128', 4)).toEqual([132, 128, null, null])
+  })
+  it('Excel import reads the 球速 cell by the same rule as the editor', () => {
+    const pa = (batter: string, pitches: string[]): BattingPA => ({ gameId: 'G20261123-01', inning: 1, batter, pitches, result: '三振', sb: 0, cs: 0, advOnError: 0, outOnBase: 0, run: 0, rbi: 0, speeds: [100, 100, 100] })
+    const ds: Dataset = { ...EMPTY_DATASET, games: [{ id: 'G20261123-01', date: '2026-11-23', tournament: '練習', opponent: '對手', homeAway: '主', innings: 7 }], batting: [pa('甲', ['S', 'B', 'SS']), pa('乙', ['S', 'B', 'SS'])] }
+    const wb = datasetToWorkbook(ds)
+    const ws = wb.Sheets['打席紀錄']
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' })
+    rows[0]['球速'] = '132, 128, 125'
+    rows[1]['球速'] = '132,,128'
+    wb.Sheets['打席紀錄'] = XLSX.utils.json_to_sheet(rows)
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+    const back = parseWorkbook(buf).dataset
+    expect(back.batting.map((b) => b.speeds)).toEqual([[132, 128, 125], [132, null, 128]])
   })
 })

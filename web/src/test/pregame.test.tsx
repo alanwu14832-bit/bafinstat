@@ -1,0 +1,132 @@
+/**
+ * 賽前近況 (2026-12-01): what the page works out for a game (data/pregame.ts) and who may open it — 教練、紀錄員、管理者
+ * on the sites that keep it closed (the tests run with VITE_TEAM_OPEN_PREGAME=0); 系隊 opens it to everyone.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import type { User } from '@supabase/supabase-js'
+import { pregameReport, defaultPregameGame } from '../data/pregame'
+import { canCoach, accessOf } from '../hooks/useAccess'
+import { RequireCoach } from '../components/layout/Gate'
+import { Sidebar } from '../components/layout/Sidebar'
+import { PregamePage } from '../pages/Pregame'
+import { useDataStore } from '../store/data'
+import type { Role } from '../data/supabase'
+import { EMPTY_DATASET, type BattingPA, type Dataset, type Game, type PitchingPA } from '../data/types'
+
+const g = (id: string, date: string, opponent: string, extra: Partial<Game> = {}): Game => ({ id, date, tournament: '系際盃', opponent, homeAway: '主', innings: 7, ...extra })
+const G1 = g('G20261001-01', '2026-10-01', '資管'), G2 = g('G20261015-01', '2026-10-15', '資管'), G3 = g('G20261101-01', '2026-11-01', '會計')
+const NEXT = g('G20261210-01', '2026-12-10', '資管', { status: 'scheduled' })
+const bat = (gameId: string, batter: string, result: string, extra: Partial<BattingPA> = {}): BattingPA => ({ gameId, inning: 1, batter, pitches: ['IP'], result, sb: 0, cs: 0, advOnError: 0, outOnBase: 0, run: 0, rbi: 0, ...extra })
+const pit = (gameId: string, pitcher: string, oppBatter: string, result: string, extra: Partial<PitchingPA> = {}): PitchingPA => ({ gameId, inning: 1, pitcher, oppBatter, pitches: ['B', 'S', 'IP'], result, sba: 0, cs: 0, wp: 0, pb: 0, pk: 0, ...extra })
+
+// G1: we win 2-1 against 資管 (their 王 is a lefty); G2: we lose 0-1 (their 林, a righty); G3 against someone else
+const ds: Dataset = {
+  ...EMPTY_DATASET,
+  roster: [{ name: '甲', primaryPos: 'P' }, { name: '乙' }],
+  games: [G1, G2, G3, NEXT],
+  batting: [
+    bat(G1.id, '甲', '一安', { oppPitcher: '王', oppHand: 'L', run: 1 }), bat(G1.id, '乙', '全壘打', { oppPitcher: '王', oppHand: 'L', run: 1, rbi: 1 }), bat(G1.id, '甲', '三振', { oppPitcher: '王', oppHand: 'L', pitches: ['S', 'S', 'SS'] }),
+    bat(G2.id, '甲', '內滾', { oppPitcher: '林', oppHand: 'R' }), bat(G2.id, '乙', '三振', { oppPitcher: '林', oppHand: 'R', pitches: ['S', 'S', 'SS'] }),
+    ...Array.from({ length: 12 }, (_, i) => bat(G3.id, '乙', i % 2 ? '二安' : '一安')),
+  ],
+  pitching: [
+    pit(G1.id, '甲', '陳', '外飛', { oppOrder: 1, loc: 7 }), pit(G1.id, '甲', '黃', '一安', { oppOrder: 2, loc: 7, code: 'R' }),
+    pit(G2.id, '甲', '陳', '二安', { oppOrder: 3, loc: 7 }), pit(G2.id, '甲', '陳', '全壘打', { oppOrder: 3, loc: 8, code: 'R' }), pit(G2.id, '甲', '黃', '三振', { oppOrder: 4, pitches: ['S', 'S', 'SS'] }),
+    pit(G3.id, '甲', '', '外飛'),
+  ],
+}
+
+describe('賽前近況: what the page works out', () => {
+  const r = pregameReport(ds, NEXT)
+  it('the record against the opponent, newest first', () => {
+    expect(r.meetings.games.map((s) => s.game.id)).toEqual([G2.id, G1.id])
+    expect([r.meetings.w, r.meetings.l]).toEqual([1, 1])
+  })
+  it('their pitchers with their hand, and how we hit them', () => {
+    const wang = r.oppPitchers.find((p) => p.name === '王')!
+    expect(wang.hand).toBe('L')
+    expect([wang.line.h, wang.line.ab, wang.line.so]).toEqual([2, 3, 1])
+    expect(wang.small).toBe(true)
+    expect(r.oppPitchers.map((p) => p.name).sort()).toEqual(['林', '王'])
+  })
+  it('their batters: results against us, where they hit the ball, their slot in the last game', () => {
+    const chen = r.oppBatters.find((b) => b.name === '陳')!
+    expect([chen.line.pa, chen.line.h, chen.line.hr]).toEqual([3, 2, 1])
+    expect(chen.spray[0]).toEqual({ where: '左外野', n: 2 })
+    expect(chen.lastOrder).toBe(3)
+    // (the last game had 陳 third and 黃 fourth: ordered by that)
+    expect(r.oppBatters.map((b) => b.name)).toEqual(['陳', '黃'])
+    expect(r.lastLineup?.date).toBe('2026-10-15')
+  })
+  it('our batters lately against the season; a batter hitting well above his season reads 手感熱', () => {
+    const yi = r.form.find((f) => f.name === '乙')!
+    expect(yi.recent.pa).toBe(14)
+    expect(yi.vsL.pa).toBe(1)
+    expect(yi.vsR.pa).toBe(1)
+    // (乙's last games are his whole season here, so no trend)
+    expect(yi.trend).toBeNull()
+  })
+  it('近況 over the last 3, 5 or 10 games: 近 1 場 here is only the last game before this one', () => {
+    const one = pregameReport(ds, NEXT, 1)
+    expect(one.recentGames.map((x) => x.id)).toEqual([G3.id])
+    expect(one.form.map((f) => f.name)).toEqual(['乙'])
+    expect(pregameReport(ds, NEXT, 10).recentGames).toHaveLength(3)
+  })
+  it('a game already played looks back from before it: its own rows do not count', () => {
+    const back = pregameReport(ds, G2)
+    expect(back.meetings.games.map((s) => s.game.id)).toEqual([G1.id])
+    expect(back.oppBatters.find((b) => b.name === '陳')!.line.pa).toBe(1)
+  })
+  it('the page opens on the next scheduled game', () => {
+    expect(defaultPregameGame(ds, '2026-12-01')?.id).toBe(NEXT.id)
+  })
+})
+
+const user = { id: 'u1', email: 'c@team.tw' } as User
+const as = (role: Role | null, signedIn = true) => {
+  const cloud = useDataStore.getState().cloud
+  useDataStore.setState({ base: ds, cloud: { ...cloud, configured: true, authReady: true, user: signedIn ? user : null, role: signedIn ? role : null, isEditor: role === 'recorder' || role === 'admin' } })
+}
+
+describe('賽前近況: who may open it', () => {
+  afterEach(() => { cleanup(); useDataStore.setState({ cloud: { ...useDataStore.getState().cloud, configured: false } }) })
+  it('教練以上: a coach, a recorder and an admin; not a player or a visitor; open lets everyone in', () => {
+    const a = (role: Role | null) => accessOf({ configured: true, user: role ? {} : null, role, authReady: true }, false)
+    expect(canCoach(a('coach'), false)).toBe(true)
+    expect(canCoach(a('recorder'), false)).toBe(true)
+    expect(canCoach(a('admin'), false)).toBe(true)
+    expect(canCoach(a('player'), false)).toBe(false)
+    expect(canCoach(a(null), false)).toBe(false)
+    expect(canCoach(a(null), true)).toBe(true)
+  })
+  it('a player sees why and no page; the menu does not offer it', () => {
+    as('player')
+    render(<MemoryRouter><RequireCoach title="賽前近況"><p>報告</p></RequireCoach></MemoryRouter>)
+    expect(screen.getByText('這一頁給教練、紀錄員和管理者')).toBeInTheDocument()
+    expect(screen.queryByText('報告')).toBeNull()
+    cleanup()
+    render(<MemoryRouter><Sidebar /></MemoryRouter>)
+    expect(screen.queryByRole('link', { name: '賽前近況' })).toBeNull()
+  })
+  it('a coach gets the page for the next game and the menu item', () => {
+    as('coach')
+    render(<MemoryRouter><Sidebar /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: '賽前近況' })).toBeInTheDocument()
+    cleanup()
+    render(<MemoryRouter><RequireCoach title="賽前近況"><PregamePage /></RequireCoach></MemoryRouter>)
+    expect(screen.getByText('vs 資管')).toBeInTheDocument()
+    const record = screen.getByText('交手紀錄', { selector: 'h2' }).closest('section')!
+    expect(within(record).getByText('1 勝 1 敗')).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: '對方投手' })).toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: '對方打者' })).getByText('左外野 2・中外野 1')).toBeInTheDocument()
+    // 近 3／5／10 場: the table's heading follows the pick, and this device keeps it
+    const form = screen.getByRole('group', { name: '近況看幾場' })
+    fireEvent.click(within(form).getByRole('button', { name: '近 3 場' }))
+    expect(within(screen.getByRole('table', { name: '我隊近況' })).getByText('近 3 場打擊')).toBeInTheDocument()
+    expect(localStorage.getItem('bafin.pregame.recent.v1')).toBe('3')
+    // a coach does not write: no 排先發陣容 (that page is the recorders')
+    expect(screen.queryByRole('button', { name: '排先發陣容' })).toBeNull()
+  })
+})

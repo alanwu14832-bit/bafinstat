@@ -3,7 +3,7 @@ import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, 
 import { AppShell } from './components/layout/AppShell'
 import { Skeleton } from './components/ui/Skeleton'
 import { PageErrorBoundary } from './components/layout/PageErrorBoundary'
-import { RequireLevel } from './components/layout/Gate'
+import { RequireCoach, RequireLevel } from './components/layout/Gate'
 import { ARCHIVE } from './config/archive'
 
 // Each page is its own file to download (the charts, the Excel reader and the recording screen are big), so the first
@@ -21,6 +21,7 @@ const PAGES = {
   pitcherRest: () => import('./pages/PitcherRest'), cheatSheet: () => import('./pages/CheatSheet'),
   records: () => import('./pages/Records'),
   print: () => import('./pages/Print'),
+  pregame: () => import('./pages/Pregame'),
 }
 const page = <M,>(load: () => Promise<M>, name: keyof M) => lazy(() => load().then((m) => ({ default: m[name] as ComponentType })))
 const OverviewPage = page(PAGES.overview, 'OverviewPage')
@@ -41,6 +42,7 @@ const VersionsPage = page(PAGES.versions, 'VersionsPage')
 const AccountsPage = page(PAGES.accounts, 'AccountsPage')
 const NotFoundPage = page(PAGES.notFound, 'NotFoundPage')
 const PitcherRestPage = page(PAGES.pitcherRest, 'PitcherRestPage')
+const PregamePage = page(PAGES.pregame, 'PregamePage')
 const CheatSheetPage = page(PAGES.cheatSheet, 'CheatSheetPage')
 const RecordsPage = page(PAGES.records, 'RecordsPage')
 const PrintPage = page(PAGES.print, 'PrintPage')
@@ -99,7 +101,8 @@ function ShellRoutes() {
         <Route path="/games" element={<GamesPage />} />
         <Route path="/games/:id" element={<GamePage />} />
         <Route path="/live" element={<LivePage />} />
-        <Route path="/photos" element={<RequireLevel level={1} title="相簿"><PhotosPage /></RequireLevel>} />
+        <Route path="/pregame" element={<RequireCoach title="賽前近況"><PregamePage /></RequireCoach>} />
+        <Route path="/photos" element={<PhotosPage />} />
         <Route path="/schedule" element={<Navigate to="/games?view=schedule" replace />} />
         <Route path="/lineup" element={<RequireLevel level={2} title="先發陣容"><LineupPage /></RequireLevel>} />
         <Route path="/record" element={<RecordRoute />} />

@@ -35,6 +35,10 @@ async function roleOfBound(): Promise<Role | null> {
   return r === undefined ? 'admin' : r
 }
 
+/** loadCloud's reads: the number of the latest one started, and of the latest whose answer was shown */
+let cloudReadSeq = 0
+let cloudAppliedSeq = 0
+
 const DATA_KEY = 'bafin.dataset.v1'
 const DEMO_KEY = 'bafin.demo'
 const PARAMS_KEY = 'bafin.params'
@@ -307,9 +311,15 @@ export const useDataStore = create<DataState>((set, get) => ({
   setParams: (patch) => { const params = { ...get().params, ...patch }; writeJSON(PARAMS_KEY, params); set({ params }) },
   loadCloud: async () => {
     if (!cloudConfigured) return
+    // Reads can overlap (a live-update event, a write's read-back, a phone coming back): each gets a number when it
+    // starts, and an answer older than one already shown is dropped, so a slow early read never puts old data back on
+    // the screen or in the cache. An event is never skipped: every call reads again.
+    const mine = ++cloudReadSeq
     set({ cloud: { ...get().cloud, status: get().base.games.length ? get().cloud.status : 'loading', error: null } })
     try {
       const { dataset: ds, missing } = await fetchCloudDataset()
+      if (mine < cloudAppliedSeq) return
+      cloudAppliedSeq = mine
       const lastSync = new Date().toISOString()
       writeJSON(DATA_KEY, { base: ds, importedAt: lastSync } satisfies Persisted)
       // the 2026-10-14 columns: read off the rows just loaded, so the notes go away right after the admin runs the SQL
@@ -318,6 +328,9 @@ export const useDataStore = create<DataState>((set, get) => ({
       set({ base: ds, source: 'cloud', importedAt: lastSync, cloud: { ...get().cloud, status: 'ready', error: null, lastSync },
         ...(was.endTime !== recordFields.endTime || was.oppPitcher !== recordFields.oppPitcher || was.oppRunner !== recordFields.oppRunner || was.oppErrors !== recordFields.oppErrors || was.oppRbi !== recordFields.oppRbi || was.oppBats !== recordFields.oppBats || was.priorPitchers !== recordFields.priorPitchers || was.speeds !== recordFields.speeds ? { recordFields } : {}) })
     } catch (e) {
+      // only the newest read speaks for the connection: an older one failing late changes nothing (a newer answer is
+      // already shown, or a newer read is still on its way and will settle the status itself)
+      if (mine !== cloudReadSeq || mine < cloudAppliedSeq) return
       set({ cloud: { ...get().cloud, status: 'error', error: e instanceof Error ? e.message : String(e) } })
     }
   },

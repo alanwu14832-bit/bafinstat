@@ -18,7 +18,7 @@ import { RollingNumber } from '../components/motion/RollingNumber'
 import { EASE } from '../components/motion/Reveal'
 import { count, liveSplit, offense, oppBatterOf, oppPitchCount, score, type RecordState } from '../record/model'
 import { oppPitcherText } from '../record/OppParts'
-import { hhmm } from '../lib/dates'
+import { hhmm, localDate } from '../lib/dates'
 import { useLiveGames } from '../hooks/useLiveGames'
 import { useDataStore } from '../store/data'
 import { TEAM_NAME } from '../data/seed'
@@ -120,7 +120,7 @@ export function LivePage() {
   const live = drafts[0] ?? null
   // the last game played (with its rows: a game entered with nothing recorded is not one) and the next one on the schedule
   const lastFinal = useMemo(() => { const g = playedGames(base).slice(-1)[0]; return g ? summarizeGame(base, g, new Set()) : undefined }, [base])
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDate()
   const nextGame = useMemo(() => base.games.filter((g) => g.status === 'scheduled' && g.date >= today).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''))[0], [base.games, today])
 
   if (!live) {
@@ -142,6 +142,9 @@ const BOARD_ACCENT = `color-mix(in srgb, ${TEAM.accentDark} 80%, ${BOARD.ink})`
 const PITCH_COLOR: Record<string, string> = { B: BOARD.ball, S: BOARD.strike, CS: BOARD.strike, SS: BOARD.out, F: BOARD.strike, IP: BOARD.ink }
 /** A runner play between pitches, as one character between the squares (its title is the whole sentence). */
 const PLAY_CHAR: Record<string, string> = { sb: '盜', cs: '盜', wp: '暴', pb: '逸', bk: '犯', pk: '牽', err: '失', throw: '傳', advance: '進', score: '進', out: '死' }
+/** 暴投 and 捕逸 happen on a pitch the board already shows (壞球): no pill of their own there (the user's call, 2026-12-01;
+ *  the 本打席 card and the 文字轉播 still say who moved up) */
+const BALL_PLAYS = new Set(['wp', 'pb'])
 /** the matchup's label column (and row 最新's): one axis, 3 characters wide */
 const LABEL = 'grid-cols-[36px_minmax(0,1fr)_auto]', LABEL_BIG = 'grid-cols-[42px_minmax(0,1fr)_auto]'
 /** a cell of the matchup grid, and the line between its columns */
@@ -340,13 +343,13 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   const livePlays = liveItem?.kind === 'live' ? liveItem.plays : []
   // the pills between the pitch squares: one per play (grouped like the feed's lines, whose sentence is the title)
   const pills = useMemo(() => {
-    const out: Array<{ at: number; char: string; title: string }> = []
+    const out: Array<{ at: number; kind: string; char: string; title: string }> = []
     const list = s.plays ?? []
     let i = 0
     while (i < list.length) {
       let j = i + 1
       while (j < list.length && list[j].at === list[i].at && list[j].kind === list[i].kind) j++
-      out.push({ at: list[i].at, char: PLAY_CHAR[list[i].kind] ?? '跑', title: livePlays[out.length] ?? playsSentence(list[i].kind, list.slice(i, j).map((e) => ({ name: '跑者', to: e.to }))) })
+      out.push({ at: list[i].at, kind: list[i].kind, char: PLAY_CHAR[list[i].kind] ?? '跑', title: livePlays[out.length] ?? playsSentence(list[i].kind, list.slice(i, j).map((e) => ({ name: '跑者', to: e.to }))) })
       i = j
     }
     return out
@@ -476,7 +479,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
                 subNum={season && season.ab >= 1 ? `本季 ${f3(season.avg)} OPS ${f3(season.ops)}` : undefined} />
             </div>
             <div className={cx(CELL, big ? 'py-2' : 'py-1', '@min-[480px]:col-start-2 @min-[480px]:row-start-1 @min-[480px]:border-l @5xl:row-start-2')} style={DIVIDER}>
-              <MRow big={big} label="本打席" value={<BoardPitches pitches={s.pitches} plays={pills} big={big} speeds={s.speeds} />} num={lastSpeed !== null ? <BoardSpeed v={lastSpeed} big={big} /> : undefined} />
+              <MRow big={big} label="本打席" value={<BoardPitches pitches={s.pitches} plays={pills.filter((p) => !BALL_PLAYS.has(p.kind))} big={big} speeds={s.speeds} />} num={lastSpeed !== null ? <BoardSpeed v={lastSpeed} big={big} /> : undefined} />
             </div>
             <div className={cx(CELL, big ? 'py-2' : 'py-1', '@min-[480px]:col-start-2 @min-[480px]:row-start-2 @min-[480px]:border-l @5xl:col-start-3 @5xl:row-start-1')} style={DIVIDER}>
               <MRow big={big} wrap label="壘上" value={<span className={cx(!s.runners.length && 'font-normal')} style={s.runners.length ? undefined : { color: BOARD.muted }}>{runnersText.split('・').map((x, i) => <Fragment key={i}>{i > 0 && '・'}<span className="whitespace-nowrap">{x}</span></Fragment>)}</span>} />
