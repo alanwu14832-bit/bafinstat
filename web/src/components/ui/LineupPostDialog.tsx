@@ -11,6 +11,7 @@ import type { Lineup } from '../../record/lineup'
 import { DEFAULT_POST_PHOTO, defaultLook, drawLineupPost, nameFace, POST_H, POST_W, type LineupPostLook, type PostPhoto } from '../../lib/lineupImage'
 import { canShareFile, canvasBlob, downloadBlob, loadImage, loadPhoto, shareBlob } from '../../lib/storyImage'
 import { loadStoryFonts } from '../../lib/storyFonts'
+import { localDate } from '../../lib/dates'
 import { canCutout, cutWith, removeBackground, type CutoutProgress } from '../../lib/cutout'
 
 type Photo = Awaited<ReturnType<typeof loadPhoto>>
@@ -114,7 +115,7 @@ export function LineupPostDialog({ open, onClose, lineup, game }: LineupPostDial
       const c = document.createElement('canvas')
       const blob = drawLineupPost(c, draw) ? await canvasBlob(c) : null
       if (!blob) { setNote('這台裝置做不出圖片，換個瀏覽器試試。'); return }
-      const name = `先發陣容_${game?.date ?? new Date().toISOString().slice(0, 10)}${game?.opponent ? `_${game.opponent}` : ''}.png`
+      const name = `先發陣容_${game?.date ?? localDate()}${game?.opponent ? `_${game.opponent}` : ''}.png`
       if (how === 'share') { const r = await shareBlob(blob, name); if (r === 'failed') { downloadBlob(blob, name); setNote('這台裝置不能直接分享，已改成下載圖片。') } }
       else { downloadBlob(blob, name); setNote('圖片已下載，到 Instagram 新增貼文選這張圖。') }
     } finally { setBusy(false) }

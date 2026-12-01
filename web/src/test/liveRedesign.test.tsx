@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { LivePage } from '../pages/Live'
 import { writeDraft } from '../record/draft'
-import { addPitch, commitPA, defaultPlan, newGame, type PAPlan, type RecordState } from '../record/model'
+import { addPitch, commitPA, defaultPlan, newGame, wildPitch, type PAPlan, type RecordState } from '../record/model'
 import { useDataStore } from '../store/data'
 import { EMPTY_DATASET, type BattingPA, type Dataset, type Game } from '../data/types'
 
@@ -160,5 +160,20 @@ describe('the scoreboard (E + F, 2026-11-28)', () => {
     const rows = within(board).getAllByRole('row')
     expect(rows.map((r) => within(r).queryAllByRole('cell').at(-3)?.textContent)).toEqual([undefined, '2', '0'])
     for (const k of ['R', 'H', 'E']) expect(within(board).getByRole('columnheader', { name: k }).className).toContain('sticky')
+  })
+})
+
+describe('大螢幕: the 本打席 row (2026-12-01)', () => {
+  it('a wild pitch shows as the ball it was, with no 暴 mark of its own', async () => {
+    // 1▲: 甲 singles; a wild pitch moves him up, then ball one
+    let s = start()
+    s = pa(s, ['IP'], '一安', (p) => { p.loc = 8; p.traj = 'L' })
+    s = wildPitch(s, 'wp')
+    s = pitch(s, ['B'])
+    show(s)
+    fireEvent.click(await screen.findByRole('button', { name: '大螢幕' }))
+    const row = await screen.findByLabelText('本打席 1 球')
+    expect(row.textContent).not.toContain('暴')
+    expect(row.querySelector('[title*="暴投"]')).toBeNull()
   })
 })

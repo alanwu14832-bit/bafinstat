@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { Lock, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
-import { useAccess } from '../../hooks/useAccess'
+import { canCoach, useAccess } from '../../hooks/useAccess'
 import { useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { NAV_GROUPS } from './nav'
@@ -30,9 +30,11 @@ interface NavListProps {
 
 /** Grouped nav list. Icons keep a fixed x-position; labels fade and are clipped by the link. */
 function NavList({ collapsed, reduced }: NavListProps) {
-  const { level } = useAccess()
-  // 球員 pages show to everyone (with a lock until signed in); 紀錄員 and 管理者 pages only to those who may open them
-  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (i.level ?? 0) <= Math.max(level, 1)) })).filter((g) => g.items.length)
+  const access = useAccess(), { level } = access
+  // 球員 pages show to everyone (with a lock until signed in); 紀錄員 and 管理者 pages only to those who may open them, and
+  // so do the 教練以上 ones (賽前近況)
+  const coach = canCoach(access)
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (i.level ?? 0) <= Math.max(level, 1) && (!i.coach || coach)) })).filter((g) => g.items.length)
   return (
     <div className="flex flex-col gap-5 px-3">
       {groups.map((group, gi) => (

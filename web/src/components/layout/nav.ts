@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { BookOpen, Camera, CircleHelp, History, PenLine, Radio, Trophy, Upload, UsersRound } from 'lucide-react'
+import { BookOpen, Camera, CircleHelp, ClipboardList, History, PenLine, Radio, Trophy, Upload, UsersRound } from 'lucide-react'
 import type { Level } from '../../hooks/useAccess'
 import { IconBat, IconBaseball, IconField, IconGlove, IconHomePlate, IconJersey, IconScoreboard } from '../icons/baseball'
 
@@ -14,6 +14,8 @@ export interface NavItem {
   /** 身分 needed to open it (0 一般人, 1 球員, 2 紀錄員, 3 管理者; absent = 0). 球員 pages show to everyone with a lock;
    *  紀錄員 and 管理者 pages only show to those who may open them. */
   level?: Level
+  /** 教練以上 (hooks/useAccess canCoach): only shown to those who may open it, whatever their level */
+  coach?: boolean
 }
 
 export interface NavGroup {
@@ -33,7 +35,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/recordbook', label: '紀錄簿', subtitle: '隊史單場、單季、生涯紀錄', icon: Trophy },
       { to: '/games', label: '比賽', subtitle: '賽程、結果與逐球紀錄', icon: IconScoreboard },
       { to: '/live', label: '即時比分', subtitle: '進行中的比賽', icon: Radio },
-      { to: '/photos', label: '相簿', subtitle: '比賽與活動照片', icon: Camera, level: 1 },
+      { to: '/pregame', label: '賽前近況', subtitle: '下一場的對手與我隊狀態', icon: ClipboardList, coach: true },
+      { to: '/photos', label: '相簿', subtitle: '比賽與活動照片', icon: Camera },
     ],
   },
   {
