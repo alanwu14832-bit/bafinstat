@@ -79,7 +79,14 @@ export function BattingPage() {
   const winNote = `WPA、RE24 依獲勝機率模型估計，Excel 總表不計算${teamWin.approxPas ? `；其中 ${Math.round((100 * teamWin.approxPas) / teamWin.pas)}% 打席的壘上狀況是推估` : ''}；描述發生了什麼，不代表預測能力`
   const rows = useMemo(() => (qualifiedOnly ? batters.filter((b) => b.pa >= minPA) : batters), [batters, qualifiedOnly, minPA])
 
-  const opsRank = useMemo(() => [...s.batters].filter((b) => b.pa >= minPA && b.ops !== null).sort((a, b) => (b.ops ?? 0) - (a.ops ?? 0)).slice(0, 12).map((b) => ({ name: b.name, ops: Number((b.ops ?? 0).toFixed(3)) })), [s.batters, minPA])
+  // the charts below rank the batters who reach the 門檻; while fewer than 3 do (early in a season), they rank the ones
+  // with 5 plate appearances or more instead and say the sample is small, rather than drawing an empty chart (2026-12-01)
+  const chartPool = useMemo(() => {
+    const q = s.batters.filter((b) => b.pa >= minPA)
+    return q.length >= 3 || minPA <= 5 ? { list: q, small: false } : { list: s.batters.filter((b) => b.pa >= 5), small: true }
+  }, [s.batters, minPA])
+  const chartNote = chartPool.small ? `還沒有 3 位打者達門檻（PA ≥ ${minPA}），先列打席 ≥ 5 的打者，樣本還小，僅供參考` : '達門檻打者'
+  const opsRank = useMemo(() => [...chartPool.list].filter((b) => b.ops !== null).sort((a, b) => (b.ops ?? 0) - (a.ops ?? 0)).slice(0, 12).map((b) => ({ name: b.name, ops: Number((b.ops ?? 0).toFixed(3)) })), [chartPool])
   const bbType = useMemo(() => [{ key: 'gb', label: '滾地球', value: s.team.gb }, { key: 'fb', label: '飛球', value: s.team.fb }, { key: 'ld', label: '平飛球', value: s.team.ld }], [s.team])
   // the donut counts only the batted balls that have a 軌跡 (BIP counts every one), and says so when some lack it
   const trajNote = `全隊有記軌跡的擊球：滾地／飛球／平飛比例${s.team.bip > s.team.bipTraj ? `（BIP ${s.team.bip}，${s.team.bip - s.team.bipTraj} 個沒記軌跡）` : ''}`
@@ -88,7 +95,7 @@ export function BattingPage() {
     .map((b) => ({ name: b.name, hard: Number(((b.hardPct ?? 0) * 100).toFixed(1)), n: `${b.hard}/${b.bipQuality}` })), [s.batters])
   const teamHard = s.team.hardPct
   // 選球紀律: the batters who came up most first (the numbers that mean the most on top), each with his plate appearances
-  const discipline = useMemo(() => [...s.batters].filter((b) => b.pa >= minPA).sort((a, b) => b.pa - a.pa || (a.kPct ?? 0) - (b.kPct ?? 0)).slice(0, 12).map((b) => ({ name: b.name, pa: `${b.pa} 打席`, 'K%': Number(((b.kPct ?? 0) * 100).toFixed(1)), 'BB%': Number(((b.bbPct ?? 0) * 100).toFixed(1)) })), [s.batters, minPA])
+  const discipline = useMemo(() => [...chartPool.list].sort((a, b) => b.pa - a.pa || (a.kPct ?? 0) - (b.kPct ?? 0)).slice(0, 12).map((b) => ({ name: b.name, pa: `${b.pa} 打席`, 'K%': Number(((b.kPct ?? 0) * 100).toFixed(1)), 'BB%': Number(((b.bbPct ?? 0) * 100).toFixed(1)) })), [chartPool])
 
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])
   const leaders = useMemo(() => {
@@ -165,12 +172,12 @@ export function BattingPage() {
       <SplitsCard id="splits" side="bat" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} perPlayer={!!splitWho} />
       <Section id="charts">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-        <BarChartCard title="OPS 排行" subtitle="達門檻打者，前 12 名；點長條看那位球員" data={opsRank} onBarClick={openPlayer} series={[{ key: 'ops', label: 'OPS' }]} layout="horizontal" showLabels formatValue={(v) => f3(v)} categoryWidth={64} />
+        <BarChartCard title="OPS 排行" subtitle={`${chartNote}，前 12 名；點長條看那位球員`} emptyText="還沒有打者打滿 5 個打席" data={opsRank} onBarClick={openPlayer} series={[{ key: 'ops', label: 'OPS' }]} layout="horizontal" showLabels formatValue={(v) => f3(v)} categoryWidth={64} />
         <DonutCard title="擊球型態" subtitle={trajNote} segments={bbType} centerCaption="有記軌跡" />
         <BarChartCard title="強擊率 Hard Hit%" subtitle={`強勁擊球 ÷ 有記強度的擊球，由高到低（有記強度的擊球 ≥ 3 的打者，前 12 名）${teamHard === null ? '' : `；全隊 ${(teamHard * 100).toFixed(1)}%`}`}
           data={hardHit} onBarClick={openPlayer} series={[{ key: 'hard', label: '強擊率' }]} layout="horizontal" showLabels categoryWidth={64}
           formatValue={(v) => `${v.toFixed(1)}%`} nameFor={(_k, d) => `強擊率（強 ${d.n}）`} />
-        <BarChartCard title="選球紀律" subtitle="三振率 K% 與保送率 BB%，打席多的在上面（達門檻打者，前 12 名）；名字下面是打席數，點長條看那位球員" data={discipline} onBarClick={openPlayer} series={[{ key: 'K%', label: 'K%', color: 'var(--series-2)' }, { key: 'BB%', label: 'BB%', color: 'var(--series-1)' }]} layout="horizontal" showLabels xSubKey="pa" categoryWidth={64} formatValue={(v) => `${v.toFixed(1)}%`} />
+        <BarChartCard title="選球紀律" subtitle={`三振率 K% 與保送率 BB%，打席多的在上面（${chartNote}，前 12 名）；名字下面是打席數，點長條看那位球員`} emptyText="還沒有打者打滿 5 個打席" data={discipline} onBarClick={openPlayer} series={[{ key: 'K%', label: 'K%', color: 'var(--series-2)' }, { key: 'BB%', label: 'BB%', color: 'var(--series-1)' }]} layout="horizontal" showLabels xSubKey="pa" categoryWidth={64} formatValue={(v) => `${v.toFixed(1)}%`} />
       </div>
       </Section>
     </>
