@@ -17,7 +17,7 @@ export function DumbbellCard({ title, subtitle, rows, aLabel, bLabel, lo, hi, ti
     <Card id={id} title={title} subtitle={subtitle} className={className}
       action={<span className="text-[12px] text-ink-2 inline-flex gap-3"><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full inline-block" style={{ background: 'var(--accent)' }} />{aLabel}</span><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full inline-block" style={{ background: 'var(--surface)', boxShadow: 'inset 0 0 0 2px var(--series-7)' }} />{bLabel}</span></span>}>
       {rows.length === 0 ? <EmptyState title={emptyText} /> : (
-        <div className="figure" role="group" aria-label={title}>
+        <div className="figure-body" role="group" aria-label={title}>
           <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_6.5rem] gap-x-3 text-[11px] text-muted pb-1" aria-hidden>
             <span /><span className="relative h-4">{ticks.map((v) => <span key={v} className="absolute -translate-x-1/2" style={{ left: at(v) }}>{format(v)}</span>)}</span><span />
           </div>
@@ -27,7 +27,7 @@ export function DumbbellCard({ title, subtitle, rows, aLabel, bLabel, lo, hi, ti
             return (
               <Tag key={r.name} role={onPick ? undefined : 'img'} {...(onPick ? { type: 'button' as const, onClick: () => onPick(r.name) } : {})} aria-label={`${r.name}：${aLabel} ${format(r.a)}，${bLabel} ${format(r.b)}${r.n ? `，${r.n}` : ''}`}
                 className={cx('w-full grid grid-cols-[4.5rem_minmax(0,1fr)_6.5rem] gap-x-3 items-center h-10 border-t border-border text-[14px] text-left bg-transparent', onPick && 'cursor-pointer hover:bg-surface-2')}>
-                <span className="truncate text-ink" style={{ fontFamily: 'var(--font-sans)' }}>{r.name}</span>
+                <span className="truncate text-ink" >{r.name}</span>
                 <span className="relative h-10" aria-hidden>
                   <i className="absolute top-[19px] h-[2px] rounded-full" style={{ left: at(lo2), width: `calc(${at(hi2)} - ${at(lo2)})`, background: 'var(--series-2)' }} />
                   <b className="absolute top-[13px] size-[14px] rounded-full -translate-x-1/2" style={{ left: at(r.b), background: 'var(--surface)', boxShadow: '0 0 0 2px var(--series-7)' }} />

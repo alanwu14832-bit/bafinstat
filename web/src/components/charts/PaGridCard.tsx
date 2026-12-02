@@ -36,9 +36,9 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
                     <span className="flex flex-col-reverse gap-1 justify-start" style={{ height: tallest * 34 }}>
                       {c.map((x, i) => <span key={i} title={`${x.inning} 局 ${x.result}`} className="size-[30px] rounded-[7px] grid place-items-center text-[12px] font-bold" style={sq(x)}>{x.label}</span>)}
                     </span>
-                    <b className="figure text-[14px]">{h}-{ab}</b>
-                    <span className="figure text-[12px] text-ink-2">{g.date.slice(5).replace('-', '/')}</span>
-                    <span className="text-[11px] text-muted truncate max-w-full" style={{ fontFamily: 'var(--font-sans)' }}>{g.opponent}</span>
+                    <b className="figure-body text-[14px]">{h}-{ab}</b>
+                    <span className="figure-body text-[12px] text-ink-2">{g.date.slice(5).replace('-', '/')}</span>
+                    <span className="text-[11px] text-muted truncate max-w-full" >{g.opponent}</span>
                   </button>
                 )
               })}
@@ -47,13 +47,13 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
           {sel && (
             <aside aria-live="polite" className="min-w-0 lg:border-l lg:border-border lg:pl-6 flex flex-col gap-2">
               <div><span className="text-[12px] text-muted">選到的場次</span>
-                <h3 className="m-0 text-[17px] text-ink">{sel.date.slice(5).replace('-', '/')} 對 {sel.opponent} <span className="figure text-[14px] text-ink-2 font-medium">{sel.text}</span></h3>
-                <span className="figure text-[13px] text-ink-2">{paSummary(selCells)}</span></div>
+                <h3 className="m-0 text-[17px] text-ink">{sel.date.slice(5).replace('-', '/')} 對 {sel.opponent} <span className="figure-body text-[14px] text-ink-2 font-medium">{sel.text}</span></h3>
+                <span className="figure-body text-[13px] text-ink-2">{paSummary(selCells)}</span></div>
               <ul className="m-0 p-0 list-none">
                 {selCells.map((x, i) => (
                   <li key={i} className="grid grid-cols-[1.9rem_minmax(0,1fr)_auto] gap-x-3 items-center py-2 border-t border-border first:border-t-0">
                     <span className="size-[30px] rounded-[7px] grid place-items-center text-[12px] font-bold" style={sq(x)}>{x.label}</span>
-                    <span className="text-[14px] leading-snug">{x.result}<br /><span className="figure text-[12px] text-muted">{x.inning} 局{x.pitches ? `・${x.pitches} 球` : ''}</span></span>
+                    <span className="text-[14px] leading-snug">{x.result}<br /><span className="figure-body text-[12px] text-muted">{x.inning} 局{x.pitches ? `・${x.pitches} 球` : ''}</span></span>
                     {x.rbi > 0 ? <span className="text-[12px] font-semibold px-2 h-5 inline-flex items-center rounded-full bg-accent-soft text-accent-text">{x.rbi} 打點</span> : <span />}
                   </li>
                 ))}

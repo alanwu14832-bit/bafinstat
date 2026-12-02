@@ -140,7 +140,7 @@ export function PitchingPage() {
     }
     return out
   }, [s.pitching, params])
-  const countPitchers = useMemo(() => [...gameOutings].map(([name, m]) => ({ name, total: [...m.values()].reduce((a, o) => a + o.pitches, 0) })).sort((a, b) => b.total - a.total).slice(0, 8).map((x) => x.name), [gameOutings])
+  const countPitchers = useMemo(() => [...gameOutings].map(([name, m]) => ({ name, total: [...m.values()].reduce((a, o) => a + o.pitches, 0) })).sort((a, b) => b.total - a.total).map((x) => x.name), [gameOutings])
   const today = localDate()
   const board = useMemo(() => restBoard(s.dataset, today), [s.dataset, today])
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])

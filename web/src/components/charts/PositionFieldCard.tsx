@@ -46,7 +46,7 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
     <Card id={id} title="球場上的失誤" className={className} subtitle="每個守位依失誤（或守備機會）上色，顏色越深越多；點一個守位看守過的人和哪幾場出了失誤"
       action={<div role="group" aria-label="球場上色依據" className="inline-flex rounded-full bg-surface-2 p-0.5">{METRICS.map((m) => <button key={m.value} type="button" aria-pressed={metric === m.value} onClick={() => setMetric(m.value)} className={cx('tap-44 h-8 px-3 rounded-full text-[13px] cursor-pointer', metric === m.value ? 'bg-surface text-ink font-semibold shadow-[var(--shadow-card)]' : 'text-ink-2 hover:text-ink')}>{m.text}</button>)}</div>}>
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-x-8 gap-y-4 items-start">
-        <svg role="group" aria-label={`各守位${METRICS.find((m) => m.value === metric)!.text}：${FIELD_POS.map((p) => `${POS_WORD[p]} ${val(p)}`).join('、')}`} viewBox="0 6 200 157" className="w-full h-auto block figure">
+        <svg role="group" aria-label={`各守位${METRICS.find((m) => m.value === metric)!.text}：${FIELD_POS.map((p) => `${POS_WORD[p]} ${val(p)}`).join('、')}`} viewBox="0 6 200 157" className="w-full h-auto block figure-body">
           {FIELD_POS.filter((p) => SHAPE[p]).map((p) => <path key={p} d={SHAPE[p]} fill={fillOf(val(p), max)} stroke={sel?.pos === p ? 'var(--ink)' : 'var(--surface)'} strokeWidth={sel?.pos === p ? 1.6 : 1.2} className="cursor-pointer" onClick={() => setPicked(p)}><title>{POS_WORD[p]}：{val(p)} {unit}</title></path>)}
           {(['P', 'C'] as const).map((p) => <circle key={p} cx={AT[p][0]} cy={p === 'P' ? 132 : 152} r={p === 'P' ? 8.5 : 8} fill={fillOf(val(p), max)} stroke={sel?.pos === p ? 'var(--ink)' : 'var(--surface)'} strokeWidth="1.2" className="cursor-pointer" onClick={() => setPicked(p)}><title>{POS_WORD[p]}：{val(p)} {unit}</title></circle>)}
           <g fontWeight="700" textAnchor="middle" pointerEvents="none">
@@ -61,12 +61,12 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
           {sel ? (
             <>
               <div className="flex items-baseline justify-between gap-3"><h3 className="m-0 text-[18px] text-ink">{POS_WORD[sel.pos]}</h3>
-                <span className="figure text-[14px] text-ink-2">守備率 <b className="text-ink">{f3(sel.fpct)}</b>{sel.tc < POS_SMALL_TC && <span className="ml-2 text-[11px] text-muted">樣本小（{sel.tc} 次機會）</span>}</span></div>
+                <span className="figure-body text-[14px] text-ink-2">守備率 <b className="text-ink">{f3(sel.fpct)}</b>{sel.tc < POS_SMALL_TC && <span className="ml-2 text-[11px] text-muted">樣本小（{sel.tc} 次機會）</span>}</span></div>
               <ul className="m-0 p-0 list-none">
                 <li className="grid grid-cols-[minmax(0,1fr)_3.5rem_3rem_3.5rem] gap-x-2 text-[12px] text-muted"><span>守過的人</span><span className="text-right">機會</span><span className="text-right">失誤</span><span className="text-right">守備率</span></li>
                 {sel.players.filter((p) => p.tc > 0).slice(0, PLAYERS_SHOWN).map((p) => (
-                  <li key={p.name} className="figure grid grid-cols-[minmax(0,1fr)_3.5rem_3rem_3.5rem] gap-x-2 items-center h-9 border-t border-border text-[14px]">
-                    <button type="button" onClick={() => onPlayer?.(p.name)} className={cx('text-left truncate bg-transparent p-0', onPlayer && 'cursor-pointer hover:underline')} style={{ fontFamily: 'var(--font-sans)' }}>{p.name}</button>
+                  <li key={p.name} className="figure-body grid grid-cols-[minmax(0,1fr)_3.5rem_3rem_3.5rem] gap-x-2 items-center h-9 border-t border-border text-[14px]">
+                    <button type="button" onClick={() => onPlayer?.(p.name)} className={cx('text-left truncate bg-transparent p-0', onPlayer && 'cursor-pointer hover:underline')} >{p.name}</button>
                     <span className="text-right">{p.tc}</span><span className={cx('text-right', p.e >= 3 && 'font-bold text-accent-text')}>{p.e}</span><span className="text-right">{f3(p.fpct)}</span>
                   </li>
                 ))}
@@ -79,7 +79,7 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
                   {sel.errorGames.map((g) => (
                     <li key={g.gameId} className="flex items-center justify-between gap-3 h-9 border-t border-border text-[13px]">
                       <button type="button" onClick={() => onGame?.(g.gameId)} className={cx('text-left bg-transparent p-0 text-ink-2', onGame && 'cursor-pointer hover:underline')}>{gameLabel(g.gameId)}</button>
-                      <span className="text-ink-2" style={{ fontFamily: 'var(--font-sans)' }}>{g.players.join('、')}・<b className="figure text-ink">{g.e}</b> 次</span>
+                      <span className="text-ink-2" >{g.players.join('、')}・<b className="figure-body text-ink">{g.e}</b> 次</span>
                     </li>
                   ))}
                 </ul>

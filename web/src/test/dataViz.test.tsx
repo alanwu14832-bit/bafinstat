@@ -53,6 +53,7 @@ describe('the number cards each page opens with', () => {
     const pool = [p('甲', 1.1, 10, 0.1), p('乙', 0.95, 8, 0.12), p('丙', 0.9, 6, 0.15), p('丁', 0.7, 2, 0.4), p('戊', 0.6, 1, 0.2)]
     const by = byTag(battingFindings({ pool, team: L({ pa: 100, rbi: 40, kPct: 0.18, bbPct: 0.12 }), teamPitch: L({ bf: 90, bbPct: 0.1, kPct: 0.2 }), platoon: { L: { pa: 15, ops: 0.8 }, R: { pa: 20, ops: 0.85 } } }))
     expect(by['火力']).toMatchObject({ figure: '60%', unit: '的全隊打點', to: 'ranks' })
+    expect(by['火力']!.rail).toBeUndefined()
     expect(facts(by['火力']!)).toContain('甲、乙、丙')
     expect(by['三振']).toMatchObject({ name: '丁', figure: '40%' })
     expect(by['三振']!.rail).toMatchObject({ value: 0.4, avg: 0.18, cool: true })
@@ -99,6 +100,16 @@ describe('the number cards each page opens with', () => {
     expect(by['守備']!.rail).toMatchObject({ cool: true })
     const pit = playerPitFindings({ pit: L({ outs: 54, ipDisplay: '18.0', era: 2.5, whip: 1.1, bf: 70, kPct: 0.25, bbPct: 0.07, pc: 250, strikePct: 0.65, fStrikePct: 0.6 }), teamPitch: L({ outs: 108, kPct: 0.2, bbPct: 0.1, fStrikePct: 0.55 }), pool: [] })
     expect(pit[0]).toMatchObject({ tag: '局數', figure: '50%' })
+  })
+  it('a ruler is only drawn where it has something to compare with: a team number or a second dot', () => {
+    const pl = (name: string, o: Record<string, unknown>) => L({ name, outs: 27, bf: 40, bbPct: 0.2, kPct: 0.2, era: 4.4, fip: 3.6, ...o })
+    const all = [
+      ...pitchingFindings({ pitchers: [pl('甲', { outs: 54 }), pl('乙', {}), pl('丙', {})], teamPitch: L({ outs: 108, bb9: 4.6, bbPct: 0.1, pc: 300, strikePct: 0.61, fStrikePct: 0.5 }) }),
+      ...fieldingFindings({ errorsByPos: { SS: 4, '3B': 3, LF: 1, '1B': 1 }, teamPitch: L({ r: 35, er: 20 }), sb: 9, cs: 3 }),
+      ...overviewFindings({ summaries: [game('1', 12, 3, 'W'), game('2', 4, 7, 'L'), game('3', 10, 1, 'W')], summary: summary({ games: 3 }), teamPitch: L({ r: 28, er: 20 }), errors: 8 }),
+    ]
+    expect(all.length).toBeGreaterThan(6)
+    for (const f of all) if (f.rail) expect(f.rail.avg !== undefined || f.rail.value2 !== undefined).toBe(true)
   })
   it('FindingTiles: figure first, a card with a target jumps there, nothing to show draws nothing', () => {
     const el = document.createElement('div'); el.id = 'workload'; el.scrollIntoView = vi.fn(); document.body.appendChild(el)
@@ -191,7 +202,7 @@ describe('the charts', () => {
     expect(screen.getByText('甲 的每一場')).toBeInTheDocument()
     expect(screen.getByLabelText('2026-10-04 對 資管，88 球、5.0 局、失 2 分')).toBeInTheDocument()
     expect(screen.getByLabelText('2026-10-18 沒投')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '乙' }))
+    fireEvent.change(screen.getByRole('combobox', { name: '選投手' }), { target: { value: '乙' } })
     expect(screen.getByText('乙 的每一場')).toBeInTheDocument()
     expect(screen.getByLabelText('2026-10-18 對 會計，40 球、2.0 局、失 0 分')).toBeInTheDocument()
   })
@@ -258,7 +269,7 @@ describe('the pages that hold them', () => {
     expect(screen.getByRole('heading', { name: '誰投了多少' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '防禦率和 FIP' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '誰可以投' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: '選投手' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '選投手' })).toBeInTheDocument()
   })
   it('守備 shows the field with its errors and the errors of each game', () => {
     at('/fielding')

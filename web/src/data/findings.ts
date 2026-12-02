@@ -46,7 +46,7 @@ export function overviewFindings({ summaries, summary, teamPitch, errors }: Over
     const last = done.slice(-5)
     const w = last.filter((s) => s.result === 'W').length, l = last.filter((s) => s.result === 'L').length
     const rs = last.reduce((a, s) => a + s.runsUs, 0), ra = last.reduce((a, s) => a + s.runsOpp, 0)
-    out.push({ tag: '近況', name: `最近 ${last.length} 場`, figure: `${w} 勝 ${l} 敗`, rail: { lo: 0, hi: 1, value: w / last.length, ...(summary.winPct !== null ? { avg: summary.winPct } : {}) }, facts: [t('得 '), b(String(rs)), t('・失 '), b(String(ra)), t(`・${rs >= ra ? '淨勝' : '淨輸'} `), b(String(Math.abs(rs - ra)))] })
+    out.push({ tag: '近況', name: `最近 ${last.length} 場`, figure: `${w} 勝 ${l} 敗`, rail: { lo: 0, hi: 1, value: w / last.length, ...(summary.winPct !== null ? { avg: summary.winPct } : {}) }, facts: [t('得 '), b(String(rs)), t('・失 '), b(String(ra)), ...(summary.winPct !== null ? [t('・全季勝率 '), b(pct0(summary.winPct))] : [])] })
   }
   if (summary.games >= 3 && summary.runsPerGame !== null && summary.runsAllowedPerGame !== null) {
     const big = done.filter((s) => s.runsUs >= 10).length
@@ -59,7 +59,7 @@ export function overviewFindings({ summaries, summary, teamPitch, errors }: Over
     if (u >= 3 && o >= 3) out.push({ tag: '局數', name: '得分最多', figure: `第 ${us + 1} 局`, facts: [b(`${u} 分`), t('・失分最多第 '), b(`${opp + 1} 局`), t(` ${o} 分`)] })
   }
   const unearned = Math.max(0, teamPitch.r - teamPitch.er)
-  if (errors >= 3 && unearned >= 2 && teamPitch.r > 0) out.push({ tag: '失誤', name: `${errors} 次失誤`, figure: String(unearned), unit: '分非自責分', rail: { lo: 0, hi: 1, value: unearned / teamPitch.r }, facts: [t('佔失分 '), b(`${share(unearned, teamPitch.r)}%`)] })
+  if (errors >= 3 && unearned >= 2 && teamPitch.r > 0) out.push({ tag: '失誤', name: `${errors} 次失誤`, figure: String(unearned), unit: '分非自責分', facts: [t('佔失分 '), b(`${share(unearned, teamPitch.r)}%`)] })
   return out
 }
 
@@ -81,7 +81,7 @@ export function battingFindings({ pool, team, teamPitch, platoon }: BattingInput
   if (ranked.length >= 4 && team.rbi >= 5) {
     const top = ranked.slice(0, 3)
     const rbi = top.reduce((a, p) => a + p.rbi, 0)
-    out.push({ tag: '火力', name: `OPS 前 3 名`, figure: `${share(rbi, team.rbi)}%`, unit: '的全隊打點', rail: { lo: 0, hi: 1, value: rbi / team.rbi }, facts: [t(names(top.map((p) => p.name))), t('・最高 '), b(f3(top[0].ops))], to: 'ranks' })
+    out.push({ tag: '火力', name: `OPS 前 3 名`, figure: `${share(rbi, team.rbi)}%`, unit: '的全隊打點', facts: [t(names(top.map((p) => p.name))), t('・最高 '), b(f3(top[0].ops))], to: 'ranks' })
   }
   const ks = pool.filter((p) => p.pa >= INSIGHT_PA && p.kPct !== null).sort((a, c) => (c.kPct ?? 0) - (a.kPct ?? 0))
   if (ks.length >= 2 && team.kPct !== null && (ks[0].kPct ?? 0) >= team.kPct * 1.3) {
@@ -109,7 +109,7 @@ function luckOf(list: PitchingLine[]): { p: PitchingLine; gap: number } | null {
 const luckCard = (p: PitchingLine, gap: number, withName: boolean): Finding => {
   const era = p.era as number, fip = p.fip as number
   const lo = Math.max(0, Math.floor(Math.min(era, fip) - 1)), hi = Math.ceil(Math.max(era, fip) + 1)
-  return { tag: '運氣', ...(withName ? { name: p.name } : { name: '防禦率和 FIP' }), figure: sgn(gap), unit: gap > 0 ? '防禦率比 FIP 高' : '防禦率比 FIP 低', rail: { lo, hi, value: era, value2: fip }, facts: [t('防禦率 '), b(f2(era)), t('・FIP '), b(f2(fip))], to: 'fip' }
+  return { tag: '運氣', ...(withName ? { name: p.name } : { name: '防禦率和 FIP' }), figure: sgn(gap), unit: gap > 0 ? '防禦率比 FIP 高' : '防禦率比 FIP 低', rail: { lo, hi, value: era, value2: fip }, facts: [t('● 防禦率 '), b(f2(era)), t('・○ FIP '), b(f2(fip))], to: 'fip' }
 }
 
 export function pitchingFindings({ pitchers, teamPitch }: PitchingInput): Finding[] {
@@ -120,7 +120,7 @@ export function pitchingFindings({ pitchers, teamPitch }: PitchingInput): Findin
     const s = share(ace.outs, teamPitch.outs)
     if (s >= 25) {
       const lowest = used.every((p) => p === ace || (p.era ?? 99) >= (ace.era ?? 99))
-      out.push({ tag: '王牌', name: ace.name, figure: `${s}%`, unit: '的局數', rail: { lo: 0, hi: 1, value: s / 100 }, facts: [t('防禦率 '), b(f2(ace.era)), t(lowest ? '（最低）' : ''), ...(ace.kPct !== null ? [t('・三振率 '), b(pct0(ace.kPct))] : [])], to: 'workload' })
+      out.push({ tag: '王牌', name: ace.name, figure: `${s}%`, unit: '的局數', facts: [t('防禦率 '), b(f2(ace.era)), t(lowest ? '（最低）' : ''), ...(ace.kPct !== null ? [t('・三振率 '), b(pct0(ace.kPct))] : [])], to: 'workload' })
     }
   }
   const walkers = pitchers.filter((p) => p.bf >= 20 && p.bbPct !== null).sort((a, c) => (c.bbPct ?? 0) - (a.bbPct ?? 0))
@@ -147,19 +147,19 @@ export function fieldingFindings({ errorsByPos, teamPitch, sb, cs }: FieldingInp
   const total = Object.values(errorsByPos).reduce((a, v) => a + v, 0)
   if (total >= 4) {
     const left = e('SS', '3B')
-    if (share(left, total) >= 40) out.push({ tag: '範圍', name: '游擊＋三壘', figure: String(left), unit: '次失誤', rail: { lo: 0, hi: 1, value: left / total }, facts: [t('佔全隊 '), b(`${share(left, total)}%`)], to: 'errors' })
+    if (share(left, total) >= 40) out.push({ tag: '範圍', name: '游擊＋三壘', figure: String(left), unit: '次失誤', facts: [t('佔全隊 '), b(`${share(left, total)}%`)], to: 'errors' })
     else {
       const worst = Object.entries(errorsByPos).sort((a, c) => c[1] - a[1])[0]
-      if (worst && worst[1] >= 2) out.push({ tag: '範圍', name: word(worst[0]), figure: String(worst[1]), unit: '次失誤', rail: { lo: 0, hi: 1, value: worst[1] / total }, facts: [t('佔全隊 '), b(`${share(worst[1], total)}%`)], to: 'errors' })
+      if (worst && worst[1] >= 2) out.push({ tag: '範圍', name: word(worst[0]), figure: String(worst[1]), unit: '次失誤', facts: [t('佔全隊 '), b(`${share(worst[1], total)}%`)], to: 'errors' })
     }
   }
   const unearned = Math.max(0, teamPitch.r - teamPitch.er)
-  if (total >= 3 && unearned >= 3 && teamPitch.r > 0) out.push({ tag: '代價', name: '非自責分', figure: String(unearned), unit: '分', rail: { lo: 0, hi: 1, value: unearned / teamPitch.r }, facts: [t('佔失分 '), b(`${share(unearned, teamPitch.r)}%`)], to: 'errors' })
+  if (total >= 3 && unearned >= 3 && teamPitch.r > 0) out.push({ tag: '代價', name: '非自責分', figure: String(unearned), unit: '分', facts: [t('佔失分 '), b(`${share(unearned, teamPitch.r)}%`)], to: 'errors' })
   if (total >= 4) {
     const of = e('LF', 'CF', 'RF')
     out.push({ tag: '外野', name: '外野失誤', figure: String(of), unit: '次', facts: [t('內野 '), b(String(total - of)), t(' 次')], to: 'errors' })
   }
-  if (sb + cs >= 5) out.push({ tag: '捕手', name: '盜壘阻殺率', figure: pct0(cs / (sb + cs)), rail: { lo: 0, hi: 1, value: cs / (sb + cs) }, facts: [b(String(sb + cs)), t(' 次盜壘・抓到 '), b(String(cs)), t(' 次')], to: 'catchers' })
+  if (sb + cs >= 5) out.push({ tag: '捕手', name: '盜壘阻殺率', figure: pct0(cs / (sb + cs)), facts: [b(String(sb + cs)), t(' 次盜壘・抓到 '), b(String(cs)), t(' 次')], to: 'catchers' })
   return out
 }
 
@@ -198,7 +198,7 @@ export function playerBatFindings({ bat, team, pool, platoon, field, teamFpct }:
   }
   if (field && field.tc >= 15 && field.fpct !== null) {
     const low = teamFpct !== null && teamFpct !== undefined && field.fpct <= teamFpct - 0.03
-    out.push({ tag: '守備', name: `${field.positions.slice(0, 3).join('・')}${field.positions.length > 3 ? ' 等' : ''}`, figure: f3(field.fpct), unit: '守備率', rail: { lo: 0.8, hi: 1, value: field.fpct, ...(teamFpct !== null && teamFpct !== undefined ? { avg: teamFpct } : {}), cool: low }, facts: [b(String(field.tc)), t(' 次機會・'), b(String(field.e)), t(' 次失誤')] })
+    out.push({ tag: '守備', name: `${field.positions.slice(0, 3).join('・')}${field.positions.length > 3 ? ' 等' : ''}`, figure: f3(field.fpct), unit: '守備率', rail: { lo: 0.8, hi: 1, value: field.fpct, ...(teamFpct !== null && teamFpct !== undefined ? { avg: teamFpct } : {}), cool: low }, facts: [b(String(field.tc)), t(' 次機會・'), b(String(field.e)), t(' 次失誤'), ...(teamFpct !== null && teamFpct !== undefined ? [t('・全隊 '), b(f3(teamFpct))] : [])] })
   }
   return out
 }
@@ -207,11 +207,11 @@ export interface PlayerPitInput { pit: PitchingLine; teamPitch: PitchingLine; po
 
 export function playerPitFindings({ pit, teamPitch, pool }: PlayerPitInput): Finding[] {
   const out: Finding[] = []
-  if (pit.outs >= INSIGHT_OUTS && teamPitch.outs > 0) out.push({ tag: '局數', name: '全隊局數', figure: `${share(pit.outs, teamPitch.outs)}%`, rail: { lo: 0, hi: 1, value: pit.outs / teamPitch.outs }, facts: [b(pit.ipDisplay), t(' 局・防禦率 '), b(f2(pit.era)), t('・WHIP '), b(f2(pit.whip))] })
+  if (pit.outs >= INSIGHT_OUTS && teamPitch.outs > 0) out.push({ tag: '局數', name: '全隊局數', figure: `${share(pit.outs, teamPitch.outs)}%`, facts: [b(pit.ipDisplay), t(' 局・防禦率 '), b(f2(pit.era)), t('・WHIP '), b(f2(pit.whip))] })
   if (pit.bf >= INSIGHT_PA && pit.kPct !== null && pit.bbPct !== null && teamPitch.kPct !== null && teamPitch.bbPct !== null) {
     out.push({ tag: '三振保送', name: '三振率／保送率', figure: `${pct0(pit.kPct)}／${pct0(pit.bbPct)}`, facts: [t('全隊 '), b(`${pct0(teamPitch.kPct)}／${pct0(teamPitch.bbPct)}`)] })
   }
-  if (pit.pc >= 60 && pit.strikePct !== null && pit.fStrikePct !== null) out.push({ tag: '好球', name: '好球率', figure: pct0(pit.strikePct), rail: { lo: 0, hi: 1, value: pit.strikePct, ...(teamPitch.strikePct !== null ? { avg: teamPitch.strikePct } : {}) }, facts: [t('首球 '), b(pct0(pit.fStrikePct)), ...(teamPitch.fStrikePct !== null ? [t(`・全隊首球 ${pct0(teamPitch.fStrikePct)}`)] : [])] })
+  if (pit.pc >= 60 && pit.strikePct !== null && pit.fStrikePct !== null) out.push({ tag: '好球', name: '好球率', figure: pct0(pit.strikePct), rail: { lo: 0, hi: 1, value: pit.strikePct, ...(teamPitch.strikePct !== null ? { avg: teamPitch.strikePct } : {}) }, facts: [...(teamPitch.strikePct !== null ? [t('全隊 '), b(pct0(teamPitch.strikePct)), t('・')] : []), t('首球 '), b(pct0(pit.fStrikePct))] })
   if (pit.outs >= LUCK_OUTS && pit.era !== null && pit.fip !== null && pit.fip > 0 && Math.abs(pit.era - pit.fip) >= 0.5 && pool.length >= 2) out.push(luckCard(pit, pit.era - pit.fip, false))
   return out
 }

@@ -161,7 +161,10 @@ A database change needs a migration in both repos, and the user must run it in b
   with the figure first, a name, a small ruler against the team's own number and one line of facts, written by `data/findings.ts`
   (`overviewFindings`, `battingFindings`, `pitchingFindings`, `fieldingFindings`, `playerBatFindings`, `playerPitFindings`; a card
   only when the sample and the gap carry it — ERA against FIP needs 5+ innings and a FIP above zero) — and a card with `to`
-  jumps to the section that shows it. No sentences under charts either. 總覽: 本季重點, `GameDiffCard` (逐場得失分差, wins up /
+  jumps to the section that shows it; its ruler is drawn only when it has something to compare with (the team's number as a
+  dashed tick, named in the facts line, or 防禦率 ● against FIP ○). No sentences under charts either. The cards' text uses
+  `.figure-body` (index.css: Barlow for figures, `--font-body` for Chinese, so 宋／黑 holds), never a fixed `--font-sans`.
+  `PitchCountCard` picks the pitcher from a dropdown (`Select`), every pitcher who threw. 總覽: 本季重點, `GameDiffCard` (逐場得失分差, wins up /
   losses down), `VersusCard` (我隊和對手 on one scale), the cumulative diff kept. 打擊: 打線重點, four tiles with the opponents'
   number, `DotRankCard` (每個人的 OPS on one scale, team line dashed, blue under .650) and `RankGrid` (six small rankings). 投球: 投手群重點,
   `WorkloadCard` (誰投了多少, a segment a game), `DumbbellCard` (防禦率和 FIP), `PitchCountCard` (pick a pitcher, one column a game,

@@ -16,7 +16,7 @@ export function DotRankCard({ title, subtitle, rows, avg, avgLabel, lo, hi, tick
   return (
     <Card id={id} title={title} subtitle={subtitle} className={className}>
       {rows.length === 0 ? <EmptyState title={emptyText} /> : (
-        <div className="figure" role="group" aria-label={title}>
+        <div className="figure-body" role="group" aria-label={title}>
           <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem_3rem] gap-x-3 text-[11px] text-muted pb-1">
             <span aria-hidden />
             <span className="relative h-4" aria-hidden>
@@ -30,7 +30,7 @@ export function DotRankCard({ title, subtitle, rows, avg, avgLabel, lo, hi, tick
             return (
               <Tag key={r.name} role={onPick ? undefined : 'img'} {...(onPick ? { type: 'button' as const, onClick: () => onPick(r.name) } : {})} aria-label={`${r.name}：${format(r.value)}${r.n ? `，${r.n}` : ''}`}
                 className={cx('w-full grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem_3rem] gap-x-3 items-center h-9 border-t border-border text-[14px] text-left bg-transparent', onPick && 'cursor-pointer hover:bg-surface-2')}>
-                <span className="truncate text-ink" style={{ fontFamily: 'var(--font-sans)' }}>{r.name}</span>
+                <span className="truncate text-ink" >{r.name}</span>
                 <span className="relative h-9" aria-hidden>
                   <i className="absolute left-0 right-0 top-[17px] h-[2px] bg-surface-2" />
                   {avg !== null && <i className="absolute inset-y-0 border-l-2 border-dashed" style={{ left: at(avg), borderColor: 'color-mix(in srgb, var(--accent) 45%, var(--surface))' }} />}

@@ -77,6 +77,8 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-serif: "Source Serif 4", "Noto Serif TC", "Songti TC", "PMingLiU", "Noto Serif CJK TC", Georgia, serif;
   --font-figure: "Barlow Semi Condensed", "SF Pro Display", "Inter", var(--font-sans);
+  /* numbers in Barlow, Chinese in the face the 宋／黑 switch chose (the stats cards, 2026-12-02) */
+  --font-figure-body: "Barlow Semi Condensed", var(--font-body);
   --font-display: var(--font-serif);
   --font-body: var(--font-sans);
   --tracking-display: -0.01em;
