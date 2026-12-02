@@ -35,7 +35,8 @@ export interface Meetings {
  *  mound for a ball back to the pitcher or the catcher. */
 export type FieldZone = 'LF' | 'LCF' | 'CF' | 'RCF' | 'RF' | '3B' | 'SS' | '2B' | '1B' | 'P'
 export const FIELD_ZONES: FieldZone[] = ['LF', 'LCF', 'CF', 'RCF', 'RF', '3B', 'SS', '2B', '1B', 'P']
-const ZONE_OF: Record<number, FieldZone> = { 7: 'LF', 78: 'LCF', 8: 'CF', 89: 'RCF', 9: 'RF', 5: '3B', 56: 'SS', 6: 'SS', 46: '2B', 4: '2B', 34: '1B', 3: '1B', 1: 'P', 2: 'P' }
+/** a 落點 code (1–9 and the gap codes) to its slice: gaps go to their side, the catcher with the pitcher */
+export const ZONE_OF: Record<number, FieldZone> = { 7: 'LF', 78: 'LCF', 8: 'CF', 89: 'RCF', 9: 'RF', 5: '3B', 56: 'SS', 6: 'SS', 46: '2B', 4: '2B', 34: '1B', 3: '1B', 1: 'P', 2: 'P' }
 /** left, centre, right of the field as the batter looks out (up the middle: 中外野, 二游間, the pitcher and catcher) */
 export type FieldSide = 'L' | 'C' | 'R'
 const SIDE_OF: Record<number, FieldSide> = { 7: 'L', 78: 'L', 5: 'L', 56: 'L', 6: 'L', 8: 'C', 46: 'C', 1: 'C', 2: 'C', 89: 'R', 9: 'R', 4: 'R', 34: 'R', 3: 'R' }
