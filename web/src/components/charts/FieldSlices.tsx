@@ -18,9 +18,10 @@ export const ZONE_PATH: Record<FieldZone, string> = {
   '1B': 'M100 150 L130.3 80.3 A76 76 0 0 1 152.8 95.3 Z',
   P: '',
 }
-export const ZONE_AT: Record<FieldZone, { x: number; y: number; name: string }> = {
-  LF: { x: 35, y: 65, name: '左外野' }, LCF: { x: 66, y: 50, name: '左中' }, CF: { x: 100, y: 44, name: '中外野' }, RCF: { x: 134, y: 50, name: '右中' }, RF: { x: 165, y: 65, name: '右外野' },
-  '3B': { x: 71, y: 106, name: '三壘' }, SS: { x: 89, y: 98, name: '游擊' }, '2B': { x: 111, y: 98, name: '二壘' }, '1B': { x: 129, y: 106, name: '一壘' }, P: { x: 100, y: 130, name: '投捕' },
+/** `name` is what screen readers and the hover say; `code` is the short label drawn on the field (英文簡寫, the user's pick 2026-12-02) */
+export const ZONE_AT: Record<FieldZone, { x: number; y: number; name: string; code: string }> = {
+  LF: { x: 35, y: 65, name: '左外野', code: 'LF' }, LCF: { x: 66, y: 50, name: '左中', code: 'LC' }, CF: { x: 100, y: 44, name: '中外野', code: 'CF' }, RCF: { x: 134, y: 50, name: '右中', code: 'RC' }, RF: { x: 165, y: 65, name: '右外野', code: 'RF' },
+  '3B': { x: 71, y: 106, name: '三壘', code: '3B' }, SS: { x: 89, y: 98, name: '游擊', code: 'SS' }, '2B': { x: 111, y: 98, name: '二壘', code: '2B' }, '1B': { x: 129, y: 106, name: '一壘', code: '1B' }, P: { x: 100, y: 130, name: '投捕', code: 'P' },
 }
 
 /** One more of a count, darker: five steps of the team colour, an empty slice the plain surface. */
@@ -46,7 +47,7 @@ export function FieldSlices({ zones, label, unit = '球' }: { zones: Record<Fiel
         })}
       </g>
       <g fontSize="6.2" textAnchor="middle" pointerEvents="none">
-        {FIELD_ZONES.filter((z) => z !== 'P').map((z) => { const at = ZONE_AT[z]; return <text key={z} x={at.x} y={at.y + 8} fill={zones[z] && step(zones[z], max) >= 3 ? 'var(--accent-ink)' : 'var(--ink-2)'}>{at.name}</text> })}
+        {FIELD_ZONES.filter((z) => z !== 'P').map((z) => { const at = ZONE_AT[z]; return <text key={z} x={at.x} y={at.y + 8} fill={zones[z] && step(zones[z], max) >= 3 ? 'var(--accent-ink)' : 'var(--ink-2)'}>{at.code}</text> })}
       </g>
     </svg>
   )

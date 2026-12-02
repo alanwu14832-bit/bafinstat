@@ -25,6 +25,7 @@ import { withNumbers } from '../data/rosterSort'
 import { LeaderStrip, leaderOf, tieNote, type Leader, type LeaderResult } from '../components/ui/Leaders'
 import { BarChartCard } from '../components/charts/BarChartCard'
 import { DotRankCard } from '../components/charts/DotRankCard'
+import { SprayFilterCard } from '../components/charts/SprayFilterCard'
 import { RankGrid, type RankMetric } from '../components/charts/RankGrid'
 import { StatGroup, StatTile } from '../components/ui/StatTile'
 import { FindingTiles } from '../components/ui/FindingTiles'
@@ -217,6 +218,7 @@ export function BattingPage() {
       <SplitsCard id="splits" side="bat" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} perPlayer={!!splitWho} />
       <Section id="charts">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
+        <SprayFilterCard title="全隊落點分佈" rows={s.batting} />
         <DonutCard title="擊球型態" subtitle={trajNote} segments={bbType} centerCaption="有記軌跡" />
         <BarChartCard title="強擊率 Hard Hit%" subtitle={`強勁擊球 ÷ 有記強度的擊球，由高到低（有記強度的擊球 ≥ 3 的打者，前 12 名）${teamHard === null ? '' : `；全隊 ${(teamHard * 100).toFixed(1)}%`}`}
           data={hardHit} onBarClick={openPlayer} series={[{ key: 'hard', label: '強擊率' }]} layout="horizontal" showLabels categoryWidth={64}
