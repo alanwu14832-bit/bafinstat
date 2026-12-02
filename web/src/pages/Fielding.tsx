@@ -18,9 +18,9 @@ import { withNumbers } from '../data/rosterSort'
 import { LeaderStrip, leaderOf, type Leader } from '../components/ui/Leaders'
 import { PositionFieldCard } from '../components/charts/PositionFieldCard'
 import { ErrorsByGameCard } from '../components/charts/ErrorsByGameCard'
-import { InsightCard } from '../components/ui/InsightCard'
-import { fieldingInsights } from '../data/insights'
-import { gameErrors, moreErrorsNote, positionStats } from '../data/fieldingView'
+import { FindingTiles } from '../components/ui/FindingTiles'
+import { fieldingFindings } from '../data/findings'
+import { gameErrors, positionStats } from '../data/fieldingView'
 import { teamPitching } from '../data/stats'
 import { useOpenGame } from '../hooks/useOpenGame'
 import { shortDate } from '../lib/fmt'
@@ -38,7 +38,7 @@ export function FieldingPage() {
   const totals = useMemo(() => s.fielders.reduce((a, f) => ({ po: a.po + f.po, as: a.as + f.a, e: a.e + f.e, dp: a.dp + f.dp, pb: a.pb + f.pb, sb: a.sb + f.sb, cs: a.cs + f.cs }), { po: 0, as: 0, e: 0, dp: 0, pb: 0, sb: 0, cs: 0 }), [s.fielders])
   const tc = totals.po + totals.as + totals.e
   // 重點 / 球場圖 / 每場失誤 (數據呈現改版 A＋B, 2026-12-02)
-  const insights = useMemo(() => fieldingInsights({ errorsByPos: s.errorsByPos, teamPitch: s.teamPitch, sb: totals.sb, cs: totals.cs }), [s.errorsByPos, s.teamPitch, totals.sb, totals.cs])
+  const findings = useMemo(() => fieldingFindings({ errorsByPos: s.errorsByPos, teamPitch: s.teamPitch, sb: totals.sb, cs: totals.cs }), [s.errorsByPos, s.teamPitch, totals.sb, totals.cs])
   const posStats = useMemo(() => positionStats(s.fielding, s.summaries.map((g) => g.game.id)), [s.fielding, s.summaries])
   const gameLabelOf = useMemo(() => new Map(s.summaries.map((g) => [g.game.id, `${shortDate(g.game.date)} 對 ${g.game.opponent}`])), [s.summaries])
   const unearned = useMemo(() => {
@@ -91,7 +91,7 @@ export function FieldingPage() {
       <PageHeader scoped title="守備" description="守備紀錄以每場每位球員一列；上方的守位篩選會直接套用在此頁。沒填 PO／A 的比賽會由投球紀錄推定（三振歸捕手、滾地歸守位助殺與一壘刺殺、飛球歸守位刺殺）；被盜壘、阻殺、捕逸也由投球紀錄歸給當時的捕手（看當日登錄名單的換人）。" />
       <SectionNav items={[{ id: 'highlights', label: '重點' }, { id: 'leaders', label: '領先者' }, { id: 'stats', label: '成績表' }, { id: 'errors', label: '失誤' }, { id: 'catchers', label: '捕手' }]} />
       <DemoBanner />
-      <InsightCard id="highlights" title="守備重點" items={insights} />
+      <FindingTiles id="highlights" title="守備重點" items={findings} />
       <LeaderStrip id="leaders" leaders={leaders} numbers={numbers} caption={`・依上方篩選；守備率需 ≥ ${minTC} 次守備機會`} />
       <StatGroup>
         <StatTile label="團隊守備率" to="?sort=fpct&dir=asc#stats" value={tc ? (totals.po + totals.as) / tc : 0} format="decimal3" note={`${tc} 次守備機會`} />
@@ -104,7 +104,7 @@ export function FieldingPage() {
       </Card>
       <div id="errors" className="scroll-mt-28 grid grid-cols-1 gap-4 md:gap-5">
         <PositionFieldCard stats={posStats} onPlayer={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} gameLabel={(id) => gameLabelOf.get(id) ?? id} />
-        <ErrorsByGameCard games={perGame} usName={TEAM_NAME} onPick={(id) => openGame({ id })} note={moreErrorsNote(perGame)} />
+        <ErrorsByGameCard games={perGame} usName={TEAM_NAME} onPick={(id) => openGame({ id })} />
       </div>
       {catchers.length > 0 && (
         <Card id="catchers" title="捕手" subtitle="被盜壘、阻殺與捕逸；點捕手看個人檔案" flush>

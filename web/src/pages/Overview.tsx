@@ -12,8 +12,8 @@ import { AreaChartCard } from '../components/charts/AreaChartCard'
 import { LineChartCard } from '../components/charts/LineChartCard'
 import { GameDiffCard } from '../components/charts/GameDiffCard'
 import { VersusCard, type VersusRow } from '../components/charts/VersusCard'
-import { InsightCard } from '../components/ui/InsightCard'
-import { overviewInsights } from '../data/insights'
+import { FindingTiles } from '../components/ui/FindingTiles'
+import { overviewFindings } from '../data/findings'
 import { SprayChart } from '../components/charts/SprayChart'
 import { useStats } from '../hooks/useStats'
 import { sprayCounts, teamBatting } from '../data/stats'
@@ -103,7 +103,7 @@ export function OverviewPage() {
   }, [summaries, s.fielders])
   const recentGames = useMemo(() => [...summaries].reverse().slice(0, 4), [summaries])
   // 本季重點 and 我隊和對手 (數據呈現改版 A, 2026-12-02)
-  const insights = useMemo(() => overviewInsights({ summaries, summary, teamPitch, errors: errors.total }), [summaries, summary, teamPitch, errors.total])
+  const findings = useMemo(() => overviewFindings({ summaries, summary, teamPitch, errors: errors.total }), [summaries, summary, teamPitch, errors.total])
   const versus = useMemo<VersusRow[]>(() => {
     const n = summaries.length, errOpp = summaries.reduce((a, g) => a + g.errorsOpp, 0)
     const f1 = (v: number) => v.toFixed(1)
@@ -159,7 +159,7 @@ export function OverviewPage() {
       <SeasonHero summary={summary} summaries={summaries} stories={stories} next={next} title={heroTitle} />
       <FilterChips />
       <DemoBanner />
-      <InsightCard title="本季重點" items={insights} />
+      <FindingTiles title="本季重點" items={findings} />
       {/* the team's numbers in two labelled groups (打擊 / 投球與守備), each with a way into the full tables */}
       <SummaryHead title="打擊摘要" lead={`${summary.rs} 分・${team.h} 支安打・${team.bb} 次保送`} to="/batting" />
       <StatGroup columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">

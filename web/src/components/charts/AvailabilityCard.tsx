@@ -10,7 +10,7 @@ export function AvailabilityCard({ available, resting, idle, today, id, classNam
   return (
     <Card id={id} title="誰可以投" className={className} subtitle={`${md(today)} 這天依「投手休息表」的規則算；只是建議，網站不會擋任何換投`} action={<Link to="/pitching/rest" className="text-[13px] text-accent-text hover:underline">投手休息表 →</Link>}>
       {rows.length === 0 && idle.length === 0 ? <EmptyState title="近期沒有投球紀錄" /> : rows.length === 0 ? (
-        <p className="m-0 text-[14px] text-ink-2 leading-relaxed">近期沒有人投球，所有投手都可以上場：<b className="text-ink">{idle.join('、')}</b></p>
+        <div className="flex flex-col gap-1"><span className="text-[13px] text-muted">近期沒有投球紀錄</span><span className="text-[14px] text-ink" style={{ fontFamily: 'var(--font-sans)' }}>可以上場：{idle.join('、')}</span></div>
       ) : (
         <ul className="m-0 p-0 list-none">
           {rows.map(({ s, ok }) => (

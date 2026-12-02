@@ -50,11 +50,3 @@ export interface GameErrors { id: string; date: string; opponent: string; us: nu
 export function gameErrors(summaries: GameSummary[], unearned: Map<string, number>): GameErrors[] {
   return summaries.map((g) => ({ id: g.game.id, date: g.game.date, opponent: g.game.opponent, us: g.errorsUs, opp: g.errorsOpp, unearned: unearned.get(g.game.id) ?? 0, result: g.result }))
 }
-
-/** 失誤比對手多的場次是不是都輸了 (a sentence only when it holds and there are at least two such games) */
-export function moreErrorsNote(games: GameErrors[]): string | null {
-  const more = games.filter((g) => g.us > g.opp && (g.result === 'W' || g.result === 'L' || g.result === 'T'))
-  if (more.length < 2) return null
-  const lost = more.filter((g) => g.result === 'L').length
-  return lost === more.length ? `失誤比對手多的 ${more.length} 場都輸了。` : `失誤比對手多的 ${more.length} 場裡輸了 ${lost} 場。`
-}

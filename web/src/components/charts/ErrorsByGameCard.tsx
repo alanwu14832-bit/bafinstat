@@ -5,7 +5,7 @@ import { resultText } from '../../data/stats'
 import type { GameErrors } from '../../data/fieldingView'
 
 /** 每場失誤 (數據呈現改版 B): both sides' errors in each game side by side, with the unearned runs our pitchers gave up and the result. */
-export function ErrorsByGameCard({ games, usName, oppName = '對手', onPick, note, id, className }: { games: GameErrors[]; usName: string; oppName?: string; onPick?: (id: string) => void; note?: string | null; id?: string; className?: string }) {
+export function ErrorsByGameCard({ games, usName, oppName = '對手', onPick, id, className }: { games: GameErrors[]; usName: string; oppName?: string; onPick?: (id: string) => void; id?: string; className?: string }) {
   const max = Math.max(1, ...games.flatMap((g) => [g.us, g.opp]))
   const tot = games.reduce((a, g) => ({ us: a.us + g.us, opp: a.opp + g.opp, un: a.un + g.unearned }), { us: 0, opp: 0, un: 0 })
   return (
@@ -29,7 +29,6 @@ export function ErrorsByGameCard({ games, usName, oppName = '對手', onPick, no
           <div className="grid grid-cols-[6.5rem_minmax(0,1fr)_0.5rem_minmax(0,1fr)_6.5rem] gap-x-2 items-center h-10 border-t-2 border-border text-[13px]">
             <b>整季</b><span className="text-right font-bold">{tot.us}</span><span /><span className="text-ink-2">{tot.opp}</span><span className="text-right text-ink-2">非自責 <b className="text-ink">{tot.un}</b></span>
           </div>
-          {note && <p className="text-[13px] text-ink-2 mt-2 mb-0">{note}</p>}
         </div>
       )}
     </Card>

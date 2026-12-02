@@ -86,7 +86,7 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
               </div>
             </>
           ) : (
-            <p className="m-0 text-[14px] text-ink-2 leading-relaxed">還沒有失誤或守備紀錄；有了之後，點球場上的一個守位會列出守過那裡的人和哪幾場出了失誤。</p>
+            <p className="m-0 text-[14px] text-ink-2 leading-relaxed">還沒有守備紀錄。</p>
           )}
         </div>
       </div>
