@@ -250,6 +250,9 @@ describe('the charts', () => {
     render(<SprayChart title="落點分佈" counts={counts} secondary={hits} />)
     expect(screen.getByRole('img', { name: /^落點分佈：游擊 3、左外野 2、投捕 2、左中 1/ })).toBeInTheDocument()
     expect(screen.getByText('8 球')).toBeInTheDocument()
+    // drawn as 英文簡寫 (the hover and the screen reader keep the Chinese names)
+    for (const code of ['LF', 'LC', 'CF', 'RC', 'RF', '3B', 'SS', '2B', '1B']) expect(screen.getByText(code)).toBeInTheDocument()
+    expect(screen.queryByText('游擊')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '安打' }))
     expect(screen.getByRole('img', { name: /^落點分佈（安打）：左外野 1、游擊 1/ })).toBeInTheDocument()
     expect(screen.getByText('安打 2 球')).toBeInTheDocument()
@@ -278,6 +281,8 @@ describe('the pages that hold them', () => {
     at('/batting')
     expect(screen.getByRole('heading', { name: '每個人的 OPS' })).toBeInTheDocument()
     for (const t of ['打擊率', '上壘率', '長打率']) expect(screen.getAllByRole('heading', { name: t }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: '全隊落點分佈' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^全隊落點分佈：/ })).toBeInTheDocument()
   })
   it('投球 shows who threw how much, ERA against FIP, each game\'s pitches and who may pitch', () => {
     at('/pitching')

@@ -53,8 +53,8 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
             {FIELD_POS.map((p) => { const [x, y] = AT[p]; const small = p === 'P' || p === 'C'; return <text key={p} x={x} y={small ? y + (p === 'P' ? 6.5 : 4.5) : y} fontSize={small ? 8 : ['LF', 'CF', 'RF'].includes(p) ? 13 : 11} fill={val(p) ? inkOf(val(p), max) : 'var(--muted)'}>{val(p)}</text> })}
           </g>
           <g fontSize="6.2" textAnchor="middle" pointerEvents="none">
-            {FIELD_POS.filter((p) => SHAPE[p]).map((p) => { const [x, y] = AT[p]; return <text key={p} x={x} y={y + 8} fill={val(p) && step(val(p), max) >= 3 ? 'var(--accent-ink)' : 'var(--ink-2)'}>{POS_WORD[p]}</text> })}
-            <text x="114" y="135" textAnchor="start" fill="var(--muted)">投手</text><text x="113" y="155" textAnchor="start" fill="var(--muted)">捕手</text>
+            {FIELD_POS.filter((p) => SHAPE[p]).map((p) => { const [x, y] = AT[p]; return <text key={p} x={x} y={y + 8} fill={val(p) && step(val(p), max) >= 3 ? 'var(--accent-ink)' : 'var(--ink-2)'}>{p}</text> })}
+            <text x="114" y="135" textAnchor="start" fill="var(--muted)">P</text><text x="113" y="155" textAnchor="start" fill="var(--muted)">C</text>
           </g>
         </svg>
         <div className="min-w-0 flex flex-col gap-3" aria-live="polite">
