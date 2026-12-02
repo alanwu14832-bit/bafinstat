@@ -20,6 +20,7 @@ import { PositionFieldCard } from '../components/charts/PositionFieldCard'
 import { ErrorsByGameCard } from '../components/charts/ErrorsByGameCard'
 import { PaGridCard } from '../components/charts/PaGridCard'
 import { SprayFilterCard } from '../components/charts/SprayFilterCard'
+import { SprayChart, zonesOf } from '../components/charts/SprayChart'
 import { BattingPage } from '../pages/Batting'
 import { PitchingPage } from '../pages/Pitching'
 import { FieldingPage } from '../pages/Fielding'
@@ -240,6 +241,20 @@ describe('the charts', () => {
     fireEvent.click(screen.getByRole('button', { name: /2026-10-04 對 資管/ }))
     expect(screen.getByRole('heading', { name: /10\/04 對 資管/ })).toBeInTheDocument()
     expect(within(screen.getByRole('complementary')).getByText('三振')).toBeInTheDocument()
+  })
+  it('落點 charts draw the same slices as 賽前近況: gaps go to their side, the catcher with the pitcher', () => {
+    const counts: number[] = []; counts[7] = 2; counts[78] = 1; counts[56] = 1; counts[6] = 2; counts[2] = 1; counts[1] = 1
+    const z = zonesOf(counts)
+    expect(z).toMatchObject({ LF: 2, LCF: 1, SS: 3, P: 2, CF: 0 })
+    const hits: number[] = []; hits[7] = 1; hits[6] = 1
+    render(<SprayChart title="落點分佈" counts={counts} secondary={hits} />)
+    expect(screen.getByRole('img', { name: /^落點分佈：游擊 3、左外野 2、投捕 2、左中 1/ })).toBeInTheDocument()
+    expect(screen.getByText('8 球')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '安打' }))
+    expect(screen.getByRole('img', { name: /^落點分佈（安打）：左外野 1、游擊 1/ })).toBeInTheDocument()
+    expect(screen.getByText('安打 2 球')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '出局' }))
+    expect(screen.getByText('出局 6 球')).toBeInTheDocument()
   })
   it('SprayFilterCard: the filters are there', () => {
     render(<SprayFilterCard rows={[]} />)

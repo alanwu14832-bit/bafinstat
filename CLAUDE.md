@@ -164,7 +164,10 @@ A database change needs a migration in both repos, and the user must run it in b
   jumps to the section that shows it; its ruler is drawn only when it has something to compare with (the team's number as a
   dashed tick, named in the facts line, or 防禦率 ● against FIP ○). No sentences under charts either. The cards' text uses
   `.figure-body` (index.css: Barlow for figures, `--font-body` for Chinese, so 宋／黑 holds), never a fixed `--font-sans`.
-  `PitchCountCard` picks the pitcher from a dropdown (`Select`), every pitcher who threw. 總覽: 本季重點, `GameDiffCard` (逐場得失分差, wins up /
+  `PitchCountCard` picks the pitcher from a dropdown (`Select`), every pitcher who threw.
+  Every 落點 chart is one field (the user's ask, same day): `components/charts/FieldSlices` (賽前近況's five outfield slices, four
+  infield and 投捕, moved out of pages/Pregame.tsx) draws `SprayChart` too (落點 codes summed by `ZONE_OF` in data/pregame: gaps to
+  their side, the catcher with the pitcher), one figure a slice, and a chart given the hits switches 全部／安打／出局 itself. 總覽: 本季重點, `GameDiffCard` (逐場得失分差, wins up /
   losses down), `VersusCard` (我隊和對手 on one scale), the cumulative diff kept. 打擊: 打線重點, four tiles with the opponents'
   number, `DotRankCard` (每個人的 OPS on one scale, team line dashed, blue under .650) and `RankGrid` (six small rankings). 投球: 投手群重點,
   `WorkloadCard` (誰投了多少, a segment a game), `DumbbellCard` (防禦率和 FIP), `PitchCountCard` (pick a pitcher, one column a game,
