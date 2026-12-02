@@ -136,6 +136,13 @@
     font-feature-settings: "tnum", "lnum";
     letter-spacing: 0.005em;
   }
+  /* the same figures, but any Chinese beside them follows 宋／黑 instead of falling back to the sans */
+  .figure-body {
+    font-family: var(--font-figure-body);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum", "lnum";
+    letter-spacing: 0.005em;
+  }
   .eyebrow {
     font-size: 11px;
     font-weight: 500;

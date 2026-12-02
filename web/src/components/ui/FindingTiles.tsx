@@ -37,9 +37,9 @@ export function FindingTiles({ title = '重點', items, id }: { title?: string; 
             <>
               <span className="flex items-center justify-between gap-2"><Badge variant="accent">{f.tag}</Badge>{f.to && <span className="text-[12px] text-muted">看圖 ↓</span>}</span>
               {f.name && <span className="font-display text-[20px] text-ink leading-tight font-bold">{f.name}</span>}
-              <span className="figure text-[32px] font-bold text-ink leading-none">{f.figure}{f.unit && <span className="text-[14px] font-medium text-ink-2 ml-1.5" style={{ fontFamily: 'var(--font-sans)' }}>{f.unit}</span>}</span>
+              <span className="figure-body text-[32px] font-bold text-ink leading-none">{f.figure}{f.unit && <span className="text-[14px] font-medium text-ink-2 ml-1.5" >{f.unit}</span>}</span>
               {f.rail && <Ruler rail={f.rail} />}
-              <span className="text-[13px] text-ink-2 leading-snug">{f.facts.map((x, i) => (x.b ? <b key={i} className="figure text-ink">{x.t}</b> : <span key={i}>{x.t}</span>))}</span>
+              <span className="text-[13px] text-ink-2 leading-snug">{f.facts.map((x, i) => (x.b ? <b key={i} className="figure-body text-ink">{x.t}</b> : <span key={i}>{x.t}</span>))}</span>
             </>
           )
           const cls = 'bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-2.5 text-left min-w-0 border-0'

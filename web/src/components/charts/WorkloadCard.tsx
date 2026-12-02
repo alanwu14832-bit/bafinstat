@@ -12,10 +12,10 @@ export function WorkloadCard({ rows, onPick, onGame, id, className }: { rows: Wo
     <Card id={id} title="誰投了多少" subtitle="長條是整季用球數，每一段是一場（點一段看那場，點名字看投手）；用球數不含沒記球數的打席" className={className}>
       {rows.length === 0 ? <EmptyState title="還沒有投球紀錄" /> : (
         <>
-          <div className="figure" role="list" aria-label="每位投手整季用球數">
+          <div className="figure-body" role="list" aria-label="每位投手整季用球數">
             {rows.map((r) => (
               <div key={r.name} role="listitem" className="grid grid-cols-[4.5rem_minmax(0,1fr)_8.5rem] gap-x-3 items-center h-10 border-t border-border first:border-t-0 text-[14px]" aria-label={`${r.name}：${r.total} 球、${r.segs.length} 場`}>
-                <button type="button" onClick={() => onPick?.(r.name)} className={cx('text-left truncate bg-transparent p-0', onPick && 'cursor-pointer hover:underline')} style={{ fontFamily: 'var(--font-sans)' }}>{r.name}</button>
+                <button type="button" onClick={() => onPick?.(r.name)} className={cx('text-left truncate bg-transparent p-0', onPick && 'cursor-pointer hover:underline')} >{r.name}</button>
                 <span className="flex gap-[2px] h-[18px]" style={{ width: `${(r.total / max) * 100}%` }}>
                   {r.segs.map((g, i) => (
                     <button key={g.gameId} type="button" title={`${g.date.slice(5).replace('-', '/')} 對 ${g.opponent}：${g.pitches} 球`} aria-label={`${g.date} 對 ${g.opponent}，${g.pitches} 球`} onClick={() => onGame?.(g.gameId)}

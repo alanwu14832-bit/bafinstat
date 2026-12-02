@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Card } from '../ui/Card'
+import { Select } from '../ui/Select'
 import { EmptyState } from '../ui/EmptyState'
 import { cx } from '../../lib/format'
 
@@ -21,7 +22,7 @@ export function PitchCountCard({ pitchers, games, outings, dailyMax, onGame, id,
   const H = 150
   return (
     <Card id={id} title={who ? `${who} 的每一場` : '每場用球數'} className={className} subtitle="整季每一場排成一排，沒投的場次留空，看得出隔多久投一次；虛線是球隊設定的單日用球上限；點一場看那一場"
-      action={pitchers.length > 1 ? <div role="group" aria-label="選投手" className="inline-flex rounded-full bg-surface-2 p-0.5 flex-wrap">{pitchers.map((p) => <button key={p} type="button" aria-pressed={p === who} onClick={() => setPicked(p)} className={cx('tap-44 h-8 px-3 rounded-full text-[13px] cursor-pointer whitespace-nowrap', p === who ? 'bg-surface text-ink font-semibold shadow-[var(--shadow-card)]' : 'text-ink-2 hover:text-ink')}>{p}</button>)}</div> : undefined}>
+      action={pitchers.length > 1 ? <Select size="sm" label="投手" aria-label="選投手" value={who} onChange={(e) => setPicked(e.target.value)} options={pitchers.map((p) => ({ value: p, label: p }))} /> : undefined}>
       {!who || games.length === 0 ? <EmptyState title="還沒有投球紀錄" /> : (
         <div className="overflow-x-auto">
           <div className="relative min-w-max" style={{ paddingTop: 26 }}>
@@ -36,7 +37,7 @@ export function PitchCountCard({ pitchers, games, outings, dailyMax, onGame, id,
                   <Tag key={g.id} role={onGame && o ? undefined : 'img'} {...(onGame && o ? { type: 'button' as const, onClick: () => onGame(g.id) } : {})} title={o ? `${g.date.slice(5).replace('-', '/')} 對 ${g.opponent}：${o.pitches} 球、${o.ip} 局、失 ${o.r} 分、三振 ${o.k}、保送 ${o.bb}` : `${g.date.slice(5).replace('-', '/')} 沒投`}
                     aria-label={o ? `${g.date} 對 ${g.opponent}，${o.pitches} 球、${o.ip} 局、失 ${o.r} 分` : `${g.date} 沒投`}
                     className={cx('w-[3.2rem] h-full flex flex-col justify-end items-center bg-transparent p-0 border-0', onGame && o && 'cursor-pointer')}>
-                    {o ? <><span className="figure text-[13px] font-bold leading-4">{o.pitches}</span><span className="w-8 rounded-t-[4px]" style={{ height: Math.max(3, (o.pitches / peak) * H), background: o.pitches >= dailyMax ? 'var(--series-5)' : 'var(--accent)' }} /></> : <span className="w-8 h-[3px] rounded-full bg-surface-2" />}
+                    {o ? <><span className="figure-body text-[13px] font-bold leading-4">{o.pitches}</span><span className="w-8 rounded-t-[4px]" style={{ height: Math.max(3, (o.pitches / peak) * H), background: o.pitches >= dailyMax ? 'var(--series-5)' : 'var(--accent)' }} /></> : <span className="w-8 h-[3px] rounded-full bg-surface-2" />}
                   </Tag>
                 )
               })}
@@ -44,7 +45,7 @@ export function PitchCountCard({ pitchers, games, outings, dailyMax, onGame, id,
             <div className="flex gap-1.5 mt-1 border-t border-border pt-1">
               {games.map((g) => {
                 const o = mine?.get(g.id)
-                return <div key={g.id} className="w-[3.2rem] text-center"><div className="figure text-[12px] text-ink-2">{g.date.slice(5).replace('-', '/')}</div><div className="figure text-[11px] text-muted">{o ? `${o.ip} 局` : '—'}</div><div className="figure text-[11px] text-muted">{o ? `失 ${o.r}` : ''}</div></div>
+                return <div key={g.id} className="w-[3.2rem] text-center"><div className="figure-body text-[12px] text-ink-2">{g.date.slice(5).replace('-', '/')}</div><div className="figure-body text-[11px] text-muted">{o ? `${o.ip} 局` : '—'}</div><div className="figure-body text-[11px] text-muted">{o ? `失 ${o.r}` : ''}</div></div>
               })}
             </div>
           </div>
