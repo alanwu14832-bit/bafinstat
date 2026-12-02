@@ -5,10 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { battingInsights, fieldingInsights, overviewInsights, pitchingInsights, playerBatInsights, playerPitInsights } from '../data/insights'
-import { gameErrors, moreErrorsNote, positionStats } from '../data/fieldingView'
+import { battingFindings, fieldingFindings, overviewFindings, pitchingFindings, playerBatFindings, playerPitFindings } from '../data/findings'
+import { gameErrors, positionStats } from '../data/fieldingView'
 import { paCell, paSummary, playerGamePAs } from '../data/playerView'
-import { InsightCard } from '../components/ui/InsightCard'
+import { FindingTiles } from '../components/ui/FindingTiles'
 import { DotRankCard } from '../components/charts/DotRankCard'
 import { RankGrid } from '../components/charts/RankGrid'
 import { GameDiffCard } from '../components/charts/GameDiffCard'
@@ -32,64 +32,82 @@ const L = (o: Record<string, unknown>) => o as never
 const summary = (extra: Record<string, unknown> = {}) => L({ games: 6, w: 4, l: 2, t: 0, live: 0, winPct: 0.667, rs: 54, ra: 28, diff: 26, runsPerGame: 9, runsAllowedPerGame: 4.7, runsByInningUs: [2, 3, 4, 20, 5, 6, 14, 0, 0], runsByInningOpp: [1, 2, 3, 4, 9, 5, 4, 0, 0], ...extra })
 const game = (id: string, us: number, opp: number, result: 'W' | 'L' | 'T', errorsUs = 1, errorsOpp = 1) => L({ game: { id, date: `2026-10-0${id}`, opponent: '資管' }, runsUs: us, runsOpp: opp, result, errorsUs, errorsOpp, lineUs: [], lineOpp: [] })
 
-describe('the sentences each page opens with', () => {
+const facts = (f: { facts: Array<{ t: string }> }) => f.facts.map((x) => x.t).join('')
+const byTag = (list: Array<{ tag: string }>) => Object.fromEntries(list.map((f) => [f.tag, f])) as Record<string, ReturnType<typeof overviewFindings>[number] | undefined>
+
+describe('the number cards each page opens with', () => {
   it('總覽: the last five games, runs, the busiest innings and what errors cost', () => {
     const summaries = [game('1', 12, 3, 'W'), game('2', 4, 7, 'L'), game('3', 10, 1, 'W'), game('4', 9, 5, 'W'), game('5', 8, 6, 'W'), game('6', 11, 6, 'W')]
-    const out = overviewInsights({ summaries, summary: summary(), teamPitch: L({ r: 28, er: 20 }), errors: 8 })
-    const text = out.map((i) => `${i.tag}：${i.lines[0].map((x) => x.t).join('')}`)
-    expect(text.some((t) => t.startsWith('近況：最近 5 場 4 勝 1 敗'))).toBe(true)
-    expect(text.some((t) => t.includes('得分最多在第 4 局，共 20 分；失分最多在第 5 局，共 9 分'))).toBe(true)
-    expect(text.some((t) => t.includes('非自責分 8 分，佔全部失分的 29%'))).toBe(true)
+    const by = byTag(overviewFindings({ summaries, summary: summary(), teamPitch: L({ r: 28, er: 20 }), errors: 8 }))
+    expect(by['近況']).toMatchObject({ name: '最近 5 場', figure: '4 勝 1 敗' })
+    expect(by['局數']).toMatchObject({ name: '得分最多', figure: '第 4 局' })
+    expect(facts(by['局數']!)).toContain('失分最多第 5 局 9 分')
+    expect(by['失誤']).toMatchObject({ figure: '8', unit: '分非自責分' })
+    expect(facts(by['失誤']!)).toContain('佔失分 29%')
   })
   it('writes nothing it cannot back: two games, no errors', () => {
-    expect(overviewInsights({ summaries: [game('1', 3, 1, 'W'), game('2', 2, 1, 'W')], summary: summary({ games: 2 }), teamPitch: L({ r: 2, er: 2 }), errors: 0 })).toEqual([])
+    expect(overviewFindings({ summaries: [game('1', 3, 1, 'W'), game('2', 2, 1, 'W')], summary: summary({ games: 2 }), teamPitch: L({ r: 2, er: 2 }), errors: 0 })).toEqual([])
   })
-  it('打擊: the three best by OPS take their share of the RBI; the strikeout-prone are named; a small platoon gap says nothing', () => {
+  it('打擊: the three best by OPS take their share of the RBI; the strikeout-prone one is named with a ruler; a small platoon gap says nothing', () => {
     const p = (name: string, ops: number, rbi: number, kPct: number, pa = 20) => L({ name, ops, rbi, kPct, pa })
     const pool = [p('甲', 1.1, 10, 0.1), p('乙', 0.95, 8, 0.12), p('丙', 0.9, 6, 0.15), p('丁', 0.7, 2, 0.4), p('戊', 0.6, 1, 0.2)]
-    const out = battingInsights({ pool, team: L({ pa: 100, rbi: 40, kPct: 0.18, bbPct: 0.12 }), teamPitch: L({ bf: 90, bbPct: 0.1, kPct: 0.2 }), platoon: { L: { pa: 15, ops: 0.8 }, R: { pa: 20, ops: 0.85 } } })
-    const by = Object.fromEntries(out.map((i) => [i.tag, i.lines[0].map((x) => x.t).join('')]))
-    expect(by['火力']).toContain('甲、乙、丙')
-    expect(by['火力']).toContain('打下全隊 60% 的打點')
-    expect(by['弱點']).toContain('丁 40%')
-    expect(by['選球']).toContain('選球比對手好')
+    const by = byTag(battingFindings({ pool, team: L({ pa: 100, rbi: 40, kPct: 0.18, bbPct: 0.12 }), teamPitch: L({ bf: 90, bbPct: 0.1, kPct: 0.2 }), platoon: { L: { pa: 15, ops: 0.8 }, R: { pa: 20, ops: 0.85 } } }))
+    expect(by['火力']).toMatchObject({ figure: '60%', unit: '的全隊打點', to: 'ranks' })
+    expect(facts(by['火力']!)).toContain('甲、乙、丙')
+    expect(by['三振']).toMatchObject({ name: '丁', figure: '40%' })
+    expect(by['三振']!.rail).toMatchObject({ value: 0.4, avg: 0.18, cool: true })
+    expect(by['選球']).toMatchObject({ figure: '12%／18%' })
+    expect(facts(by['選球']!)).toContain('對手 10%／20%')
     expect(by['左右投']).toBeUndefined()
   })
-  it('投球: the ace, the walk-prone, the first-pitch gap and ERA against FIP', () => {
+  it('投球: the ace, the walk-prone, the first-pitch strike and ERA against FIP', () => {
     const pl = (name: string, o: Record<string, unknown>) => L({ name, outs: 27, bf: 40, bbPct: 0.08, kPct: 0.2, era: 3, fip: 3, ...o })
-    const out = pitchingInsights({
+    const by = byTag(pitchingFindings({
       pitchers: [pl('甲', { outs: 54, era: 2.5, fip: 2.7 }), pl('乙', { outs: 27, bbPct: 0.2, era: 4.4, fip: 3.6 }), pl('丙', { outs: 27, era: 3.9, fip: 3.9 })],
       teamPitch: L({ outs: 108, bb9: 4.6, bbPct: 0.1, pc: 300, strikePct: 0.61, fStrikePct: 0.5 }),
-    })
-    const by = Object.fromEntries(out.map((i) => [i.tag, i.lines[0].map((x) => x.t).join('')]))
-    expect(by['王牌']).toContain('甲 投了全隊 50% 的局數')
-    expect(by['王牌']).toContain('全隊最低')
-    expect(by['保送']).toContain('乙 的保送率 20%')
-    expect(by['好球']).toContain('只有 50%')
-    expect(by['運氣']).toContain('乙 防禦率 4.40，FIP 3.60')
+    }))
+    expect(by['王牌']).toMatchObject({ name: '甲', figure: '50%', unit: '的局數', to: 'workload' })
+    expect(facts(by['王牌']!)).toContain('（最低）')
+    expect(by['保送']).toMatchObject({ name: '乙', figure: '20%' })
+    expect(by['好球']).toMatchObject({ figure: '50%' })
+    expect(by['好球']!.rail).toMatchObject({ value: 0.5, avg: 0.61, cool: true })
+    expect(by['運氣']).toMatchObject({ name: '乙', figure: '+0.80', unit: '防禦率比 FIP 高', to: 'fip' })
+    expect(by['運氣']!.rail).toMatchObject({ value: 4.4, value2: 3.6 })
+  })
+  it('投球: a negative FIP or a handful of innings is no 運氣, and a walk rate over a few batters is no 保送', () => {
+    const pl = (name: string, o: Record<string, unknown>) => L({ name, outs: 27, bf: 40, bbPct: 0.08, kPct: 0.2, era: 3, fip: 3, ...o })
+    const by = byTag(pitchingFindings({ pitchers: [pl('甲', { outs: 54, era: 1.75, fip: -0.57 }), pl('乙', { outs: 12, bf: 12, bbPct: 0.4, era: 6, fip: 3 }), pl('丙', { outs: 27, era: 3.9, fip: 3.9 })], teamPitch: L({ outs: 108, bb9: 4.6, bbPct: 0.1, pc: 10 }) }))
+    expect(by['運氣']).toBeUndefined()
+    expect(by['保送']).toBeUndefined()
   })
   it('守備: the left side of the infield, the unearned runs, the outfield and the catcher', () => {
-    const out = fieldingInsights({ errorsByPos: { SS: 4, '3B': 3, LF: 1, CF: 0, RF: 1, '1B': 1 }, teamPitch: L({ r: 35, er: 20 }), sb: 9, cs: 3 })
-    const by = Object.fromEntries(out.map((i) => [i.tag, i.lines[0].map((x) => x.t).join('')]))
-    expect(by['範圍']).toContain('失誤 7 次')
-    expect(by['代價']).toContain('15 分非自責分')
-    expect(by['外野']).toContain('外野三個位置合計 2 次失誤')
-    expect(by['捕手']).toContain('12 次抓到 3 次')
-    expect(by['捕手']).toContain('阻殺率 25%')
+    const by = byTag(fieldingFindings({ errorsByPos: { SS: 4, '3B': 3, LF: 1, CF: 0, RF: 1, '1B': 1 }, teamPitch: L({ r: 35, er: 20 }), sb: 9, cs: 3 }))
+    expect(by['範圍']).toMatchObject({ name: '游擊＋三壘', figure: '7', unit: '次失誤' })
+    expect(by['代價']).toMatchObject({ figure: '15' })
+    expect(by['外野']).toMatchObject({ figure: '2' })
+    expect(by['捕手']).toMatchObject({ figure: '25%' })
+    expect(facts(by['捕手']!)).toContain('12 次盜壘')
   })
   it('球員: a hard-hit leader, a platoon gap and a weak glove; a pitcher\'s share of the innings', () => {
     const bat = L({ name: '甲', pa: 30, bb: 4, so: 4, kPct: 0.14, bbPct: 0.14, hard: 6, bipQuality: 10, hardPct: 0.6, hr: 1, rbi: 6, rispAB: 8, rispH: 3, rispAvg: 0.375 })
     const pool = [bat, L({ pa: 20, bipQuality: 10, hardPct: 0.3, kPct: 0.2 }), L({ pa: 22, bipQuality: 9, hardPct: 0.2, kPct: 0.25 })]
-    const out = playerBatInsights({ bat, team: L({ hardPct: 0.35, kPct: 0.19, rispAvg: 0.29 }), pool, platoon: { L: { pa: 12, ops: 0.5 }, R: { pa: 18, ops: 0.9 } }, field: { positions: ['3B', '1B'], tc: 30, e: 3, fpct: 0.9 }, teamFpct: 0.96 })
-    const by = Object.fromEntries(out.map((i) => [i.tag, i.lines[0].map((x) => x.t).join('')]))
-    expect(by['長打']).toContain('強擊率 60%，全隊最高')
-    expect(by['左右投']).toContain('對左投明顯比較弱')
-    expect(by['守備']).toContain('低於全隊')
-    const pit = playerPitInsights({ pit: L({ outs: 54, ipDisplay: '18.0', era: 2.5, whip: 1.1, bf: 70, kPct: 0.25, bbPct: 0.07, pc: 250, strikePct: 0.65, fStrikePct: 0.6 }), teamPitch: L({ outs: 108, kPct: 0.2, bbPct: 0.1, fStrikePct: 0.55 }), pool: [] })
-    expect(pit[0].lines[0].map((x) => x.t).join('')).toContain('佔全隊 50%')
+    const by = byTag(playerBatFindings({ bat, team: L({ hardPct: 0.35, kPct: 0.19, rispAvg: 0.29 }), pool, platoon: { L: { pa: 12, ops: 0.5 }, R: { pa: 18, ops: 0.9 } }, field: { positions: ['3B', '1B'], tc: 30, e: 3, fpct: 0.9 }, teamFpct: 0.96 }))
+    expect(by['長打']).toMatchObject({ tag: '長打', name: '強擊率', figure: '60%' })
+    expect(facts(by['長打']!)).toContain('全隊第 1')
+    expect(by['左右投']).toMatchObject({ figure: '.500／.900' })
+    expect(by['守備']).toMatchObject({ figure: '.900', unit: '守備率' })
+    expect(by['守備']!.rail).toMatchObject({ cool: true })
+    const pit = playerPitFindings({ pit: L({ outs: 54, ipDisplay: '18.0', era: 2.5, whip: 1.1, bf: 70, kPct: 0.25, bbPct: 0.07, pc: 250, strikePct: 0.65, fStrikePct: 0.6 }), teamPitch: L({ outs: 108, kPct: 0.2, bbPct: 0.1, fStrikePct: 0.55 }), pool: [] })
+    expect(pit[0]).toMatchObject({ tag: '局數', figure: '50%' })
   })
-  it('InsightCard draws nothing without sentences', () => {
-    const { container } = render(<InsightCard items={[]} />)
+  it('FindingTiles: figure first, a card with a target jumps there, nothing to show draws nothing', () => {
+    const el = document.createElement('div'); el.id = 'workload'; el.scrollIntoView = vi.fn(); document.body.appendChild(el)
+    render(<FindingTiles title="投手群重點" items={[{ tag: '王牌', name: '甲', figure: '50%', unit: '的局數', rail: { lo: 0, hi: 1, value: 0.5 }, facts: [{ t: '防禦率 ' }, { t: '2.50', b: true }], to: 'workload' }, { tag: '好球', figure: '51%', facts: [{ t: '整體 57%' }] }]} />)
+    fireEvent.click(screen.getByRole('button', { name: /王牌：甲 50%的局數/ }))
+    expect(el.scrollIntoView).toHaveBeenCalled()
+    expect(screen.getByRole('group', { name: /好球：51%/ })).toBeInTheDocument()
+    el.remove(); cleanup()
+    const { container } = render(<FindingTiles items={[]} />)
     expect(container).toBeEmptyDOMElement()
   })
 })
@@ -113,11 +131,7 @@ describe('what sits behind the charts', () => {
     expect(s['3B'].tc).toBe(0)
     expect(s['3B'].fpct).toBeNull()
   })
-  it('moreErrorsNote: only when it holds for at least two games', () => {
-    const g = (id: string, us: number, opp: number, result: string) => ({ id, date: '2026-10-01', opponent: 'x', us, opp, unearned: 0, result })
-    expect(moreErrorsNote([g('1', 3, 1, 'L'), g('2', 2, 0, 'L'), g('3', 0, 1, 'W')])).toBe('失誤比對手多的 2 場都輸了。')
-    expect(moreErrorsNote([g('1', 3, 1, 'L'), g('2', 2, 0, 'W')])).toBe('失誤比對手多的 2 場裡輸了 1 場。')
-    expect(moreErrorsNote([g('1', 3, 1, 'L')])).toBeNull()
+  it('gameErrors: both sides and the unearned runs of a game', () => {
     const sm = [game('1', 5, 3, 'W', 2, 1)]
     expect(gameErrors(sm, new Map([['1', 3]]))[0]).toMatchObject({ us: 2, opp: 1, unearned: 3 })
   })
@@ -165,10 +179,10 @@ describe('the charts', () => {
     expect(screen.getByText('打擊率')).toBeInTheDocument()
     expect(screen.queryByText('上壘率')).toBeNull()
   })
-  it('WorkloadCard: a segment a game, and the top pitcher\'s share', () => {
+  it('WorkloadCard: a segment a game and the season\'s pitches', () => {
     render(<MemoryRouter><WorkloadCard rows={[{ name: '甲', total: 150, ipText: '9.0', segs: [{ gameId: 'a', date: '2026-10-04', opponent: '資管', pitches: 90 }, { gameId: 'b', date: '2026-10-18', opponent: '會計', pitches: 60 }] }, { name: '乙', total: 50, ipText: '3.0', segs: [{ gameId: 'a', date: '2026-10-04', opponent: '資管', pitches: 50 }] }]} /></MemoryRouter>)
     expect(screen.getByRole('button', { name: '2026-10-18 對 會計，60 球' })).toBeInTheDocument()
-    expect(screen.getByText(/一人投了/).textContent).toContain('75%')
+    expect(screen.getByLabelText('甲：150 球、2 場')).toBeInTheDocument()
   })
   it('PitchCountCard: pick a pitcher and his games change; a game he skipped stays empty', () => {
     const games = [{ id: 'a', date: '2026-10-04', opponent: '資管' }, { id: 'b', date: '2026-10-18', opponent: '會計' }]
@@ -183,7 +197,7 @@ describe('the charts', () => {
   })
   it('AvailabilityCard: nobody pitched lately → all may pitch', () => {
     render(<MemoryRouter><AvailabilityCard available={[]} resting={[]} idle={['甲', '乙']} today="2026-12-01" /></MemoryRouter>)
-    expect(screen.getByText(/近期沒有人投球，所有投手都可以上場/)).toBeInTheDocument()
+    expect(screen.getByText('可以上場：甲、乙')).toBeInTheDocument()
   })
   it('PositionFieldCard: opens on the position with the most errors; a click moves to another; 守備機會 recolours', () => {
     const stats = positionStats([
@@ -200,9 +214,8 @@ describe('the charts', () => {
     expect(zone('一壘：22 次守備機會')).toBeInTheDocument()
   })
   it('ErrorsByGameCard: both sides, the unearned runs, the season line and the note', () => {
-    render(<MemoryRouter><ErrorsByGameCard usName="我隊" note="失誤比對手多的 2 場都輸了。" games={[{ id: 'a', date: '2026-10-04', opponent: '資管', us: 3, opp: 1, unearned: 2, result: 'L' }, { id: 'b', date: '2026-10-18', opponent: '會計', us: 1, opp: 0, unearned: 0, result: 'W' }]} /></MemoryRouter>)
+    render(<MemoryRouter><ErrorsByGameCard usName="我隊" games={[{ id: 'a', date: '2026-10-04', opponent: '資管', us: 3, opp: 1, unearned: 2, result: 'L' }, { id: 'b', date: '2026-10-18', opponent: '會計', us: 1, opp: 0, unearned: 0, result: 'W' }]} /></MemoryRouter>)
     expect(screen.getByLabelText(/2026-10-04 對 資管：我隊 失誤 3，對手 失誤 1，非自責分 2/)).toBeInTheDocument()
-    expect(screen.getByText('失誤比對手多的 2 場都輸了。')).toBeInTheDocument()
     expect(screen.getByText('整季')).toBeInTheDocument()
   })
   it('PaGridCard: opens on the latest game; a click shows that day\'s plate appearances', () => {

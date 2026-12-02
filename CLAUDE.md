@@ -156,16 +156,18 @@ A database change needs a migration in both repos, and the user must run it in b
   site's own GateNotice with its own words), `coach` on the nav item. Like every level, the site's gate only: the rows are
   public. `src/test/pregame.test.tsx`.
 - 數據呈現改版 (2026-12-02, the user's pick of 「照你的建議」 from a canvas of 3 × 5 pages; **this site first**, 校隊 and 霸龍 follow once the
-  user has seen it): every stats page opens with its numbers written out and charts that each carry a reference line.
-  `data/insights.ts` writes the sentences (`overviewInsights`, `battingInsights`, `pitchingInsights`, `fieldingInsights`,
-  `playerBatInsights`, `playerPitInsights`: a line only when the sample and the gap carry it; no full-width 「）」 before a
-  comma) and `components/ui/InsightCard` draws them. 總覽: 本季重點, `GameDiffCard` (逐場得失分差, wins up / losses down),
-  `VersusCard` (我隊和對手 on one scale), the cumulative diff kept. 打擊: 打線重點, four tiles with the opponents' number,
-  `DotRankCard` (每個人的 OPS on one scale, team line dashed, blue under .650) and `RankGrid` (six small rankings). 投球: 投手群重點,
+  user has seen it): every stats page opens with its numbers and charts that each carry a reference line. **The site shows data,
+  not prose** (the user, same day: 「網站只要呈現數據，不需要有太多敘述」): the head of each page is `components/ui/FindingTiles` — cards
+  with the figure first, a name, a small ruler against the team's own number and one line of facts, written by `data/findings.ts`
+  (`overviewFindings`, `battingFindings`, `pitchingFindings`, `fieldingFindings`, `playerBatFindings`, `playerPitFindings`; a card
+  only when the sample and the gap carry it — ERA against FIP needs 5+ innings and a FIP above zero) — and a card with `to`
+  jumps to the section that shows it. No sentences under charts either. 總覽: 本季重點, `GameDiffCard` (逐場得失分差, wins up /
+  losses down), `VersusCard` (我隊和對手 on one scale), the cumulative diff kept. 打擊: 打線重點, four tiles with the opponents'
+  number, `DotRankCard` (每個人的 OPS on one scale, team line dashed, blue under .650) and `RankGrid` (six small rankings). 投球: 投手群重點,
   `WorkloadCard` (誰投了多少, a segment a game), `DumbbellCard` (防禦率和 FIP), `PitchCountCard` (pick a pitcher, one column a game,
   the team's `pitchRest.dailyMax` dashed) and `AvailabilityCard` (誰可以投, from `restBoard`). 守備: 守備重點,
   `PositionFieldCard` (the field coloured by errors or chances, a click lists who played there and the games with an error;
-  `data/fieldingView.positionStats`) and `ErrorsByGameCard` (both sides' errors, our unearned runs, `moreErrorsNote`). 球員: 數據重點,
+  `data/fieldingView.positionStats`) and `ErrorsByGameCard` (both sides' errors, our unearned runs). 球員: 數據重點,
   `PaGridCard` (each game a column, each plate appearance a square, from `data/playerView`) and `SprayFilterCard` (落點 by 安打／出局
   and 左投／右投). The tables stay where they were (below the new cards) so the `#stats` links and `?sort=` keep working.
   Not drawn from the canvas: 失誤之後丟的分 by position (the data cannot say which error cost which run; the per-game

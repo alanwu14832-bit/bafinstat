@@ -8,9 +8,9 @@ export interface DumbbellRow { name: string; a: number; b: number; n?: string }
  * 防禦率和 FIP (數據呈現改版 A): one row a pitcher, ERA a filled dot and FIP a hollow one on the same scale, a line between;
  * the longer the line, the more of his runs came from the defence, the order of events or a small sample.
  */
-export function DumbbellCard({ title, subtitle, rows, aLabel, bLabel, lo, hi, ticks, format, onPick, emptyText = '還沒有資料', id, className, foot }: {
+export function DumbbellCard({ title, subtitle, rows, aLabel, bLabel, lo, hi, ticks, format, onPick, emptyText = '還沒有資料', id, className }: {
   title: string; subtitle?: string; rows: DumbbellRow[]; aLabel: string; bLabel: string; lo: number; hi: number; ticks: number[]; format: (v: number) => string
-  onPick?: (name: string) => void; emptyText?: string; id?: string; className?: string; foot?: string
+  onPick?: (name: string) => void; emptyText?: string; id?: string; className?: string
 }) {
   const at = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100))}%`
   return (
@@ -37,7 +37,6 @@ export function DumbbellCard({ title, subtitle, rows, aLabel, bLabel, lo, hi, ti
               </Tag>
             )
           })}
-          {foot && <p className="text-[13px] text-ink-2 mt-3 mb-0">{foot}</p>}
         </div>
       )}
     </Card>

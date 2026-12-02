@@ -8,8 +8,6 @@ export interface WorkloadRow { name: string; total: number; ipText: string; segs
 /** 誰投了多少 (數據呈現改版 A): one bar a pitcher — the season's pitches — cut into one segment a game, so the reader sees who carried the staff and in how many outings. */
 export function WorkloadCard({ rows, onPick, onGame, id, className }: { rows: WorkloadRow[]; onPick?: (name: string) => void; onGame?: (gameId: string) => void; id?: string; className?: string }) {
   const max = Math.max(1, ...rows.map((r) => r.total))
-  const all = rows.reduce((a, r) => a + r.total, 0)
-  const top = rows[0]
   return (
     <Card id={id} title="誰投了多少" subtitle="長條是整季用球數，每一段是一場（點一段看那場，點名字看投手）；用球數不含沒記球數的打席" className={className}>
       {rows.length === 0 ? <EmptyState title="還沒有投球紀錄" /> : (
@@ -28,7 +26,6 @@ export function WorkloadCard({ rows, onPick, onGame, id, className }: { rows: Wo
               </div>
             ))}
           </div>
-          {top && all > 0 && rows.length > 1 && <p className="text-[13px] text-ink-2 mt-3 mb-0">{top.name} 一人投了 <b className="text-ink">{Math.round((100 * top.total) / all)}%</b> 的球，分 {top.segs.length} 場。</p>}
         </>
       )}
     </Card>

@@ -26,9 +26,9 @@ import { LeaderStrip, leaderOf, tieNote, type Leader, type LeaderResult } from '
 import { BarChartCard } from '../components/charts/BarChartCard'
 import { DotRankCard } from '../components/charts/DotRankCard'
 import { RankGrid, type RankMetric } from '../components/charts/RankGrid'
-import { InsightCard } from '../components/ui/InsightCard'
 import { StatGroup, StatTile } from '../components/ui/StatTile'
-import { battingInsights, INSIGHT_PA } from '../data/insights'
+import { FindingTiles } from '../components/ui/FindingTiles'
+import { battingFindings, INSIGHT_PA } from '../data/findings'
 import { paContexts, platoonRows } from '../data/splits'
 import { DonutCard } from '../components/charts/DonutCard'
 import { useStats } from '../hooks/useStats'
@@ -107,7 +107,7 @@ export function BattingPage() {
     const t = platoonRows(s.batting, paContexts(s.dataset, 'bat'), 'bat', s.dataset.roster)[0]
     return t ? { L: { pa: t.L.pa, ops: t.L.ops }, R: { pa: t.R.pa, ops: t.R.ops } } : undefined
   }, [s.batting, s.dataset])
-  const insights = useMemo(() => battingInsights({ pool: chartPool.list, team: s.team, teamPitch: s.teamPitch, platoon }), [chartPool, s.team, s.teamPitch, platoon])
+  const findings = useMemo(() => battingFindings({ pool: chartPool.list, team: s.team, teamPitch: s.teamPitch, platoon }), [chartPool, s.team, s.teamPitch, platoon])
   const opsDots = useMemo(() => [...chartPool.list].filter((b) => b.ops !== null).sort((a, b) => b.pa - a.pa || (b.ops ?? 0) - (a.ops ?? 0)).slice(0, 12).map((b) => ({ name: b.name, value: b.ops as number, n: String(b.pa), low: (b.ops as number) < 0.65 })), [chartPool])
   const opsScale = useMemo(() => {
     const vs = [...opsDots.map((d) => d.value), s.team.ops ?? 0.7]
@@ -195,7 +195,7 @@ export function BattingPage() {
       <PageHeader scoped title="打擊" description={`${s.batters.length} 位打者。排行門檻 PA ≥ ${minPA}${college ? '（大專規程）' : ''}。`} />
       <SectionNav items={[{ id: 'highlights', label: '重點' }, { id: 'ranks', label: '排行' }, { id: 'leaders', label: '領先者' }, { id: 'stats', label: '成績表' }, { id: 'platoon', label: '左右投' }, { id: 'splits', label: '情境' }, { id: 'charts', label: '圖表' }]} />
       <DemoBanner />
-      <InsightCard id="highlights" title="打線重點" items={insights} />
+      <FindingTiles id="highlights" title="打線重點" items={findings} />
       <StatGroup>
         <StatTile label="全隊打擊率" to="?view=basic&sort=avg#stats" value={s.team.avg ?? 0} format="decimal3" note={s.teamPitch.oppAvg === null || s.team.avg === null ? `${s.team.h} H / ${s.team.ab} AB` : `對手打我們 ${f3(s.teamPitch.oppAvg)}・${s.team.avg >= s.teamPitch.oppAvg ? '高' : '低'} ${f3(Math.abs(s.team.avg - s.teamPitch.oppAvg))}`} />
         <StatTile label="上壘率" to="?view=basic&sort=obp#stats" value={s.team.obp ?? 0} format="decimal3" note={s.teamPitch.oppObp === null || s.team.obp === null ? undefined : `對手 ${f3(s.teamPitch.oppObp)}・${s.team.obp >= s.teamPitch.oppObp ? '高' : '低'} ${f3(Math.abs(s.team.obp - s.teamPitch.oppObp))}`} />

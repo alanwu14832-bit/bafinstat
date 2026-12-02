@@ -54,10 +54,10 @@ import { useStats } from '../hooks/useStats'
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
 import { isPA, type BattingPA } from '../data/types'
 import { battingLines, ipDisplay, pitchingLines, resultText, sprayCounts, type BattingLine, type PitchingLine } from '../data/stats'
-import { InsightCard } from '../components/ui/InsightCard'
+import { FindingTiles } from '../components/ui/FindingTiles'
 import { PaGridCard } from '../components/charts/PaGridCard'
 import { SprayFilterCard } from '../components/charts/SprayFilterCard'
-import { playerBatInsights, playerPitInsights } from '../data/insights'
+import { playerBatFindings, playerPitFindings } from '../data/findings'
 import { playerGamePAs } from '../data/playerView'
 import { paContexts, platoonRows } from '../data/splits'
 import { f2, f3, pct0, percentile, posLabel, shortDate } from '../lib/fmt'
@@ -335,8 +335,8 @@ export function PlayersPage() {
     return t ? { L: { pa: t.L.pa, ops: t.L.ops }, R: { pa: t.R.pa, ops: t.R.ops } } : undefined
   }, [s.batting, s.dataset, selected])
   const teamFpct = useMemo(() => { const x = s.fielders.reduce((a, f) => ({ ok: a.ok + f.po + f.a, tc: a.tc + f.tc }), { ok: 0, tc: 0 }); return x.tc ? x.ok / x.tc : null }, [s.fielders])
-  const batInsights = useMemo(() => (bat ? playerBatInsights({ bat, team: s.team, pool: batPool.pool, platoon: batPlatoon, field: fld, teamFpct }) : []), [bat, s.team, batPool, batPlatoon, fld, teamFpct])
-  const pitInsights = useMemo(() => (pit ? playerPitInsights({ pit, teamPitch: s.teamPitch, pool: pitPool.pool }) : []), [pit, s.teamPitch, pitPool])
+  const batFindings = useMemo(() => (bat ? playerBatFindings({ bat, team: s.team, pool: batPool.pool, platoon: batPlatoon, field: fld, teamFpct }) : []), [bat, s.team, batPool, batPlatoon, fld, teamFpct])
+  const pitFindings = useMemo(() => (pit ? playerPitFindings({ pit, teamPitch: s.teamPitch, pool: pitPool.pool }) : []), [pit, s.teamPitch, pitPool])
   const paCells = useMemo(() => playerGamePAs(s.batting, selected), [s.batting, selected])
   const paGames = useMemo(() => {
     const byId = new Map(s.allSummaries.map((g) => [g.game.id, g]))
@@ -626,7 +626,7 @@ export function PlayersPage() {
           ) : tab === 'batting' ? (
             !bat ? <Card><EmptyState compact title="目前篩選條件下沒有打席" description={pit ? '這位球員有投球紀錄：點上面的「投球」看' : undefined} action={noDataActions} /></Card> : (
               <>
-            <InsightCard id="p-highlights" title="數據重點" items={batInsights} />
+            <FindingTiles id="p-highlights" title="數據重點" items={batFindings} />
             <Section id="p-numbers">
             <p className="text-[12px] text-muted -mb-1">{qualPA}</p>
             <StatGroup columns="grid-cols-2 md:grid-cols-4 xl:grid-cols-5">
@@ -678,7 +678,7 @@ export function PlayersPage() {
           ) : (
             !pit ? <Card><EmptyState compact title="目前篩選條件下沒有投球紀錄" description={bat ? '這位球員有打擊紀錄：點上面的「打擊」看' : undefined} action={noDataActions} /></Card> : (
               <>
-            <InsightCard id="p-highlights" title="數據重點" items={pitInsights} />
+            <FindingTiles id="p-highlights" title="數據重點" items={pitFindings} />
             <Section id="p-numbers">
             <p className="text-[12px] text-muted -mb-1">{qualIP}</p>
             <StatGroup>

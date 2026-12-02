@@ -32,8 +32,8 @@ import { WorkloadCard, type WorkloadRow, type WorkloadSeg } from '../components/
 import { DumbbellCard } from '../components/charts/DumbbellCard'
 import { PitchCountCard, type PitchOuting } from '../components/charts/PitchCountCard'
 import { AvailabilityCard } from '../components/charts/AvailabilityCard'
-import { InsightCard } from '../components/ui/InsightCard'
-import { pitchingInsights } from '../data/insights'
+import { FindingTiles } from '../components/ui/FindingTiles'
+import { pitchingFindings } from '../data/findings'
 import { outings, restBoard } from '../data/pitchRest'
 import { localDate } from '../lib/dates'
 import { TEAM } from '../config/team'
@@ -109,7 +109,7 @@ export function PitchingPage() {
   }), [s.summaries, s.pitching, params])
 
   // 重點 / 誰投了多少 / 防禦率和 FIP / 每場用球數 / 誰可以投 (數據呈現改版 A＋C, 2026-12-02)
-  const insights = useMemo(() => pitchingInsights({ pitchers: s.pitchers, teamPitch: s.teamPitch }), [s.pitchers, s.teamPitch])
+  const findings = useMemo(() => pitchingFindings({ pitchers: s.pitchers, teamPitch: s.teamPitch }), [s.pitchers, s.teamPitch])
   const allOutings = useMemo(() => outings(s.dataset), [s.dataset])
   const gameIds = useMemo(() => new Set(s.summaries.map((g) => g.game.id)), [s.summaries])
   const workload = useMemo<WorkloadRow[]>(() => {
@@ -197,7 +197,7 @@ export function PitchingPage() {
         actions={<Button variant="outline" size="sm" icon={<BedDouble />} to="/pitching/rest" title="依 Pitch Smart 建議看每位投手要休幾天、哪天可以再投">投手休息表</Button>} />
       <SectionNav items={[{ id: 'highlights', label: '重點' }, { id: 'workload', label: '用球' }, { id: 'leaders', label: '領先者' }, { id: 'stats', label: '成績表' }, { id: 'platoon', label: '左右打' }, { id: 'splits', label: '情境' }, { id: 'charts', label: '圖表' }]} />
       <DemoBanner />
-      <InsightCard id="highlights" title="投手群重點" items={insights} />
+      <FindingTiles id="highlights" title="投手群重點" items={findings} />
       <StatGroup>
         <StatTile label="團隊 ERA" to="?view=basic&sort=era&dir=asc#stats" value={s.teamPitch.era ?? 0} format="era" note={`${s.teamPitch.ipDisplay} IP`} />
         <StatTile label="團隊 FIP" to="?view=advanced&sort=fip&dir=asc#stats" value={s.teamPitch.fip ?? 0} format="era" />
@@ -206,9 +206,8 @@ export function PitchingPage() {
       </StatGroup>
       <div id="workload" className="scroll-mt-28 grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-5">
         <WorkloadCard rows={workload} onPick={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} />
-        <DumbbellCard title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少，場數少時僅供參考；點一列看那位投手`}
-          rows={dumbbell} aLabel="防禦率" bLabel="FIP" lo={dumbbellScale.lo} hi={dumbbellScale.hi} ticks={dumbbellScale.ticks} format={(v) => v.toFixed(2)} onPick={(name) => openPlayer({ name })} emptyText="還沒有投手投滿 3 局"
-          foot={dumbbell.some((d) => d.a - d.b >= 0.5) ? '防禦率比 FIP 高很多（實心點在右）代表失分有一部分是守備和運氣。' : undefined} />
+        <DumbbellCard id="fip" title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少，場數少時僅供參考；點一列看那位投手`}
+          rows={dumbbell} aLabel="防禦率" bLabel="FIP" lo={dumbbellScale.lo} hi={dumbbellScale.hi} ticks={dumbbellScale.ticks} format={(v) => v.toFixed(2)} onPick={(name) => openPlayer({ name })} emptyText="還沒有投手投滿 3 局" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 md:gap-5">
         <PitchCountCard className="xl:col-span-2" pitchers={countPitchers} games={pitchGames} outings={gameOutings} dailyMax={TEAM.pitchRest.dailyMax} onGame={(id) => openGame({ id })} />
