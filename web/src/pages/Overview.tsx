@@ -188,7 +188,7 @@ export function OverviewPage() {
         <BarChartCard wipe title="逐局得失分" subtitle={opponentFilter.length === 1 ? `對 ${opponentFilter[0]} 各局合計` : opponentFilter.length ? `對 ${opponentFilter.join('、')} 各局合計` : '所有比賽各局合計；篩選單一對手時會顯示其隊名'} data={innings} series={[{ key: 'us', label: TEAM_NAME }, { key: 'opp', label: oppLabel }]} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 md:gap-5">
-        <SprayChart className="xl:col-span-2" title="打線落點分佈" subtitle="場內球落點（安打／場內球）" counts={spray.all} secondary={spray.hits} />
+        <SprayChart className="xl:col-span-2" title="打線落點分佈" subtitle="場內球落點；右上角可以只看安打或出局" counts={spray.all} secondary={spray.hits} />
         {recent(false)}
       </div>
       <TeamSeasonsTable title="逐季戰績" subtitle={`依上方篩選；勝率 = 勝 ÷（勝＋敗）${seasonNote() ? `；${seasonNote()}` : ''}。點一列把篩選設成那一季`} rows={seasonRows}

@@ -155,8 +155,8 @@ A database change needs a migration in both repos, and the user must run it in b
   Who sees it: everyone here (`openPregame` on in teamDefaults); 教練以上 = `canCoach` (hooks/useAccess: coach, recorder, admin), `RequireCoach` in Gate.tsx (the
   site's own GateNotice with its own words), `coach` on the nav item. Like every level, the site's gate only: the rows are
   public. `src/test/pregame.test.tsx`.
-- 數據呈現改版 (2026-12-02, the user's pick of 「照你的建議」 from a canvas of 3 × 5 pages; **this site first**, 校隊 and 霸龍 follow once the
-  user has seen it): every stats page opens with its numbers and charts that each carry a reference line. **The site shows data,
+- 數據呈現改版 (2026-12-02, the user's pick of 「照你的建議」 from a canvas of 3 × 5 pages; the 系隊 first, then all three sites the same day
+  once the user had seen it): every stats page opens with its numbers and charts that each carry a reference line. **The site shows data,
   not prose** (the user, same day: 「網站只要呈現數據，不需要有太多敘述」): the head of each page is `components/ui/FindingTiles` — cards
   with the figure first, a name, a small ruler against the team's own number and one line of facts, written by `data/findings.ts`
   (`overviewFindings`, `battingFindings`, `pitchingFindings`, `fieldingFindings`, `playerBatFindings`, `playerPitFindings`; a card
