@@ -106,7 +106,6 @@ function IdleCard({ error, next, last }: { error: string | null; next?: Game; la
           <span className="pt-1"><Button size="sm" variant="outline" to="/games?view=schedule">看賽程</Button></span>
         </section>
       </div>
-      <p className="text-[12px] text-muted">比賽開始後，計分板會換成這場的比分、壘包和每一球，每 5 秒自動更新，不需登入。</p>
     </div>
   )
 }

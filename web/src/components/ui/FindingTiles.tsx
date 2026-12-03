@@ -27,10 +27,9 @@ export function FindingTiles({ title = '重點', items, id }: { title?: string; 
   const reduced = usePrefersReducedMotion()
   if (items.length === 0) return null
   const go = (to: string) => { const el = document.getElementById(to); if (el) el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }) }
-  const linked = items.some((f) => f.to)
   return (
     <section id={id} aria-label={title} className={cx('flex flex-col gap-2.5 min-w-0', id && 'scroll-mt-28')}>
-      <h2 className="text-[16px] text-ink leading-6 px-1 m-0">{title}{linked && <span className="text-[12px] text-muted font-normal ml-2">點一張卡，跳到下面那一區</span>}</h2>
+      <h2 className="text-[16px] text-ink leading-6 px-1 m-0">{title}</h2>
       <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(14.5rem, 1fr))' }}>
         {items.map((f) => {
           const body = (

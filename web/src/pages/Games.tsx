@@ -87,7 +87,6 @@ export function GamesPage() {
         <DemoBanner />
         {rows.length > 0 && (
           <div className="flex items-center justify-between gap-3 -mb-1">
-            <span className="text-[12px] text-muted">新的在前；點一場看逐局比分與 Box Score</span>
             <Tabs size="sm" aria-label="比賽排列方式" value={layout} onChange={setLayout} items={[{ value: 'cards', label: '卡片' }, { value: 'table', label: '表格' }]} />
           </div>
         )}
