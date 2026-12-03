@@ -130,7 +130,6 @@ export function OverviewPage() {
       <div className="flex items-end justify-between gap-3 px-1">
         <div className="min-w-0">
           <h3 className="text-[16px] text-ink leading-6">近期比賽</h3>
-          <p className="text-xs text-muted leading-4 mt-0.5">新的在前；點一場看逐局比分與攻守成績</p>
         </div>
         <Button variant="ghost" size="sm" to="/games?view=results">全部比賽 →</Button>
       </div>
@@ -179,7 +178,7 @@ export function OverviewPage() {
         <StatTile count label="守備率" to="/fielding" value={errors.fpct ?? 0} display={f3(errors.fpct)} note={`${errors.total} 次失誤／${errors.chances} 次機會・每場 ${f2(errors.perGame)} 失誤`} />
         <StatTile count label="K/9" to="/pitching?view=advanced&sort=k9" value={teamPitch.k9 ?? 0} format="ratio" display={f2(teamPitch.k9)} note="每九局三振" />
       </StatGroup>
-      <SummaryHead title="球季走勢" lead={`${summaries.length} 場比賽，一場一場看`} to="/games?view=results" toLabel="全部比賽 →" />
+      <SummaryHead title="球季走勢" lead={`${summaries.length} 場`} to="/games?view=results" toLabel="全部比賽 →" />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
         <GameDiffCard className="lg:col-span-2" games={diffGames} onPick={(g) => openGame({ id: g.id })} title="逐場得失分" />
         <VersusCard usName={TEAM_NAME} oppName={oppLabel} rows={versus} />

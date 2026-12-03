@@ -30,7 +30,7 @@ export function CountGrid({ rows, ctx, side, roster }: { rows: Array<BattingPA |
   const cell = picked ? cells.find((c) => c.key === picked) : undefined
   const say = cell
     ? `${countLabel(cell.key)}${mode === 'passed' ? '之後' : '時結束'}：${cell.line.pa} 打席${cell.line.pa ? `，${opp}打擊率 ${f3(cell.line.avg)}、${opp}上壘率 ${f3(cell.line.obp)}、${opp}長打率 ${f3(cell.line.slg)}、三振率 ${pct0(cell.line.kPct)}` : ''}${cell.small && cell.line.pa ? '（樣本少）' : ''}`
-    : '點一格看那個球數的完整數字'
+    : ''
   return (
     <div className="flex flex-col gap-2.5">
       <Tabs size="sm" aria-label="球數格的算法" value={mode} onChange={(m) => { setMode(m); setPicked(null) }} items={[{ value: 'passed', label: '經過這個球數' }, { value: 'final', label: '在這個球數結束' }]} />
@@ -62,7 +62,6 @@ export function CountGrid({ rows, ctx, side, roster }: { rows: Array<BattingPA |
         </tbody>
       </table>
       <p aria-live="polite" className="text-[12px] text-ink-2 min-h-4">{say}</p>
-      <p className="text-[11px] text-muted leading-4">經過：打席中出現過這個球數（例如 1壞1好 之後），看整個打席最後的結果。結束：最後一球是在這個球數投的。顏色越深對我們越有利；打席不到 10 個不上色。大字是{opp}OPS。</p>
     </div>
   )
 }

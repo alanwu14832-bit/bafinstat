@@ -227,7 +227,7 @@ function LineupCard({ list, pick, onPick }: { list: OppBatterScout[]; pick: stri
             </tbody>
           </table>
         </div>
-      ) : <p className="px-5 py-4 text-[13px] text-muted">還沒有記到對方打者的名字（紀錄比賽時填對方打者才會有）。</p>}
+      ) : <p className="px-5 py-4 text-[13px] text-muted">還沒有對方打者的紀錄</p>}
     </Card>
   )
 }
@@ -422,7 +422,7 @@ export function PregamePage() {
       <Card title="對方投手" subtitle="我隊打過的對方投手：我隊對他的打擊率、打席怎麼結束（安打、保送含觸身、三振、其他），以及他的好球率、首球好球率、每打席球數。">
         {report.oppPitchers.length ? (
           <div className="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">{report.oppPitchers.map((p) => <PitcherBlock key={p.name} p={p} />)}</div>
-        ) : <p className="px-5 pb-5 text-[13px] text-muted">還沒有記到對方投手的名字（紀錄比賽時填「對方投手」才會有）。</p>}
+        ) : <p className="px-5 pb-5 text-[13px] text-muted">還沒有對方投手的紀錄</p>}
       </Card>
     </>
   )

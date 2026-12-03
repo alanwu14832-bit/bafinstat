@@ -70,7 +70,7 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
                     <span className="text-right">{p.tc}</span><span className={cx('text-right', p.e >= 3 && 'font-bold text-accent-text')}>{p.e}</span><span className="text-right">{f3(p.fpct)}</span>
                   </li>
                 ))}
-                {sel.players.filter((p) => p.tc > 0).length > PLAYERS_SHOWN && <li className="text-[12px] text-muted border-t border-border pt-2">另有 {sel.players.filter((p) => p.tc > 0).length - PLAYERS_SHOWN} 位守過，機會較少，看上面的守備成績表。</li>}
+                {sel.players.filter((p) => p.tc > 0).length > PLAYERS_SHOWN && <li className="text-[12px] text-muted border-t border-border pt-2">另有 {sel.players.filter((p) => p.tc > 0).length - PLAYERS_SHOWN} 位守過</li>}
                 {sel.players.filter((p) => p.tc > 0).length === 0 && <li className="text-[13px] text-muted border-t border-border pt-2">這個守位還沒有守備紀錄。</li>}
               </ul>
               <div>

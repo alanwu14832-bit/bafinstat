@@ -67,8 +67,7 @@ export function PlatoonCard({ side, rows, id, who }: { side: SplitSide; rows: Ar
   return (
     <Card id={id} title={title} subtitle={sub} flush action={action}>
       {!total.known ? (
-        <EmptyState compact title={pit ? '目前篩選條件下，還沒有記對方打者左右打的打席' : '目前篩選條件下，還沒有記對方投手左右投的打席'}
-          description={pit ? '紀錄比賽時每個打席都要選對方打者左打或右打，記了才會出現。' : '紀錄比賽時要選對方投手左投或右投，記了才會出現。'} />
+        <EmptyState compact title={pit ? '還沒有記左右打的打席' : '還沒有記左右投的打席'} />
       ) : (
         <>
           <DataTable columns={columns} rows={view} rowKey={(r) => r.id} dense maxHeight={480} />

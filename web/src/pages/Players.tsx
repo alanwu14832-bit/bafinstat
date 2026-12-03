@@ -300,7 +300,7 @@ export function PlayersPage() {
   const pitPoolNote = pitPool.relaxed
     ? `這段期間不到 5 位投手面對 ${PCT_POOL_MIN.pit} 位打者，改和所有有投球的 ${pitPool.pool.length} 位投手比；圓圈裡是 PR（100＝隊內最佳）`
     : `和這段期間面對 ${PCT_POOL_MIN.pit} 位以上打者的 ${pitPool.pool.length} 位投手比；圓圈裡是 PR（100＝隊內最佳），不是和其他球隊比`
-  const PCT_FOOTNOTE = '灰色＝這一項樣本太少（例如揮棒不到 15 次）。描述這段期間的表現，不代表穩定能力。'
+  const PCT_FOOTNOTE = '灰色＝樣本太少'
 
   // 多人比較 (and the two-player table's image): the main player first, then the chosen teammates
   const comparePlayers = (kind: PlayerTab): ComparePlayer[] => [selected, ...compareList].map((n) => {
@@ -383,8 +383,8 @@ export function PlayersPage() {
   const needPA = minPlateAppearances('college', games)
   const needOuts = minOutsPitched('college', games)
   const batFloor = Math.min(SAMPLE_FLOOR, needPA), pitFloor = Math.min(SAMPLE_FLOOR, 3 * Math.max(1, games))
-  const qualPA = `大專規程：規定打席 ${needPA}（2.1 × ${games} 場，依目前篩選），${bat && bat.pa >= needPA ? '已達規定打席' : `還差 ${paGapText(bat?.pa ?? 0, needPA)}`}`
-  const qualIP = `大專規程：規定投球局 ${ipDisplay(needOuts).replace(/\.0$/, '')}（1 × ${games} 場），${pit && pit.outs >= needOuts ? '已達規定投球局' : `還差 ${outsGapText(pit?.outs ?? 0, needOuts)}`}`
+  const qualPA = `規定打席 ${needPA}・${bat && bat.pa >= needPA ? '已達' : `還差 ${paGapText(bat?.pa ?? 0, needPA)}`}`
+  const qualIP = `規定投球局 ${ipDisplay(needOuts).replace(/\.0$/, '')}・${pit && pit.outs >= needOuts ? '已達' : `還差 ${outsGapText(pit?.outs ?? 0, needOuts)}`}`
   // 打擊／投球 tabs: from the link (?tab=pitching from the 投球 page), else what he has numbers for
   const tabParam = params.get('tab')
   // without a tab in the link: a pitcher (his 主守位 on the roster) opens on his pitching — he batted twice, his card led with
