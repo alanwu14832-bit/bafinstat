@@ -4,9 +4,9 @@ import { AppShell } from '../components/layout/AppShell'
 import { NAV_ITEMS } from '../components/layout/nav'
 import { useUiStore } from '../store/ui'
 
-function renderShell() {
+function renderShell(path = '/') {
   return render(
-    <MemoryRouter initialEntries={['/']}>
+    <MemoryRouter initialEntries={[path]}>
       <AppShell>
         <div>content</div>
       </AppShell>
@@ -16,7 +16,7 @@ function renderShell() {
 
 describe('AppShell', () => {
   beforeEach(() => {
-    useUiStore.setState({ sidebarCollapsed: false, mobileNavOpen: false })
+    useUiStore.setState({ sidebarCollapsed: false, sidebarAuto: false, mobileNavOpen: false })
   })
 
   it('renders every nav link with the correct href', () => {
@@ -45,5 +45,39 @@ describe('AppShell', () => {
     })
     expect(useUiStore.getState().sidebarCollapsed).toBe(false)
     expect(sidebar).toHaveAttribute('data-collapsed', 'false')
+  })
+
+  describe('紀錄比賽 on a landscape touch screen', () => {
+    const realMatchMedia = window.matchMedia
+    const fakeMedia = (landscapeTouch: boolean) => {
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('pointer: coarse') ? landscapeTouch : false,
+        media: query, onchange: null,
+        addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia
+    }
+    afterEach(() => { window.matchMedia = realMatchMedia })
+
+    it('folds the sidebar without changing the saved choice, and the toggle opens it again', () => {
+      fakeMedia(true)
+      renderShell('/record')
+      const sidebar = screen.getByTestId('sidebar')
+      expect(sidebar).toHaveAttribute('data-collapsed', 'true')
+      expect(useUiStore.getState().sidebarCollapsed).toBe(false)
+
+      fireEvent.click(screen.getByRole('button', { name: '展開側邊欄' }))
+      expect(sidebar).toHaveAttribute('data-collapsed', 'false')
+      expect(useUiStore.getState().sidebarCollapsed).toBe(false)
+    })
+
+    it('leaves other pages and non-touch screens alone', () => {
+      fakeMedia(true)
+      const { unmount } = renderShell('/batting')
+      expect(screen.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'false')
+      unmount()
+      fakeMedia(false)
+      renderShell('/record')
+      expect(screen.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'false')
+    })
   })
 })
