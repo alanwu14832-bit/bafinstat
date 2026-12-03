@@ -2,6 +2,8 @@ import type { Finding, Rail } from '../../data/findings'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { Badge } from './Badge'
 import { cx } from '../../lib/format'
+import { Link } from 'react-router-dom'
+import type { ReactNode } from 'react'
 
 const at = (r: Rail, v: number) => `${Math.max(0, Math.min(100, ((v - r.lo) / (r.hi - r.lo)) * 100))}%`
 
@@ -23,18 +25,18 @@ const label = (f: Finding) => `${f.tag}：${f.name ? `${f.name} ` : ''}${f.figur
  * 重點數字: a row of cards, each the figure first (big), who or what it is, a ruler against the team's own number and one line of
  * facts — no sentences. A card with `to` jumps to the section below that shows it. Nothing to show → nothing drawn.
  */
-export function FindingTiles({ title = '重點', items, id }: { title?: string; items: Finding[]; id?: string }) {
+export function FindingTiles({ title = '重點', items, id, note }: { title?: string; items: Finding[]; id?: string; /** a short line beside the title (the game page's 待核對) */ note?: ReactNode }) {
   const reduced = usePrefersReducedMotion()
   if (items.length === 0) return null
   const go = (to: string) => { const el = document.getElementById(to); if (el) el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }) }
   return (
     <section id={id} aria-label={title} className={cx('flex flex-col gap-2.5 min-w-0', id && 'scroll-mt-28')}>
-      <h2 className="text-[16px] text-ink leading-6 px-1 m-0">{title}</h2>
+      <div className="flex items-baseline justify-between gap-3 px-1 flex-wrap"><h2 className="text-[16px] text-ink leading-6 m-0">{title}</h2>{note}</div>
       <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(14.5rem, 1fr))' }}>
         {items.map((f) => {
           const body = (
             <>
-              <span className="flex items-center justify-between gap-2"><Badge variant="accent">{f.tag}</Badge>{f.to && <span className="text-[12px] text-muted">看圖 ↓</span>}</span>
+              <span className="flex items-center justify-between gap-2"><Badge variant="accent">{f.tag}</Badge>{(f.to || f.onPick || f.href) && <span className="text-[12px] text-muted">{f.hint ?? '看圖 ↓'}</span>}</span>
               {f.name && <span className="font-display text-[20px] text-ink leading-tight font-bold">{f.name}</span>}
               <span className="figure-body text-[32px] font-bold text-ink leading-none">{f.figure}{f.unit && <span className="text-[14px] font-medium text-ink-2 ml-1.5" >{f.unit}</span>}</span>
               {f.rail && <Ruler rail={f.rail} />}
@@ -42,9 +44,11 @@ export function FindingTiles({ title = '重點', items, id }: { title?: string; 
             </>
           )
           const cls = 'bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-2.5 text-left min-w-0 border-0'
-          return f.to
-            ? <button key={f.tag + (f.name ?? '')} type="button" onClick={() => go(f.to!)} aria-label={label(f)} className={cx(cls, 'cursor-pointer hover:bg-surface-2')}>{body}</button>
-            : <div key={f.tag + (f.name ?? '')} role="group" aria-label={label(f)} className={cls}>{body}</div>
+          const key = f.tag + (f.name ?? '')
+          if (f.href) return <Link key={key} to={f.href} aria-label={`${label(f)}，${f.hint ?? '看詳細'}`} className={cx(cls, 'no-underline hover:bg-surface-2')}>{body}</Link>
+          return f.to || f.onPick
+            ? <button key={key} type="button" onClick={() => (f.onPick ? f.onPick() : go(f.to!))} aria-label={f.hint ? `${label(f)}，${f.hint}` : label(f)} className={cx(cls, 'cursor-pointer hover:bg-surface-2')}>{body}</button>
+            : <div key={key} role="group" aria-label={label(f)} className={cls}>{body}</div>
         })}
       </div>
     </section>
