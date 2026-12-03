@@ -47,14 +47,14 @@ export function StatTile({ label, value, format = 'int', display, delta, deltaFo
     delta === undefined ? '' : deltaFormat === 'decimal3' ? (delta > 0 ? '+' : '') + formatNumber(delta, 'decimal3') : deltaFormat === 'pct' ? signed(delta, 1) + '%' : signed(delta, deltaFormat === 'ratio' || deltaFormat === 'era' ? 2 : 0)
 
   return (
-    <div className={cx('stat-cell group relative bg-surface rounded-[var(--radius-sm)] shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-2 min-w-0', to && 'lift', className)}>
+    <div className={cx('stat-cell @container group relative bg-surface rounded-[var(--radius-sm)] shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-2 min-w-0', to && 'lift', className)}>
       {/* The whole tile is the link, laid over the content; the label sits above it so tapping the label
           still opens its explanation instead of leaving the page. */}
       {to && <Link to={to} aria-label={`${label} ${text}，${toLabel ?? '看詳細'}`} className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-offset-2" />}
       <div className="flex items-center justify-between gap-2">
         <span className="relative z-[2] text-xs text-muted font-medium truncate"><StatHint label={label}>{label}</StatHint></span>
         {icon && <span className="text-muted [&>svg]:size-3.5">{icon}</span>}
-        {to && <span className="inline-flex items-center gap-0.5 shrink-0 text-muted">{toLabel && <span className="text-[11px]">{toLabel}</span>}<ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60 transition-[translate,opacity] duration-[var(--dur-base)] group-hover:opacity-100 group-hover:translate-x-0.5" /></span>}
+        {to && <span className="inline-flex items-center gap-0.5 shrink-0 text-muted">{toLabel && <span className="hidden @[13rem]:inline text-[11px]">{toLabel}</span>}<ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60 transition-[translate,opacity] duration-[var(--dur-base)] group-hover:opacity-100 group-hover:translate-x-0.5" /></span>}
       </div>
       <div className={cx('figure font-semibold leading-none text-ink', compact ? 'text-[20px]' : 'text-[24px]')}><RollingNumber text={text} onView={count} /></div>
       {(note || delta !== undefined) && (
@@ -66,7 +66,7 @@ export function StatTile({ label, value, format = 'int', display, delta, deltaFo
               {deltaLabel && <span className="text-muted font-normal ml-0.5">{deltaLabel}</span>}
             </span>
           )}
-          {note && <span className="text-muted truncate">{note}</span>}
+          {note && <span className="text-muted line-clamp-2">{note}</span>}
         </div>
       )}
     </div>

@@ -244,7 +244,7 @@ function FieldCard({ report, pick, onPick }: { report: PregameReport; pick: stri
           <span className="text-[17px] font-semibold text-ink">{b ? <>{b.lastOrder ? <span className="figure text-muted mr-1.5">{b.lastOrder} 棒</span> : null}{b.name}</> : '整條打線'}</span>
           <span className="text-[13px] text-muted tnum">{f.bip} 顆場內球</span>
         </div>
-        <FieldChart field={f} label={b ? `${b.name}的擊球落點` : '對方整條打線的擊球落點'} />
+        <div className="w-full max-w-[34rem] mx-auto"><FieldChart field={f} label={b ? `${b.name}的擊球落點` : '對方整條打線的擊球落點'} /></div>
         {lean && f.bip >= 3 ? (
           <p className="m-0 rounded-[var(--radius-sm)] bg-accent-soft px-3.5 py-2.5 text-[14px] leading-relaxed text-ink">
             <b>{SIDE_WORD[lean.side]} {lean.pct}%</b>
