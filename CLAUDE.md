@@ -194,6 +194,10 @@ A database change needs a migration in both repos, and the user must run it in b
   紀錄比賽 screen fits; a `StatTile` note wraps to two lines (`line-clamp-2`) instead of 「…」, its `toLabel` (全隊排行) shows only
   when the tile is 13rem wide (`@container`), the scrolling charts (PitchCountCard, PaGridCard) use `ScrollX` for the edge fade,
   and 賽前近況's 守備參考 field is capped at 34rem.
+  The game page's 戰報摘要 is number cards too (2026-12-03, the user's ask): `FindingTiles` titled 本場重點 from `data/recap.ts`
+  (each `RecapLine` has `name`, `figure` + `unit`, `facts`: 勝負轉折 「第 4 局上 / 2:1 取得領先」, 關鍵半局 「2 分」, 打擊代表 「3-4」,
+  勝投／先發 「5.0 局」); a half-inning card opens its 逐球 (`onPick`), a player card his page (`href`), 待核對 is the `note` beside
+  the title. `text` (the sentence) is kept only for the share text pasted into LINE.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

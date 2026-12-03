@@ -23,6 +23,10 @@ export interface Finding {
   facts: PointPart[]
   /** the id of the section below that shows it: the card jumps there */
   to?: string
+  /** or: what tapping the card does / the page it opens (the game page's cards), with `hint` in place of 看圖 ↓ */
+  onPick?: () => void
+  href?: string
+  hint?: string
 }
 const t = (s: string): PointPart => ({ t: s })
 const b = (s: string): PointPart => ({ t: s, b: true })

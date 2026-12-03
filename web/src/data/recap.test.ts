@@ -27,4 +27,18 @@ describe('戰報摘要', () => {
     expect(r.find((l) => l.kind === 'star')?.player).toBe('丙')
     expect(r.find((l) => l.kind === 'pitch')?.label).toBe('勝投')
   })
+  it('gives each line a number card: the figure first, what it is about and one line of numbers (no sentence)', () => {
+    const r = gameRecap(summarizeGame(ds, game), ds, '喝FIN')
+    const turn = r.find((l) => l.kind === 'turn')!
+    expect([turn.name, turn.figure, turn.unit]).toEqual(['第 1 局下', '3:1', '取得領先'])
+    const big = r.find((l) => l.kind === 'big')!
+    expect([big.name, big.figure, big.unit]).toEqual(['第 1 局下', '3', '分'])
+    expect(big.facts.map((x) => x.t).join('')).toBe('喝FIN・3 安・打點 丙 3')
+    const star = r.find((l) => l.kind === 'star')!
+    expect([star.name, star.figure]).toEqual(['丙', '1-1'])
+    expect(star.facts.map((x) => x.t).join('')).toBe('1 轟・3 打點・1 得分')
+    const pitch = r.find((l) => l.kind === 'pitch')!
+    expect(pitch.facts.map((x) => x.t).join('')).toMatch(/^面對 \d+ 人・\d+ 三振・\d+ 保送・失 \d+ 分（自責 \d+）$/)
+    for (const l of r) expect(l.figure).not.toMatch(/[，。]/)
+  })
 })

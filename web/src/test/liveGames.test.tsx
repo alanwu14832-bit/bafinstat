@@ -92,8 +92,9 @@ describe('比賽進行中 where 勝／敗 would be', () => {
     expect(within(head).queryByText('敗')).toBeNull()
     expect(head.textContent).toContain('2:1')
     expect(screen.getByRole('link', { name: '看即時比分' }).getAttribute('href')).toBe('/live')
-    // the recap says so too
-    expect(screen.getByText(`比賽還在進行，目前 ${TEAM_NAME} 2:1 對手。`, { exact: false })).toBeTruthy()
+    // the recap card says so too
+    const recap = screen.getByRole('region', { name: '本場重點' })
+    expect(within(recap).getByRole('group', { name: `比賽進行中：2:1，${TEAM_NAME} 對 對手` })).toBeTruthy()
     // 結束比賽: the draft is gone
     writeDraft(null)
     await act(() => refreshLiveGames())
