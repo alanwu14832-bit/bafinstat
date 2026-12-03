@@ -7,7 +7,7 @@ import { NAV_GROUPS } from './nav'
 import { TeamLogo } from '../ui/TeamLogo'
 import { useUiStore } from '../../store/ui'
 import { SidebarAccount } from './SidebarAccount'
-import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
+import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
 import { Sheet } from '../ui/Sheet'
 import { FontToggle, ThemeToggle } from './ThemeToggle'
@@ -122,9 +122,20 @@ function Brand({ collapsed, reduced }: { collapsed: boolean; reduced: boolean })
   )
 }
 
+/** 紀錄比賽 on a landscape touch screen (an iPad on its side) folds the sidebar while the page is open, so the
+ *  recording pad gets the width; the saved choice is left alone and the toggle / Ctrl+B open it again. */
+function useRecordAutoCollapse() {
+  const { pathname } = useLocation()
+  const landscapeTouch = useMediaQuery('(pointer: coarse) and (orientation: landscape)')
+  const setAuto = useUiStore((s) => s.setSidebarAuto)
+  const fold = pathname === '/record' && landscapeTouch
+  useEffect(() => { setAuto(fold) }, [fold, setAuto])
+}
+
 /** Desktop sidebar: animated width, persisted collapsed state, Ctrl/Cmd+B toggle. */
 export function Sidebar() {
-  const collapsed = useUiStore((s) => s.sidebarCollapsed)
+  useRecordAutoCollapse()
+  const collapsed = useUiStore((s) => s.sidebarCollapsed || s.sidebarAuto)
   const toggle = useUiStore((s) => s.toggleSidebar)
   const reduced = usePrefersReducedMotion()
   const width = collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH

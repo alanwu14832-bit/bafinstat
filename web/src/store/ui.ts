@@ -61,6 +61,9 @@ export function applyFont(mode: FontMode) {
 
 interface UiState {
   sidebarCollapsed: boolean
+  /** 紀錄比賽 on a landscape touch screen folds the sidebar for that visit only (not saved; a toggle opens it again) */
+  sidebarAuto: boolean
+  setSidebarAuto: (auto: boolean) => void
   mobileNavOpen: boolean
   theme: ThemeMode
   /** sans (system face, default) or serif (宋體) */
@@ -77,6 +80,8 @@ interface UiState {
 
 export const useUiStore = create<UiState>((set, get) => ({
   sidebarCollapsed: readStorage(SIDEBAR_KEY) === 'collapsed',
+  sidebarAuto: false,
+  setSidebarAuto: (auto) => set({ sidebarAuto: auto }),
   mobileNavOpen: false,
   theme: initialTheme(),
   font: readStorage(FONT_KEY) === 'serif' ? 'serif' : 'sans',
@@ -89,7 +94,11 @@ export const useUiStore = create<UiState>((set, get) => ({
     writeStorage(SIDEBAR_KEY, collapsed ? 'collapsed' : 'expanded')
     set({ sidebarCollapsed: collapsed })
   },
-  toggleSidebar: () => get().setSidebarCollapsed(!get().sidebarCollapsed),
+  toggleSidebar: () => {
+    const shown = get().sidebarCollapsed || get().sidebarAuto
+    set({ sidebarAuto: false })
+    get().setSidebarCollapsed(!shown)
+  },
   setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
   setTheme: (mode) => {
     writeStorage(THEME_KEY, mode === 'system' ? null : mode)
