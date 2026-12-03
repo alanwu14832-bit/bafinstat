@@ -157,7 +157,8 @@ export function teamStories({ dataset, summaries, batting, pitching, params = DE
   const lastDone = done[done.length - 1]
   // (when the latest game is still being recorded, the streak's game is the latest finished one, and says so)
   const lastWord = summaries[games - 1].result === 'live' ? '最近完賽的一場' : '最近一場'
-  if (streak && streak.n >= 2 && lastDone) {
+  // only good news here (the user, 2026-12-03): a winning streak, never a losing one
+  if (streak && streak.n >= 2 && lastDone && streak.result === 'W') {
     add({ id: 'streak', kicker: streak.result === 'W' ? '連勝中' : '連敗中', figure: String(streak.n), tone: streak.result === 'W' ? 'good' : 'bad',
       text: streak.result === 'W' ? `目前 ${streak.n} 連勝，${lastWord} ${lastDone.runsUs}：${lastDone.runsOpp} 擊敗${lastDone.game.opponent}` : `目前 ${streak.n} 連敗，${lastWord} ${lastDone.runsUs}：${lastDone.runsOpp} 輸給${lastDone.game.opponent}` })
   }
@@ -198,7 +199,7 @@ export function teamStories({ dataset, summaries, batting, pitching, params = DE
     const last5 = done.slice(-5)
     const w = last5.filter((s) => s.result === 'W').length, l = last5.filter((s) => s.result === 'L').length
     const rs = last5.reduce((a, s) => a + s.runsUs, 0)
-    add({ id: 'last5', kicker: '近 5 場', figure: `${w}-${l}`, tone: w > l ? 'good' : w < l ? 'bad' : 'neutral', text: `近 5 場 ${w} 勝 ${l} 敗${5 - w - l ? ` ${5 - w - l} 和` : ''}，場均得 ${(rs / 5).toFixed(1)} 分` })
+    if (w > l) add({ id: 'last5', kicker: '近 5 場', figure: `${w}-${l}`, tone: w > l ? 'good' : w < l ? 'bad' : 'neutral', text: `近 5 場 ${w} 勝 ${l} 敗${5 - w - l ? ` ${5 - w - l} 和` : ''}，場均得 ${(rs / 5).toFixed(1)} 分` })
   }
   return out
 }
@@ -244,7 +245,7 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
   if (mine.length >= 6) {
     const last = mine.slice(-5)
     const h = last.reduce((a, g) => a + g.h, 0), ab = last.reduce((a, g) => a + g.ab, 0)
-    if (ab >= 8) add({ id: 'last5', kicker: '個人近 5 場', figure: f3(ab ? h / ab : null), tone: h / ab >= 0.35 ? 'good' : 'neutral', text: `${ab} 打數 ${h} 安` })
+    if (ab >= 8 && h / ab >= 0.3) add({ id: 'last5', kicker: '個人近 5 場', figure: f3(ab ? h / ab : null), tone: h / ab >= 0.35 ? 'good' : 'neutral', text: `${ab} 打數 ${h} 安` })
   }
   const best = mine.reduce<{ gameId: string; h: number } | null>((a, g) => (g.h >= 3 && (!a || g.h > a.h) ? g : a), null)
   if (best) {
@@ -259,7 +260,7 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
     const isQ = qp.some((l) => l.name === name)
     const betterEra = qp.filter((l) => l.era !== null && p.era !== null && l.era < p.era).length
     if (isQ && p.era !== null && betterEra === 0) add({ id: 'era', kicker: '防禦率隊內最佳', figure: f2(p.era), tone: 'good', text: `投 ${p.ipDisplay} 局` })
-    else add({ id: 'ip', kicker: '投球', figure: p.ipDisplay, tone: 'neutral', text: `${p.g} 場登板，${p.k} 次三振、防禦率 ${f2(p.era)}` })
+    else add({ id: 'ip', kicker: '投球', figure: p.ipDisplay, tone: 'neutral', text: `${p.g} 場登板，${p.k} 次三振` })
   }
   return out
 }

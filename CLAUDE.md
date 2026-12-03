@@ -160,9 +160,14 @@ A database change needs a migration in both repos, and the user must run it in b
   not prose** (the user, same day: 「網站只要呈現數據，不需要有太多敘述」): the head of each page is `components/ui/FindingTiles` — cards
   with the figure first, a name, a small ruler against the team's own number and one line of facts, written by `data/findings.ts`
   (`overviewFindings`, `battingFindings`, `pitchingFindings`, `fieldingFindings`, `playerBatFindings`, `playerPitFindings`; a card
-  only when the sample and the gap carry it — ERA against FIP needs 5+ innings and a FIP above zero) — and a card with `to`
+  only when the sample and the gap carry it) — and a card with `to`
+  **Only good news** on those cards and in 總覽's 本季看點 (the user, 2026-12-03: 「重點摘要的部分不要放不好的數據」): the best at
+  something, a strength, a lead over the opponents (打擊 火力／選球 fewest K／左右投 the hand they hit better／紀律; 投球 王牌／三振／控球;
+  守備 最穩 position／零失誤 fielder／雙殺／阻殺 at 30%+; 球員 a card only where he beats the team) — never the worst at something or a
+  weakness; a number that is not good draws no card, and `teamStories` has no 連敗中 and no losing 近 5 場. (賽前近況's
+  賽前重點 is a scouting report for the coaches and keeps its 手感冷 and the opponent's lines.)
   jumps to the section that shows it; its ruler is drawn only when it has something to compare with (the team's number as a
-  dashed tick, named in the facts line, or 防禦率 ● against FIP ○). No sentences under charts either. The cards' text uses
+  dashed tick, named in the facts line). No sentences under charts either. The cards' text uses
   `.figure-body` (index.css: Barlow for figures, `--font-body` for Chinese, so 宋／黑 holds), never a fixed `--font-sans`.
   `PitchCountCard` picks the pitcher from a dropdown (`Select`), every pitcher who threw.
   Every 落點 chart is one field (the user's ask, same day): `components/charts/FieldSlices` (賽前近況's five outfield slices, four

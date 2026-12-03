@@ -38,8 +38,8 @@ export function FieldingPage() {
   const totals = useMemo(() => s.fielders.reduce((a, f) => ({ po: a.po + f.po, as: a.as + f.a, e: a.e + f.e, dp: a.dp + f.dp, pb: a.pb + f.pb, sb: a.sb + f.sb, cs: a.cs + f.cs }), { po: 0, as: 0, e: 0, dp: 0, pb: 0, sb: 0, cs: 0 }), [s.fielders])
   const tc = totals.po + totals.as + totals.e
   // 重點 / 球場圖 / 每場失誤 (數據呈現改版 A＋B, 2026-12-02)
-  const findings = useMemo(() => fieldingFindings({ errorsByPos: s.errorsByPos, teamPitch: s.teamPitch, sb: totals.sb, cs: totals.cs }), [s.errorsByPos, s.teamPitch, totals.sb, totals.cs])
   const posStats = useMemo(() => positionStats(s.fielding, s.summaries.map((g) => g.game.id)), [s.fielding, s.summaries])
+  const findings = useMemo(() => fieldingFindings({ posStats, fielders: s.fielders, sb: totals.sb, cs: totals.cs, dp: totals.dp }), [posStats, s.fielders, totals.sb, totals.cs, totals.dp])
   const gameLabelOf = useMemo(() => new Map(s.summaries.map((g) => [g.game.id, `${shortDate(g.game.date)} 對 ${g.game.opponent}`])), [s.summaries])
   const unearned = useMemo(() => {
     const rows = new Map<string, typeof s.pitching>()
