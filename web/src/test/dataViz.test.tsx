@@ -241,10 +241,15 @@ describe('the charts', () => {
     fireEvent.click(screen.getByRole('button', { name: '守備機會' }))
     expect(zone('一壘：22 次守備機會')).toBeInTheDocument()
   })
-  it('ErrorsByGameCard: both sides, the unearned runs, the season line and the note', () => {
-    render(<MemoryRouter><ErrorsByGameCard usName="我隊" games={[{ id: 'a', date: '2026-10-04', opponent: '資管', us: 3, opp: 1, unearned: 2, result: 'L' }, { id: 'b', date: '2026-10-18', opponent: '會計', us: 1, opp: 0, unearned: 0, result: 'W' }]} /></MemoryRouter>)
-    expect(screen.getByLabelText(/2026-10-04 對 資管：我隊 失誤 3，對手 失誤 1，非自責分 2/)).toBeInTheDocument()
-    expect(screen.getByText('整季')).toBeInTheDocument()
+  it('ErrorsByGameCard: our errors a game (no opponent), the unearned runs, a click picks a game and its card opens it', () => {
+    const onPick = vi.fn()
+    render(<MemoryRouter><ErrorsByGameCard usName="我隊" onPick={onPick} games={[{ id: 'a', date: '2026-10-04', opponent: '資管', us: 3, opp: 1, unearned: 2, result: 'L' }, { id: 'b', date: '2026-10-18', opponent: '會計', us: 1, opp: 0, unearned: 0, result: 'W' }]} /></MemoryRouter>)
+    const a = screen.getByRole('button', { name: /2026-10-04 對 資管：失誤 3，非自責分 2/ })
+    expect(screen.queryByText('對手')).toBeNull()
+    expect(screen.getByText('非自責分', { selector: 'span.block' })).toBeInTheDocument()
+    fireEvent.click(a)
+    fireEvent.click(screen.getByRole('button', { name: '看這場 ›' }))
+    expect(onPick).toHaveBeenCalledWith('a')
   })
   it('PaGridCard: opens on the latest game; a click shows that day\'s plate appearances', () => {
     const cells = new Map([
@@ -298,6 +303,7 @@ describe('the pages that hold them', () => {
     expect(screen.getByRole('heading', { name: '每個人的 OPS' })).toBeInTheDocument()
     for (const t of ['打擊率', '上壘率', '長打率']) expect(screen.getAllByRole('heading', { name: t }).length).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { name: '全隊落點分佈' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '怎麼上壘的' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /^全隊落點分佈：/ })).toBeInTheDocument()
   })
   it('投球 shows who threw how much, ERA against FIP, each game\'s pitches and who may pitch', () => {

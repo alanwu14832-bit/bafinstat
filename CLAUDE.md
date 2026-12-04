@@ -201,6 +201,14 @@ A database change needs a migration in both repos, and the user must run it in b
   (each `RecapLine` has `name`, `figure` + `unit`, `facts`: 勝負轉折 「第 4 局上 / 2:1 取得領先」, 關鍵半局 「2 分」, 打擊代表 「3-4」,
   勝投／先發 「5.0 局」); a half-inning card opens its 逐球 (`onPick`), a player card his page (`href`), 待核對 is the `note` beside
   the title. `text` (the sentence) is kept only for the share text pasted into LINE.
+  對手失誤 moved to 打擊 (2026-12-04, the user's pick; all three sites): 守備's 每場失誤 (`ErrorsByGameCard`) is our errors only — a
+  column a game with its count, the season average dashed, our unearned runs under each game, a click picks a game and its card
+  opens it (看這場). 打擊's 圖表 has 怎麼上壘的 (`components/charts/ReachCard`, `data/reach.ts`): 安打 / 保送・觸身 / 失誤上壘 (ROE)
+  on one bar, 上壘率 and 算進失誤 ((H+BB+HBP+ROE) over OBP's denominator), 對手非自責分 (the runs we scored that rule 9.16
+  makes unearned for them: `unearnedRunsScored` in data/intrasquad, our batting rows read as their pitching rows by
+  `battingAsPitching` — also what mirrorGame uses — and played through record/earned with one pitcher, the team's errorless
+  inning; a half the timeline cannot follow counts only a batter who reached on 失誤／妨礙 and scored) and who reached on an error.
+  總覽's 我隊和對手 keeps its 每場失誤 row; recording, R/H/E, the 文字轉播 and Excel keep the opponent's errors as they were.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
