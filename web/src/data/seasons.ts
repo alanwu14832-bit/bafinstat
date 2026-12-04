@@ -64,3 +64,11 @@ export function seasonNote(start = SEASON_START): string {
   if (start === 8) return '學年 = 8 月到隔年 7 月'
   return `季 = 每年 ${start} 月到隔年 ${start - 1} 月`
 }
+
+/** A date range that is exactly one season (to blank or that season's last day) reads as its name; '' otherwise. */
+export function periodName(from: string, to: string, start = SEASON_START): string {
+  const s = seasonOfDate(from, start)
+  if (!s) return ''
+  const r = seasonRange(s, start)
+  return from === r.from && (!to || to === r.to) ? seasonLabel(s, start) : ''
+}

@@ -209,6 +209,16 @@ A database change needs a migration in both repos, and the user must run it in b
   `battingAsPitching` — also what mirrorGame uses — and played through record/earned with one pitcher, the team's errorless
   inning; a half the timeline cannot follow counts only a batter who reached on 失誤／妨礙 and scored) and who reached on an error.
   總覽's 我隊和對手 keeps its 每場失誤 row; recording, R/H/E, the 文字轉播 and Excel keep the opponent's errors as they were.
+- 長時間軸 A＋B (2026-12-04, the user's pick 「做A, B」 after a 150-game simulation over five seasons; all three sites): A — once the
+  played games (not scheduled, not 練習) cover two seasons, the filter starts on the latest one (`hooks/useSeasonDefault`, called in
+  AppShell: `seasonFrom` in store/data, `resetFilters` and 重設 go back to it, the period counts as a filter only when it differs);
+  全部 is `?from=all` in the address so a link keeps it; a range that is exactly one season reads as its name (`periodName` in
+  data/seasons: 「2029 年」). B — `data/timeScale.ts` (`spansSeasons`, `pointDate` 'yyyy/mm/dd' across seasons, `trendWindow` 5 → 10,
+  `seasonBreaks`, `seasonStarts`, `byMonth`, `bySeason`): across seasons GameDiffCard is 逐月得失分 (a column a month: net runs, the
+  record, the season's name and a dashed divider where it starts; a click narrows to that month, `onMonth`), ErrorsByGameCard a
+  column a month (errors and unearned runs a game; 只看這個月 ›), WorkloadCard a segment a season (`onSeason`), the trend lines
+  (總覽 OPS, 投球 ERA／WHIP) a 10-game window, and the player's cumulative lines start again each season. LineChartCard `breaks`
+  draws the dividers on an index x axis (dates can repeat; a string x would not draw). `src/test/timeScale.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

@@ -1,3 +1,4 @@
+import { useDataStore } from '../store/data'
 import { StrikeRatioCard } from '../components/charts/StrikeRatioCard'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -29,6 +30,7 @@ import { LeaderStrip, leaderOf, tieNote, type Leader, type LeaderResult } from '
 import { BarChartCard } from '../components/charts/BarChartCard'
 import { LineChartCard } from '../components/charts/LineChartCard'
 import { WorkloadCard, type WorkloadRow, type WorkloadSeg } from '../components/charts/WorkloadCard'
+import { pointDate, seasonBreaks, spansSeasons, trendWindow } from '../data/timeScale'
 import { DumbbellCard } from '../components/charts/DumbbellCard'
 import { PitchCountCard, type PitchOuting } from '../components/charts/PitchCountCard'
 import { AvailabilityCard } from '../components/charts/AvailabilityCard'
@@ -39,7 +41,7 @@ import { localDate } from '../lib/dates'
 import { TEAM } from '../config/team'
 import { useStats } from '../hooks/useStats'
 import { ipDisplay, pitchingLines, type PitchingLine } from '../data/stats'
-import { f1, f2, f3, pct, shortDate, signed1, signed2 } from '../lib/fmt'
+import { f1, f2, f3, pct, signed1, signed2 } from '../lib/fmt'
 import { useWinData } from '../hooks/useWinData'
 import { teamWinPitching, withWinPitching } from '../data/winTimeline'
 
@@ -101,15 +103,20 @@ export function PitchingPage() {
   // 好壞球分佈: every pitcher who threw (the card sorts them itself)
   const mix = useMemo(() => s.pitchers.filter((p) => p.pc > 0).map((p) => ({ name: p.name, strikes: p.strikes, balls: p.balls })), [s.pitchers])
   const csw = useMemo(() => [...s.pitchers].filter((p) => p.pc >= 20).sort((a, b) => (b.cswPct ?? 0) - (a.cswPct ?? 0)).map((p) => ({ name: p.name, csw: Number(((p.cswPct ?? 0) * 100).toFixed(1)) })), [s.pitchers])
+  // 長時間軸 (2026-12-04): across seasons a 10-game window, dates with their year and a divider at each season
+  const multi = useMemo(() => spansSeasons(s.summaries.map((g) => g.game.date)), [s.summaries])
+  const trendWin = trendWindow(multi)
+  const trendBreaks = useMemo(() => (multi ? seasonBreaks(s.summaries.map((g) => ({ date: g.game.date, name: pointDate(g.game.date, true) }))) : undefined), [s.summaries, multi])
   const trend = useMemo(() => s.summaries.map((g, i) => {
-    const window = s.summaries.slice(Math.max(0, i - 4), i + 1).map((x) => x.game.id)
+    const window = s.summaries.slice(Math.max(0, i - trendWin + 1), i + 1).map((x) => x.game.id)
     const line = pitchingLines(s.pitching.filter((p) => window.includes(p.gameId)), [], params)
     const outs = line.reduce((a, l) => a + l.outs, 0), er = line.reduce((a, l) => a + l.er, 0), bb = line.reduce((a, l) => a + l.bb, 0), h = line.reduce((a, l) => a + l.h, 0)
-    return { id: g.game.id, name: shortDate(g.game.date), ERA: outs ? Number(((er * params.inningsPerGame) / (outs / 3)).toFixed(2)) : 0, WHIP: outs ? Number(((bb + h) / (outs / 3)).toFixed(2)) : 0 }
-  }), [s.summaries, s.pitching, params])
+    return { id: g.game.id, name: pointDate(g.game.date, multi), ERA: outs ? Number(((er * params.inningsPerGame) / (outs / 3)).toFixed(2)) : 0, WHIP: outs ? Number(((bb + h) / (outs / 3)).toFixed(2)) : 0 }
+  }), [s.summaries, s.pitching, params, trendWin, multi])
 
   // 重點 / 誰投了多少 / 防禦率和 FIP / 每場用球數 / 誰可以投 (數據呈現改版 A＋C, 2026-12-02)
   const findings = useMemo(() => pitchingFindings({ pitchers: s.pitchers, teamPitch: s.teamPitch }), [s.pitchers, s.teamPitch])
+  const setFilters = useDataStore((st) => st.setFilters)
   const allOutings = useMemo(() => outings(s.dataset), [s.dataset])
   const gameIds = useMemo(() => new Set(s.summaries.map((g) => g.game.id)), [s.summaries])
   const workload = useMemo<WorkloadRow[]>(() => {
@@ -205,7 +212,7 @@ export function PitchingPage() {
         <StatTile label="首球好球率" to="?view=process&sort=fStrikePct#stats" value={(s.teamPitch.fStrikePct ?? 0) * 100} format="pct" />
       </StatGroup>
       <div id="workload" className="scroll-mt-28 grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-5">
-        <WorkloadCard rows={workload} onPick={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} />
+        <WorkloadCard rows={workload} onPick={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} onSeason={(from, to) => setFilters({ from, to })} />
         <DumbbellCard id="fip" title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少，場數少時僅供參考；點一列看那位投手`}
           rows={dumbbell} aLabel="防禦率" bLabel="FIP" lo={dumbbellScale.lo} hi={dumbbellScale.hi} ticks={dumbbellScale.ticks} format={(v) => v.toFixed(2)} onPick={(name) => openPlayer({ name })} emptyText="還沒有投手投滿 3 局" />
       </div>
@@ -225,7 +232,7 @@ export function PitchingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
         <StrikeRatioCard rows={mix} onPick={(name) => openPlayer({ name })} />
         <BarChartCard title="CSW% 排行" subtitle="用球數 ≥ 20；未揮棒好球＋揮空 ÷ 用球數" data={csw} onBarClick={openPlayer} series={[{ key: 'csw', label: 'CSW%' }]} layout="horizontal" showLabels formatValue={(v) => `${v.toFixed(1)}%`} categoryWidth={64} />
-        <LineChartCard title="ERA / WHIP 走勢" subtitle={s.summaries.length >= 5 ? '近 5 場滾動；點一下看那一場' : `目前 ${s.summaries.length} 場，為累計（滿 5 場後改為近 5 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => v.toFixed(2)} />
+        <LineChartCard title="ERA / WHIP 走勢" subtitle={s.summaries.length >= trendWin ? `近 ${trendWin} 場滾動${multi ? '（跨季時用 10 場，虛線是換季）' : ''}；點一下看那一場` : `目前 ${s.summaries.length} 場，為累計（滿 ${trendWin} 場後改為近 ${trendWin} 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => v.toFixed(2)} />
       </div>
       </Section>
     </>

@@ -34,7 +34,8 @@ function CloudStatus() {
 /** Phone (or a desktop too narrow for the filter row): a "篩選" button that opens the filters in a bottom sheet, with a count of active filters. */
 function MobileFilters({ always = false, keys }: { always?: boolean; keys: FilterKey[] }) {
   const [open, setOpen] = useState(false)
-  const count = activeFilterCount(usePageFilters())
+  const seasonFrom = useDataStore((s) => s.seasonFrom)
+  const count = activeFilterCount(usePageFilters(), keys.includes('period') ? seasonFrom : '')
   const { pathname } = useLocation()
   useEffect(() => { setOpen(false) }, [pathname])
   return (

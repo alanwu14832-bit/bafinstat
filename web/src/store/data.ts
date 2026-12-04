@@ -67,6 +67,9 @@ interface DataState {
   importedAt: string | null
   demo: boolean
   filters: Filters
+  /** 預設看本季 (2026-12-04): the first day of the season the latest played game is in, once the games cover two seasons
+   *  or more ('' with one season): the filters' default period, what 重設 goes back to (hooks/useSeasonDefault) */
+  seasonFrom: string
   params: StatParams
   cloud: { configured: boolean; status: CloudStatus; error: string | null; user: User | null; lastSync: string | null; pushing: boolean; /** signed in AND on the editors allowlist (true while unknown) */ isEditor: boolean
     /** why a signed-in account cannot write yet (need_code: enter the 邀請碼…); null when it can, or unknown */
@@ -78,6 +81,7 @@ interface DataState {
     authReady?: boolean }
   setFilters: (patch: Partial<Filters>) => void
   resetFilters: () => void
+  setSeasonFrom: (from: string) => void
   setDemo: (on: boolean) => void
   /** Local replace/append (also pushes to the cloud when signed in). */
   replaceDataset: (ds: Dataset) => Promise<PushResult | null>
@@ -168,10 +172,12 @@ export const useDataStore = create<DataState>((set, get) => ({
   importedAt: persisted?.importedAt ?? null,
   demo: initialDemo,
   filters: DEFAULT_FILTERS,
+  seasonFrom: '',
   params: { ...DEFAULT_PARAMS, ...(readJSON<Partial<StatParams>>(PARAMS_KEY) ?? {}) },
   cloud: { configured: cloudConfigured, status: cloudConfigured ? 'loading' : 'off', error: null, user: null, lastSync: null, pushing: false, isEditor: false, role: null, authReady: !cloudConfigured || !!ARCHIVE },
   setFilters: (patch) => set({ filters: { ...get().filters, ...patch } }),
-  resetFilters: () => set({ filters: DEFAULT_FILTERS }),
+  resetFilters: () => set({ filters: { ...DEFAULT_FILTERS, from: get().seasonFrom } }),
+  setSeasonFrom: (from) => set({ seasonFrom: from }),
   setDemo: (on) => { writeJSON(DEMO_KEY, on); set({ demo: on }) },
   replaceDataset: async (ds) => {
     const { cloud } = get()

@@ -52,7 +52,8 @@ import { SprayChart } from '../components/charts/SprayChart'
 import { LineChartCard } from '../components/charts/LineChartCard'
 import { useStats } from '../hooks/useStats'
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
-import { isPA, type BattingPA } from '../data/types'
+import { DEFAULT_FILTERS, isPA, type BattingPA } from '../data/types'
+import { pointDate, seasonBreaks, seasonStarts, spansSeasons } from '../data/timeScale'
 import { battingLines, ipDisplay, pitchingLines, resultText, sprayCounts, type BattingLine, type PitchingLine } from '../data/stats'
 import { FindingTiles } from '../components/ui/FindingTiles'
 import { PaGridCard } from '../components/charts/PaGridCard'
@@ -185,7 +186,7 @@ export function PlayersPage() {
   const goWithFilters = useNavigateWithFilters()
   // every game, for the 生涯 tab, the 里程碑 story and the all-time streak rank
   const history = useHistory()
-  const resetFilters = useDataStore((st) => st.resetFilters)
+  const setFilters = useDataStore((st) => st.setFilters)
   const statParams = s.params
   const cloud = useDataStore((st) => st.cloud)
   const saveRoster = useDataStore((st) => st.saveRoster)
@@ -319,14 +320,18 @@ export function PlayersPage() {
   // the names the comparison picker offers: those with numbers on this tab, in the site's order
   const comparable = (kind: PlayerTab) => names.filter((n) => (kind !== 'pitching' ? (byName.get(n)?.pa ?? 0) >= 1 : (pitchByName.get(n)?.bf ?? 0) + (pitchByName.get(n)?.outs ?? 0) > 0))
 
+  // 長時間軸 (2026-12-04): across seasons the cumulative lines start again each season (a divider says where)
   const trend = useMemo(() => {
     const rows = [...gameLog].reverse()
+    const multi = spansSeasons(rows.map((r) => r.date))
+    const first = seasonStarts(rows.map((r) => r.date))
     return rows.map((_, i) => {
-      const ids = rows.slice(0, i + 1).map((r) => r.id)
+      const ids = rows.slice(multi ? first[i] : 0, i + 1).map((r) => r.id)
       const l = battingLines(s.dataset, s.batting.filter((p) => ids.includes(p.gameId) && ranOrBatted(p, selected))).find((x) => x.name === selected)
-      return { id: rows[i].id, name: shortDate(rows[i].date), AVG: Number((l?.avg ?? 0).toFixed(3)), OPS: Number((l?.ops ?? 0).toFixed(3)) }
+      return { id: rows[i].id, date: rows[i].date, name: pointDate(rows[i].date, multi), AVG: Number((l?.avg ?? 0).toFixed(3)), OPS: Number((l?.ops ?? 0).toFixed(3)) }
     })
   }, [gameLog, s.batting, s.dataset, selected])
+  const trendBreaks = useMemo(() => (spansSeasons(trend.map((t) => t.date)) ? seasonBreaks(trend) : undefined), [trend])
 
   // 重點 / 每一場的每一個打席 (數據呈現改版 A＋C, 2026-12-02)
   const batPlatoon = useMemo(() => {
@@ -364,12 +369,15 @@ export function PlayersPage() {
   const pitchTrend = useMemo(() => {
     const mine = s.pitching.filter((p) => p.pitcher === selected)
     const rows = [...pitchLog].reverse()
+    const multi = spansSeasons(rows.map((r) => r.date))
+    const first = seasonStarts(rows.map((r) => r.date))
     return rows.map((_, i) => {
-      const ids = rows.slice(0, i + 1).map((r) => r.id)
+      const ids = rows.slice(multi ? first[i] : 0, i + 1).map((r) => r.id)
       const l = pitchingLines(mine.filter((p) => ids.includes(p.gameId)), [], statParams).find((x) => x.name === selected)
-      return { id: rows[i].id, name: shortDate(rows[i].date), ERA: Number((l?.era ?? 0).toFixed(2)), WHIP: Number((l?.whip ?? 0).toFixed(2)) }
+      return { id: rows[i].id, date: rows[i].date, name: pointDate(rows[i].date, multi), ERA: Number((l?.era ?? 0).toFixed(2)), WHIP: Number((l?.whip ?? 0).toFixed(2)) }
     })
   }, [pitchLog, s.pitching, selected, statParams])
+  const pitchTrendBreaks = useMemo(() => (spansSeasons(pitchTrend.map((t) => t.date)) ? seasonBreaks(pitchTrend) : undefined), [pitchTrend])
   // where the batters he faced hit the ball
   const pitchSpray = useMemo(() => sprayCounts(s.pitching.filter((p) => p.pitcher === selected)), [s.pitching, selected])
   // 球速: only for a pitcher with a measured pitch in the filtered games
@@ -430,7 +438,7 @@ export function PlayersPage() {
   // a player without numbers in the filtered games: widen the period, or pick someone else
   const noDataActions = (
     <span className="inline-flex gap-2 flex-wrap justify-center">
-      {activeFilterCount(filters) > 0 && <Button size="sm" variant="outline" onClick={resetFilters}>看全部期間</Button>}
+      {activeFilterCount(filters) > 0 && <Button size="sm" variant="outline" onClick={() => setFilters({ ...DEFAULT_FILTERS })}>看全部期間</Button>}
       <Button size="sm" variant="ghost" onClick={() => { setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>換球員</Button>
     </span>
   )
@@ -663,7 +671,7 @@ export function PlayersPage() {
               formatValue={(v) => `PR ${Math.round(v)}`} detail={(d, k) => String(d[k === 'player' ? 'playerDetail' : 'otherDetail'] ?? '')} />}
             <SprayFilterCard rows={splitBat} />
           </div>
-          {trend.length > 1 && <LineChartCard id="p-trend" title="AVG / OPS 累積走勢" subtitle="賽季至今；點一下看那一場" onPointClick={openGame} data={trend} series={[{ key: 'AVG', label: 'AVG' }, { key: 'OPS', label: 'OPS' }]} formatValue={(v) => f3(v)} yWidth={52} />}
+          {trend.length > 1 && <LineChartCard id="p-trend" title="AVG / OPS 累積走勢" subtitle={trendBreaks ? '每季從頭累計，虛線是換季；點一下看那一場' : '賽季至今；點一下看那一場'} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'AVG', label: 'AVG' }, { key: 'OPS', label: 'OPS' }]} formatValue={(v) => f3(v)} yWidth={52} />}
           <PaGridCard id="p-pas" games={paGames} cells={paCells} onGame={(id) => openGame({ id })} />
           {bat.pa >= batFloor && <Section id="p-splits">
           {bat.bip > 0 && <BattedBallTable kind="bat" rows={[{ name: player.name, line: bat }, { name: '全隊', line: s.team }]} />}
@@ -711,7 +719,7 @@ export function PlayersPage() {
             <SprayChart title="被擊球落點" subtitle="面對的打者打到哪裡；右上角可以只看安打或出局" counts={pitchSpray.all} secondary={pitchSpray.hits} />
           </div>
           <Section id="p-trend">
-          {pitchTrend.length > 1 ? <LineChartCard title="ERA / WHIP 累積走勢" subtitle="賽季至今；點一下看那一場" onPointClick={openGame} data={pitchTrend} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => f2(v)} yWidth={44} />
+          {pitchTrend.length > 1 ? <LineChartCard title="ERA / WHIP 累積走勢" subtitle={pitchTrendBreaks ? '每季從頭累計，虛線是換季；點一下看那一場' : '賽季至今；點一下看那一場'} onPointClick={openGame} data={pitchTrend} breaks={pitchTrendBreaks} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => f2(v)} yWidth={44} />
             : <Card title="ERA / WHIP 累積走勢"><EmptyState compact title="投第二場之後會出現走勢" /></Card>}
           {speed && <SpeedCard summary={speed} games={speedGames} onGame={openGame} />}
           </Section>
