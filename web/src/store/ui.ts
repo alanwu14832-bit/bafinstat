@@ -8,6 +8,7 @@ const THEME_KEY = 'bafin.theme'
 const SIDEBAR_KEY = 'bafin.sidebar'
 const FONT_KEY = 'bafin.font'
 const ROSTER_SORT_KEY = 'bafin.rosterSort'
+const SPRAY_PCT_KEY = 'bafin.spray.pct.v1'
 
 function readStorage(key: string): string | null {
   try {
@@ -76,6 +77,9 @@ interface UiState {
   /** 球員排序 everywhere players are listed: by jersey number (default) or surname; remembered on this device */
   rosterSort: RosterSort
   setRosterSort: (mode: RosterSort) => void
+  /** 落點圖 shows each slice as a share of the balls (%) instead of the count; one switch for every 落點 chart, remembered on this device */
+  sprayPct: boolean
+  setSprayPct: (on: boolean) => void
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
@@ -109,6 +113,11 @@ export const useUiStore = create<UiState>((set, get) => ({
   setRosterSort: (mode) => {
     writeStorage(ROSTER_SORT_KEY, mode === 'number' ? null : mode)
     set({ rosterSort: mode })
+  },
+  sprayPct: readStorage(SPRAY_PCT_KEY) === '1',
+  setSprayPct: (on) => {
+    writeStorage(SPRAY_PCT_KEY, on ? '1' : null)
+    set({ sprayPct: on })
   },
 }))
 
