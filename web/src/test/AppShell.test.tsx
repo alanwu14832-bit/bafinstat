@@ -47,11 +47,11 @@ describe('AppShell', () => {
     expect(sidebar).toHaveAttribute('data-collapsed', 'false')
   })
 
-  describe('紀錄比賽 on a landscape touch screen', () => {
+  describe('紀錄比賽 on a touch screen', () => {
     const realMatchMedia = window.matchMedia
-    const fakeMedia = (landscapeTouch: boolean) => {
+    const fakeMedia = (touch: boolean) => {
       window.matchMedia = ((query: string) => ({
-        matches: query.includes('pointer: coarse') ? landscapeTouch : false,
+        matches: query.includes('pointer: coarse') ? touch : false,
         media: query, onchange: null,
         addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
       })) as unknown as typeof window.matchMedia

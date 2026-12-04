@@ -61,7 +61,7 @@ export function applyFont(mode: FontMode) {
 
 interface UiState {
   sidebarCollapsed: boolean
-  /** 紀錄比賽 on a landscape touch screen folds the sidebar for that visit only (not saved; a toggle opens it again) */
+  /** 紀錄比賽 on a touch screen folds the sidebar for that visit only (not saved; a toggle opens it again) */
   sidebarAuto: boolean
   setSidebarAuto: (auto: boolean) => void
   mobileNavOpen: boolean
