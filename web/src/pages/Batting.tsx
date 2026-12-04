@@ -26,6 +26,8 @@ import { LeaderStrip, leaderOf, tieNote, type Leader, type LeaderResult } from '
 import { BarChartCard } from '../components/charts/BarChartCard'
 import { DotRankCard } from '../components/charts/DotRankCard'
 import { SprayFilterCard } from '../components/charts/SprayFilterCard'
+import { ReachCard } from '../components/charts/ReachCard'
+import { reachSummary } from '../data/reach'
 import { RankGrid, type RankMetric } from '../components/charts/RankGrid'
 import { StatGroup, StatTile } from '../components/ui/StatTile'
 import { FindingTiles } from '../components/ui/FindingTiles'
@@ -130,6 +132,7 @@ export function BattingPage() {
       mk('hard', '強擊率', (b) => b.hardPct, s.team.hardPct, p1, false, (b) => b.bipQuality >= 3),
     ]
   }, [chartPool, s.team])
+  const reach = useMemo(() => reachSummary(s.team, s.batters, s.batting), [s.team, s.batters, s.batting])
   const bigGames = useMemo(() => s.summaries.filter((g) => g.runsUs >= 10).length, [s.summaries])
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])
   const leaders = useMemo(() => {
@@ -219,6 +222,7 @@ export function BattingPage() {
       <Section id="charts">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
         <SprayFilterCard title="全隊落點分佈" rows={s.batting} />
+        <ReachCard id="reach" data={reach} onPlayer={(name) => openPlayer({ name })} />
         <DonutCard title="擊球型態" subtitle={trajNote} segments={bbType} centerCaption="有記軌跡" />
         <BarChartCard title="強擊率 Hard Hit%" subtitle={`強勁擊球 ÷ 有記強度的擊球，由高到低（有記強度的擊球 ≥ 3 的打者，前 12 名）${teamHard === null ? '' : `；全隊 ${(teamHard * 100).toFixed(1)}%`}`}
           data={hardHit} onBarClick={openPlayer} series={[{ key: 'hard', label: '強擊率' }]} layout="horizontal" showLabels categoryWidth={64}

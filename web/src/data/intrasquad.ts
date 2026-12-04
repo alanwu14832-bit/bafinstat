@@ -60,6 +60,39 @@ function tidy<T extends object>(row: T): T {
 }
 
 /**
+ * A side's batting rows read from the side in the field: each row as the pitching row the other team would have written
+ * (its errors listed the way our own are, a run as ER until record/earned says otherwise), for the rules that work on
+ * pitching rows. `pitcherAt` names the pitcher of each row (one name for every row = the team's own errorless inning).
+ */
+export function battingAsPitching(batting: BattingPA[], pitcherAt: (i: number) => string, gameId?: string): PitchingPA[] {
+  return batting.map((b, i) => {
+    const list = b.errors?.filter((x) => x !== UNKNOWN_FIELDER) ?? []
+    return tidy<PitchingPA>({
+      gameId: gameId ?? b.gameId, inning: b.inning, outsBefore: b.outsBefore, basesBefore: b.basesBefore, oppOrder: b.order, pitcher: pitcherAt(i),
+      oppBatter: b.batter || undefined, runner: b.runner,
+      pitches: b.pitches, speeds: b.speeds, result: b.result, loc: b.loc, traj: b.traj, quality: b.quality,
+      sba: 0, cs: 0, wp: 0, pb: 0, pk: 0, errors: withOwnListed(withOurErrors([], list, b.result, b.loc), b.result, b.loc), rbi: b.rbi || undefined,
+      code: b.run > 0 || b.code === 'R' ? 'ER' : b.code, note: b.note, events: b.events,
+    })
+  })
+}
+
+/** Runs a side scored that the rules (9.16) make unearned for the team in the field: the errorless half-inning
+ *  (record/earned) played on all of that side's rows of one game. A 突破僵局 runner's run is left out (no error put him on); in a half the timeline cannot follow, only a batter who reached on their error. */
+export function unearnedRunsScored(batting: BattingPA[]): number {
+  const rows = battingAsPitching(batting, () => 'opp')
+  const calls = earnedAll(rows)
+  let n = 0
+  batting.forEach((b, i) => {
+    if (!(b.run > 0) || isPlaced(b)) return
+    const call = calls.get(i)
+    // a half the timeline cannot follow: at least the run of a batter who reached on their error (or 妨礙) is never earned
+    if (call ? !call.earned : b.result === '失誤' || b.result === '妨礙') n++
+  })
+  return n
+}
+
+/**
  * The other side's view of one stored 隊內賽: the game seen from it (its name as 我隊, the stored side as the
  * opponent, home and away the other way round, its 當日登錄名單) and its rows — its batters from the stored pitching
  * rows, its pitchers from the stored batting rows — with its fielders' lines worked out from them like any game's.
@@ -123,16 +156,7 @@ export function mirrorGame(game: Game, rows: { batting: BattingPA[]; pitching: P
   const pitchers = rows.batting.map((b) => (current = b.oppPitcher || current))
   // (a row before anyone was named, a 突破僵局 runner: the pitcher who threw next)
   for (let i = pitchers.length - 2; i >= 0; i--) if (!pitchers[i]) pitchers[i] = pitchers[i + 1]
-  let pitching: PitchingPA[] = rows.batting.map((b, i) => {
-    const list = b.errors?.filter((x) => x !== UNKNOWN_FIELDER) ?? []
-    return tidy<PitchingPA>({
-      gameId: id, inning: b.inning, outsBefore: b.outsBefore, basesBefore: b.basesBefore, oppOrder: b.order, pitcher: pitchers[i] ?? '',
-      oppBatter: b.batter || undefined, runner: b.runner,
-      pitches: b.pitches, speeds: b.speeds, result: b.result, loc: b.loc, traj: b.traj, quality: b.quality,
-      sba: 0, cs: 0, wp: 0, pb: 0, pk: 0, errors: withOwnListed(withOurErrors([], list, b.result, b.loc), b.result, b.loc), rbi: b.rbi || undefined,
-      oppBats: batsOf(player.get(b.batter)), code: b.run > 0 || b.code === 'R' ? 'ER' : b.code, note: b.note, events: b.events,
-    })
-  })
+  let pitching: PitchingPA[] = battingAsPitching(rows.batting, (i) => pitchers[i] ?? '', id).map((p, i) => tidy<PitchingPA>({ ...p, oppBats: batsOf(player.get(rows.batting[i].batter)) }))
   for (const half of inferAll(pitching, 'pit').values()) {
     if (!half) continue
     for (const [row, c] of playCounts(half, 'pit')) pitching[row] = { ...pitching[row], ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, (Number((pitching[row] as unknown as Record<string, unknown>)[k]) || 0) + v])) }
