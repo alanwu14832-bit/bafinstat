@@ -122,13 +122,13 @@ function Brand({ collapsed, reduced }: { collapsed: boolean; reduced: boolean })
   )
 }
 
-/** 紀錄比賽 on a landscape touch screen (an iPad on its side) folds the sidebar while the page is open, so the
+/** 紀錄比賽 on a touch screen (an iPad, either way up) folds the sidebar while the page is open, so the
  *  recording pad gets the width; the saved choice is left alone and the toggle / Ctrl+B open it again. */
 function useRecordAutoCollapse() {
   const { pathname } = useLocation()
-  const landscapeTouch = useMediaQuery('(pointer: coarse) and (orientation: landscape)')
+  const touch = useMediaQuery('(pointer: coarse)')
   const setAuto = useUiStore((s) => s.setSidebarAuto)
-  const fold = pathname === '/record' && landscapeTouch
+  const fold = pathname === '/record' && touch
   useEffect(() => { setAuto(fold) }, [fold, setAuto])
 }
 

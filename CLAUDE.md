@@ -194,9 +194,9 @@ A database change needs a migration in both repos, and the user must run it in b
   紀錄比賽 screen fits; a `StatTile` note wraps to two lines (`line-clamp-2`) instead of 「…」, its `toLabel` (全隊排行) shows only
   when the tile is 13rem wide (`@container`), the scrolling charts (PitchCountCard, PaGridCard) use `ScrollX` for the edge fade,
   and 賽前近況's 守備參考 field is capped at 34rem.
-  紀錄比賽 on a landscape touch screen (an iPad on its side; 2026-12-03, the user's ask) folds the sidebar to its icons while the
+  紀錄比賽 on a touch screen (an iPad either way up; 2026-12-03 landscape, 2026-12-04 portrait too, the user's asks) folds the sidebar to its icons while the
   page is open (`sidebarAuto` in store/ui, set by `useRecordAutoCollapse` in Sidebar.tsx; not saved, the saved choice is left alone;
-  the toggle or Ctrl+B opens it again). Portrait, other pages and mouse screens keep the saved choice.
+  the toggle or Ctrl+B opens it again). Other pages and mouse screens keep the saved choice.
   The game page's 戰報摘要 is number cards too (2026-12-03, the user's ask): `FindingTiles` titled 本場重點 from `data/recap.ts`
   (each `RecapLine` has `name`, `figure` + `unit`, `facts`: 勝負轉折 「第 4 局上 / 2:1 取得領先」, 關鍵半局 「2 分」, 打擊代表 「3-4」,
   勝投／先發 「5.0 局」); a half-inning card opens its 逐球 (`onPick`), a player card his page (`href`), 待核對 is the `note` beside
