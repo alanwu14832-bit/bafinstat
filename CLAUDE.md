@@ -219,6 +219,11 @@ A database change needs a migration in both repos, and the user must run it in b
   column a month (errors and unearned runs a game; 只看這個月 ›), WorkloadCard a segment a season (`onSeason`), the trend lines
   (總覽 OPS, 投球 ERA／WHIP) a 10-game window, and the player's cumulative lines start again each season. LineChartCard `breaks`
   draws the dividers on an index x axis (dates can repeat; a string x would not draw). `src/test/timeScale.test.tsx`.
+  落點 百分比 (2026-12-04, the user's pick 「D」 with a switch; all three sites): every `SprayChart` (總覽 打線落點, 打擊 全隊落點,
+  球員 落點 / 被擊球落點) has a 「百分比」 switch under the field (`PctSwitch`, role switch): each slice as its share of the balls
+  shown (`pctOf`: whole percent, <1 for a ball that rounds to 0; colours stay by count, the hover gives both), one setting for
+  every chart, kept on the device (`sprayPct` in store/ui, `bafin.spray.pct.v1`). 賽前近況's field and 守備's 球場 keep counts.
+  `src/test/sprayPct.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

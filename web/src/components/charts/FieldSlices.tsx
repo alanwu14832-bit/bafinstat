@@ -30,20 +30,32 @@ export const step = (n: number, max: number) => (n <= 0 || max <= 0 ? -1 : Math.
 export const fillOf = (n: number, max: number) => { const i = step(n, max); return i < 0 ? 'var(--surface-2)' : `var(${STEPS[i]})` }
 export const inkOf = (n: number, max: number) => (step(n, max) >= 3 ? 'var(--accent-ink)' : 'var(--ink)')
 
-/** `zones`: the count in each slice (one figure a slice: two would not fit the infield) */
-export function FieldSlices({ zones, label, unit = '球' }: { zones: Record<FieldZone, number>; label: string; unit?: string }) {
+/** A slice's share of all the balls as a whole percent; a slice with a ball that rounds to 0 reads <1. */
+export function pctOf(n: number, total: number): string {
+  if (n <= 0 || total <= 0) return '0'
+  const p = Math.round((n / total) * 100)
+  return p === 0 ? '<1' : String(p)
+}
+
+/**
+ * `zones`: the count in each slice (one figure a slice: two would not fit the infield). `pct` (2026-12-04, the user's ask: a
+ * switch between 百分比 and 數字) writes each slice's share of the balls instead; the colours stay by count, the hover gives both.
+ */
+export function FieldSlices({ zones, label, unit = '球', pct = false }: { zones: Record<FieldZone, number>; label: string; unit?: string; pct?: boolean }) {
   const max = Math.max(0, ...FIELD_ZONES.map((z) => zones[z]))
-  const words = FIELD_ZONES.filter((z) => zones[z] > 0).sort((a, b) => zones[b] - zones[a]).map((z) => `${ZONE_AT[z].name} ${zones[z]}`).join('、')
-  const text = (z: FieldZone) => String(zones[z])
+  const total = FIELD_ZONES.reduce((a, z) => a + zones[z], 0)
+  const text = (z: FieldZone) => (pct ? `${pctOf(zones[z], total)}%` : String(zones[z]))
+  const hover = (z: FieldZone) => (pct ? `${text(z)}（${zones[z]} ${unit}）` : `${zones[z]} ${unit}`)
+  const words = FIELD_ZONES.filter((z) => zones[z] > 0).sort((a, b) => zones[b] - zones[a]).map((z) => `${ZONE_AT[z].name} ${text(z)}`).join('、')
   return (
     <svg role="img" aria-label={`${label}：${words || '沒有記到落點'}`} viewBox="0 6 200 150" className="w-full h-auto block figure-body">
-      {FIELD_ZONES.filter((z) => z !== 'P').map((z) => <path key={z} d={ZONE_PATH[z]} fill={fillOf(zones[z], max)} stroke="var(--surface)" strokeWidth="1.2"><title>{`${ZONE_AT[z].name}：${text(z)} ${unit}`}</title></path>)}
-      <circle cx="100" cy="130" r="8" fill={fillOf(zones.P, max)} stroke="var(--surface)" strokeWidth="1.2"><title>{`投捕：${text('P')} ${unit}`}</title></circle>
+      {FIELD_ZONES.filter((z) => z !== 'P').map((z) => <path key={z} d={ZONE_PATH[z]} fill={fillOf(zones[z], max)} stroke="var(--surface)" strokeWidth="1.2"><title>{`${ZONE_AT[z].name}：${hover(z)}`}</title></path>)}
+      <circle cx="100" cy="130" r="8" fill={fillOf(zones.P, max)} stroke="var(--surface)" strokeWidth="1.2"><title>{`投捕：${hover('P')}`}</title></circle>
       <g fontWeight="700" textAnchor="middle" pointerEvents="none">
         {FIELD_ZONES.map((z) => {
           const n = zones[z], at = ZONE_AT[z], infield = ['3B', 'SS', '2B', '1B', 'P'].includes(z)
           const size = z === 'P' ? 8 : infield ? 11 : 13
-          return <text key={z} x={at.x} y={z === 'P' ? at.y + 2.5 : at.y} fontSize={size} fill={n ? inkOf(n, max) : 'var(--muted)'}>{text(z)}</text>
+          return <text key={z} x={at.x} y={z === 'P' ? at.y + 2.5 : at.y} fontSize={size} fill={n ? inkOf(n, max) : 'var(--muted)'}>{pct ? <>{pctOf(n, total)}<tspan fontSize={size * 0.62}>%</tspan></> : n}</text>
         })}
       </g>
       <g fontSize="6.2" textAnchor="middle" pointerEvents="none">
