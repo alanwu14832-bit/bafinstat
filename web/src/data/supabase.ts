@@ -379,6 +379,8 @@ export async function fetchIsEditor(email: string | undefined | null): Promise<b
 
 /** The whole account list (only admins can read it; before the roles migration, every recorder), oldest first. */
 export async function listEditors(): Promise<Editor[]> {
+  const withPlayer = await supabase().from('editors').select('email, note, created_at, user_id, bound_at, invite_expires, role, player').order('created_at')
+  if (!withPlayer.error) return (withPlayer.data ?? []) as Editor[]
   const withRole = await supabase().from('editors').select('email, note, created_at, user_id, bound_at, invite_expires, role').order('created_at')
   if (!withRole.error) return (withRole.data ?? []) as Editor[]
   const full = await supabase().from('editors').select('email, note, created_at, user_id, bound_at, invite_expires').order('created_at')
@@ -428,6 +430,27 @@ export async function addMember(email: string, role: Role, note: string): Promis
 export async function setMemberRole(email: string, role: Role): Promise<void> {
   const { error } = await supabase().rpc('set_member_role', { p_email: email.trim().toLowerCase(), p_role: role })
   if (error) throw new Error(missingFn(error, 'set_member_role') ? `資料庫還沒更新：請在 Supabase 執行 ${ROLES_MIGRATION}` : noCoach(error, role) ? NO_COACH : error.message)
+}
+// ---------------------------------------------------------------- 對應球員 (supabase/migrations/2026-12-04_member_player.sql)
+export const MEMBER_PLAYER_MIGRATION = 'supabase/migrations/2026-12-04_member_player.sql'
+/** The signed-in account's own 對應球員 and 備註 (null: not on the list). Before the migration: its 備註 only (its own row is
+ *  readable), and nothing before the security migration (no user_id). */
+export interface MyAccount { player: string | null; note: string | null }
+export async function fetchMyAccount(userId: string): Promise<MyAccount | null> {
+  const { data, error } = await supabase().rpc('my_player')
+  if (!error) {
+    const d = data as { player?: string | null; note?: string | null } | null
+    return d ? { player: d.player ?? null, note: d.note ?? null } : null
+  }
+  if (!missingFn(error, 'my_player')) throw new Error(error.message)
+  const own = await supabase().from('editors').select('note').eq('user_id', userId).maybeSingle()
+  if (own.error || !own.data) return null
+  return { player: null, note: (own.data as { note: string | null }).note ?? null }
+}
+/** 對應球員 for an account ('' clears it); admins only. */
+export async function setMemberPlayer(email: string, player: string): Promise<void> {
+  const { error } = await supabase().rpc('set_member_player', { p_email: email.trim().toLowerCase(), p_player: player.trim() || null })
+  if (error) throw new Error(missingFn(error, 'set_member_player') ? `資料庫還沒更新：請在 Supabase 執行 ${MEMBER_PLAYER_MIGRATION}` : error.message)
 }
 /** New 邀請碼 for someone (forgot password, new account): their old account loses write access until it is used. */
 export async function resetEditor(email: string): Promise<string> {

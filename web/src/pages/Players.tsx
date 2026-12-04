@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
+import { useMyPlayer } from '../hooks/useMyPlayer'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useSearchParams } from 'react-router-dom'
 import { useOpenGame } from '../hooks/useOpenGame'
@@ -157,7 +158,10 @@ export function PlayersPage() {
     for (const p of s.pitching) if (p.pitcher && isPA(p)) n.set(p.pitcher, (n.get(p.pitcher) ?? 0) + 1)
     return [...n.entries()].filter(([name]) => names.includes(name)).sort((a, b) => b[1] - a[1])[0]?.[0]
   }, [s.batting, s.pitching, names])
-  const [selected, setSelected] = useState<string>(() => { const last = readLastPlayer(); return requested && names.includes(requested) ? requested : names.includes(last) ? last : busiest ?? names[0] ?? '' })
+  // a signed-in player opens on his own page (2026-12-04): the admin's 對應球員, else his account's 備註 (data/myPlayer)
+  const mine = useMyPlayer(roster)
+  const own = mine && names.includes(mine) ? mine : null
+  const [selected, setSelected] = useState<string>(() => { const last = readLastPlayer(); return requested && names.includes(requested) ? requested : own ?? (names.includes(last) ? last : busiest ?? names[0] ?? '') })
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   // 比較: teammates in the link (?cmp=A&cmp=B), known names only, never the main player, at most 8. One of them = the
@@ -197,11 +201,18 @@ export function PlayersPage() {
   const canEdit = !cloud.configured || (!!cloud.user && cloud.isEditor)
   // a player opened from a link or picked from the list is the one this device opens on next time
   useEffect(() => { if (requested && names.includes(requested)) { setSelected(requested); writeLastPlayer(requested) } }, [requested, names])
-  // (the roster arrived after the page did: open on the remembered player, else the busiest)
+  // (who is signed in was found out after the page opened: his own page, unless a link or a pick already chose someone)
+  const ownShown = useRef(false)
+  useEffect(() => {
+    if (!own || ownShown.current) return
+    ownShown.current = true
+    if (!requested) setSelected(own)
+  }, [own, requested])
+  // (the roster arrived after the page did: open on his own page, else the remembered player, else the busiest)
   useEffect(() => {
     if (!names.length || names.includes(selected)) return
     const last = readLastPlayer()
-    setSelected(names.includes(last) ? last : busiest ?? names[0])
+    setSelected(own ?? (names.includes(last) ? last : busiest ?? names[0]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [names, busiest])
 
