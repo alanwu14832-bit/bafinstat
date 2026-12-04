@@ -5,7 +5,9 @@ import { Button } from './Button'
 import { Field, Input } from './Input'
 import { Select } from './Select'
 import { Tabs } from './Tabs'
-import { addMember, listEditors, removeEditor, resetEditor, setMemberRole, type Role } from '../../data/supabase'
+import { addMember, listEditors, removeEditor, resetEditor, setMemberPlayer, setMemberRole, type Role } from '../../data/supabase'
+import { accountPlayer } from '../../data/myPlayer'
+import { sortRoster } from '../../data/rosterSort'
 import { MEMBER_BATCH_MAX, checkEditorEmail, editorState, formatInviteCode, inviteMessage, readMemberList, type Editor, type MemberLine } from '../../data/editors'
 import { cx } from '../../lib/format'
 import { useDataStore } from '../../store/data'
@@ -52,6 +54,9 @@ export function EditorsPanel() {
   const setBatch = (rows: BatchRow[]) => { kept = { for: me, rows }; setBatchState(rows) }
   useEffect(() => { if (kept.for !== me) setBatchState([]) }, [me])   // (another account never sees the last one's codes)
   const many = useMemo(() => readMemberList(paste, editors ?? []), [paste, editors])
+  // 對應球員 (2026-12-04): the roster, current players first, for each account's picker
+  const rosterRaw = useDataStore((s) => s.base.roster)
+  const roster = useMemo(() => sortRoster(rosterRaw, 'number'), [rosterRaw])
   // (a list of codes that is still on screen: ask before the page is closed or reloaded)
   const unsent = batch.some((r) => r.code)
   useEffect(() => {
@@ -68,6 +73,16 @@ export function EditorsPanel() {
   if (!show) return null
   // a database before the roles migration has no roles: everyone listed is a recorder there
   const rolesKnown = !!editors?.some((e) => e.role)
+  // the 對應球員 column exists once the 2026-12-04 migration has run
+  const playersKnown = !!editors?.some((e) => e.player !== undefined)
+  const playerOptions = (e: Editor) => {
+    const auto = accountPlayer({ player: null, note: e.note }, roster)
+    const names = roster.map((p) => p.name)
+    return [{ value: '', label: auto ? `自動：${auto}` : '未對應' },
+      ...(e.player && !names.includes(e.player) ? [{ value: e.player, label: `${e.player}（不在名單）` }] : []),
+      ...roster.map((p) => ({ value: p.name, label: p.number ? `#${p.number} ${p.name}` : p.name }))]
+  }
+  const changePlayer = (target: string, next: string) => void run(() => setMemberPlayer(target, next), next ? `${target} 對應到 ${next}` : `${target} 改回自動對應`)
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true); setMsg(null)
@@ -140,6 +155,10 @@ export function EditorsPanel() {
                 {rolesKnown && e.role && (mine
                   ? <span className="text-xs font-medium text-ink-2 px-2">{ROLE_LABEL[e.role]}</span>
                   : <Select size="sm" aria-label={`${e.email} 的身分`} value={e.role} disabled={busy} onChange={(ev) => changeRole(e.email, ev.target.value as Role)} options={ROLE_SHORT} className="w-[96px]" />)}
+                {playersKnown && (
+                  <Select size="sm" aria-label={`${e.email} 的對應球員`} title="登入後「球員」頁先開這位" value={e.player ?? ''} disabled={busy}
+                    onChange={(ev) => changePlayer(e.email, ev.target.value)} options={playerOptions(e)} className="w-[132px]" />
+                )}
                 {!mine && e.user_id !== undefined && (
                   <Button size="sm" variant="ghost" icon={<KeyRound />} aria-label={`重發 ${e.email} 的邀請碼`} disabled={busy} onClick={() => reissue(e.email)}>重發邀請碼</Button>
                 )}

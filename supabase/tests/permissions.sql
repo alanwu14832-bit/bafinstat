@@ -133,6 +133,9 @@ select pg_temp.ok(set_member_role('p2@x.com', 'recorder') = 'recorder', 'A chang
 select pg_temp.refused($q$select set_member_role('a@x.com', 'player')$q$, 'A cannot change his own role');
 select pg_temp.refused($q$select add_member('z@x.com', 'owner')$q$, 'an unknown role is refused');
 select pg_temp.ok(length(add_member('k@x.com', 'coach', '教練')) = 10, 'A adds a coach (2026-11-12) and gets a 邀請碼');
+select pg_temp.ok(set_member_player('p@x.com', ' 王小明 ') = '王小明', 'A sets which player an account is (2026-12-04), trimmed');
+select pg_temp.ok(set_member_player('k@x.com', '') is null, 'an empty 對應球員 clears it');
+select pg_temp.refused($q$select set_member_player('nobody@x.com', '甲')$q$, 'set_member_player refuses an email not on the list');
 select pg_temp.ok(set_quick_login('248163', 30) = 'on', 'A sets the 快速登入密碼 (its DELETE has a WHERE)');
 delete from editors where email = 'a@x.com';   -- row level security leaves his own row alone
 select pg_temp.ok(pg_temp.val($q$select count(*) from editors where email = 'a@x.com'$q$)::int = 1, 'A cannot remove himself');
@@ -150,6 +153,7 @@ select pg_temp.refused($q$select add_member('y@x.com', 'player')$q$, 'R cannot a
 select pg_temp.refused($q$select add_editor('y@x.com')$q$, 'R cannot add recorders');
 select pg_temp.refused($q$select reset_editor('d@x.com')$q$, 'R cannot re-issue 邀請碼');
 select pg_temp.refused($q$select set_member_role('p@x.com', 'recorder')$q$, 'R cannot change roles');
+select pg_temp.refused($q$select set_member_player('p@x.com', '甲')$q$, 'R cannot set an account''s player');
 delete from editors where email = 'c@x.com';
 reset role;
 select pg_temp.ok(exists (select 1 from editors where email = 'c@x.com'), 'C is still on the list after R tried to remove him');
@@ -158,6 +162,8 @@ select pg_temp.ok(exists (select 1 from editors where email = 'c@x.com'), 'C is 
 select pg_temp.act('00000000-0000-0000-0000-0000000000e2', 'p@x.com');
 set role authenticated;
 select pg_temp.ok(my_role() = 'player' and is_member(), 'P is a player');
+select pg_temp.ok(my_player()->>'player' = '王小明', 'P reads his own 對應球員');
+select pg_temp.refused($q$select set_member_player('p@x.com', '別人')$q$, 'P cannot change his own 對應球員');
 select pg_temp.ok(not is_editor() and not is_bound_editor() and not is_admin(), 'P cannot write');
 select pg_temp.ok(claim_editor() = 'ok', 'P: claim_editor says ok (bound), the role says what he may do');
 select pg_temp.ok(pg_temp.val('select count(*) from batting_pa')::int > 0, 'P reads the records');
