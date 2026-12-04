@@ -31,11 +31,12 @@ function presetRange(p: Preset, maxDate: string): Pick<Filters, 'from' | 'to'> {
   return { from: start.toISOString().slice(0, 10), to: '' }
 }
 
-/** Number of filters that differ from the default (the date range counts as one). */
-export function activeFilterCount(f: Filters): number {
+/** Number of filters that differ from the default (the date range counts as one). `seasonFrom`: the default period
+ *  is 本季 from that day (store seasonFrom, once the games cover two seasons), so 全部 is the one that counts. */
+export function activeFilterCount(f: Filters, seasonFrom = ''): number {
   let n = 0
   if (f.tournament.length) n++
-  if (f.from || f.to) n++
+  if (seasonFrom ? f.from !== seasonFrom || !!f.to : f.from || f.to) n++
   if (f.position.length) n++
   if (f.opponent.length) n++
   if (f.homeAway !== DEFAULT_FILTERS.homeAway) n++
@@ -57,11 +58,12 @@ export function FilterBar({ className, layout = 'row', keys = ALL_FILTERS }: Fil
   const filters = useDataStore((s) => s.filters)
   const setFilters = useDataStore((s) => s.setFilters)
   const resetFilters = useDataStore((s) => s.resetFilters)
+  const seasonFrom = useDataStore((s) => s.seasonFrom)
   const opts = useFilterOptions()
-  const isDefault = activeFilterCount(maskFilters(filters, keys)) === 0
   const on = new Set(keys)
-  // 重設: only what this page offers (a 守位 picked on 打擊 stays for 打擊)
-  const resetShown = () => setFilters(Object.fromEntries(Object.entries(maskFilters(DEFAULT_FILTERS, ALL_FILTERS)).filter(([k]) => on.has((k === 'from' || k === 'to' ? 'period' : k) as FilterKey))) as Partial<Filters>)
+  const isDefault = activeFilterCount(maskFilters(filters, keys), on.has('period') ? seasonFrom : '') === 0
+  // 重設: only what this page offers (a 守位 picked on 打擊 stays for 打擊); the period goes back to 本季 where that is the default
+  const resetShown = () => setFilters(Object.fromEntries(Object.entries(maskFilters({ ...DEFAULT_FILTERS, from: seasonFrom }, ALL_FILTERS)).filter(([k]) => on.has((k === 'from' || k === 'to' ? 'period' : k) as FilterKey))) as Partial<Filters>)
   void resetFilters
   const stack = layout === 'stack'
   const size = stack ? 'md' : 'sm'

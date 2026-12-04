@@ -8,6 +8,7 @@ import { filterGames } from '../../data/filters'
 import { intraView, isMirror, withMirrors } from '../../data/intrasquad'
 import { DEFAULT_FILTERS, type Filters, type Game } from '../../data/types'
 import { POSITION_LABEL } from '../../lib/fmt'
+import { periodName } from '../../data/seasons'
 
 /** Filters in the address (?cup=新生盃&opp=經濟…), so a copied link opens the same data. Short keys, never the page's own.
  *  A filter with several values repeats its key (?cup=新生盃&cup=大資盃). */
@@ -24,12 +25,14 @@ const filtersFromParams = (params: URLSearchParams): Partial<Filters> => {
       // (links made before 複選 say 'all' for no filter)
       const vs = [...new Set(params.getAll(q).filter((v) => v && v !== 'all'))].filter((v) => k !== 'result' || RESULTS.has(v))
       if (vs.length) patch[k] = vs
-    } else { const v = params.get(q); if (v) patch[k] = v }
+    } else { const v = params.get(q); if (v) patch[k] = (k === 'from' || k === 'to') && v === ALL_PERIOD ? '' : v }
   }
   return patch as Partial<Filters>
 }
+/** ?from=all: 「全部」 picked on purpose where the default is 本季 (store seasonFrom), so a copied link keeps every season. */
+const ALL_PERIOD = 'all'
 /** `params` with the filter keys set to `filters` (default values left out). */
-const withFilters = (params: URLSearchParams, filters: Filters): URLSearchParams => {
+const withFilters = (params: URLSearchParams, filters: Filters, seasonFrom = ''): URLSearchParams => {
   const next = new URLSearchParams(params)
   for (const [k, q] of Object.entries(URL_KEYS) as Array<[keyof Filters, string]>) {
     const v = filters[k]
@@ -37,6 +40,7 @@ const withFilters = (params: URLSearchParams, filters: Filters): URLSearchParams
     if (Array.isArray(v)) for (const x of v) next.append(q, x)
     else if (v && v !== DEFAULT_FILTERS[k]) next.set(q, v)
   }
+  if (seasonFrom && !filters.from && !filters.to) next.set(URL_KEYS.from, ALL_PERIOD)
   return next
 }
 
@@ -48,6 +52,7 @@ export function useFilterUrlSync() {
   const location = useLocation()
   const { pathname } = location
   const filters = useDataStore((s) => s.filters)
+  const seasonFrom = useDataStore((s) => s.seasonFrom)
   const setFilters = useDataStore((s) => s.setFilters)
   const arrived = useRef(false)
   const appliedKey = useRef<string | null>(null)
@@ -69,10 +74,10 @@ export function useFilterUrlSync() {
   }, [location.key, location.state, params, setFilters])
   useEffect(() => {
     if (!arrived.current) return
-    const next = withFilters(params, filters)
+    const next = withFilters(params, filters, seasonFrom)
     if (waiting.current) { if (next.toString() === params.toString()) waiting.current = false; return }
     if (next.toString() !== params.toString()) setParams(next, { replace: true })
-  }, [filters, params, setParams, pathname])
+  }, [filters, params, setParams, pathname, seasonFrom])
 }
 
 /**
@@ -84,7 +89,8 @@ export function useNavigateWithFilters() {
   const navigate = useNavigate()
   const { pathname: here } = useLocation()
   return (pathname: string | null, filters: Partial<Filters>, { keep, replace = false }: { keep?: URLSearchParams | Record<string, string>; replace?: boolean } = {}) => {
-    const q = withFilters(new URLSearchParams(keep), { ...DEFAULT_FILTERS, ...filters }).toString()
+    const seasonFrom = useDataStore.getState().seasonFrom
+    const q = withFilters(new URLSearchParams(keep), { ...DEFAULT_FILTERS, from: seasonFrom, ...filters }, seasonFrom).toString()
     navigate({ pathname: pathname ?? here, search: q ? `?${q}` : '' }, { replace, state: { [APPLY_FILTERS]: true } })
   }
 }
@@ -99,7 +105,7 @@ export function scopeText(filters: Filters, all: Array<Pick<Game, 'date' | 'dayR
   const games = all.filter((g) => !isMirror(g))
   const parts = [
     filters.tournament.length > 0 && filters.tournament.join('、'),
-    (filters.from || filters.to) && `${filters.from || '開始'} – ${filters.to || '至今'}`,
+    (filters.from || filters.to) && (periodName(filters.from, filters.to) || `${filters.from || '開始'} – ${filters.to || '至今'}`),
     filters.opponent.length > 0 && `對手 ${filters.opponent.join('、')}`,
     filters.homeAway !== 'all' && (filters.homeAway === '主' ? '主場' : '客場'),
     filters.result.length > 0 && `${filters.result.map((r) => RESULT[r]).join('、')}場`,
@@ -131,7 +137,7 @@ export function FilterChips() {
     for (const v of vs) chips.push({ key: `${key}:${v}`, label: label(v), clear: { [key]: vs.filter((x) => x !== v) } as Partial<Filters> })
   }
   each('tournament', (v) => v)
-  if (filters.from || filters.to) chips.push({ key: 'd', label: `${filters.from ? md(filters.from) : '開始'} – ${filters.to ? md(filters.to) : '至今'}`, clear: { from: '', to: '' } })
+  if (filters.from || filters.to) chips.push({ key: 'd', label: periodName(filters.from, filters.to) || `${filters.from ? md(filters.from) : '開始'} – ${filters.to ? md(filters.to) : '至今'}`, clear: { from: '', to: '' } })
   each('opponent', (v) => `對手：${v}`)
   if (filters.homeAway !== 'all') chips.push({ key: 'h', label: filters.homeAway === '主' ? '主場' : '客場', clear: { homeAway: 'all' } })
   each('result', (v) => `${RESULT[v]}場`)

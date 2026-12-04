@@ -17,7 +17,7 @@ import { overviewFindings } from '../data/findings'
 import { SprayChart } from '../components/charts/SprayChart'
 import { useStats } from '../hooks/useStats'
 import { sprayCounts, teamBatting } from '../data/stats'
-import { f2, f3, pct, pct0, shortDate, signedInt } from '../lib/fmt'
+import { f2, f3, pct, pct0, signedInt } from '../lib/fmt'
 import { TEAM_NAME } from '../data/seed'
 import { useDataStore } from '../store/data'
 import { SeasonHero } from '../components/ui/SeasonHero'
@@ -33,6 +33,7 @@ import { useHistory } from '../hooks/useHistory'
 import { teamSeasons } from '../data/history'
 import { seasonNote } from '../data/seasons'
 import { TeamSeasonsTable } from '../components/ui/TeamSeasonsTable'
+import { pointDate, seasonBreaks, spansSeasons, trendWindow } from '../data/timeScale'
 import { DEFAULT_FILTERS } from '../data/types'
 import { FilterChips, scopeText } from '../components/layout/FilterChips'
 import { Reveal } from '../components/motion/Reveal'
@@ -78,15 +79,19 @@ export function OverviewPage() {
   const heroTitle = tournamentFilter.length ? `${TEAM.org}・${tournamentFilter.join('、')}` : TEAM.org
 
   const diffGames = useMemo(() => summaries.map((g) => ({ id: g.game.id, date: g.game.date, opponent: g.game.opponent, us: g.runsUs, opp: g.runsOpp, result: g.result })), [summaries])
+  // 長時間軸 (2026-12-04): across seasons the dates carry their year, the trend line takes 10 games and each season gets a divider
+  const multi = useMemo(() => spansSeasons(summaries.map((g) => g.game.date)), [summaries])
+  const win = trendWindow(multi)
   const cumulative = useMemo(() => {
     let acc = 0
-    return summaries.map((g) => ({ id: g.game.id, name: shortDate(g.game.date), diff: (acc += g.runsUs - g.runsOpp) }))
-  }, [summaries])
+    return summaries.map((g) => ({ id: g.game.id, name: pointDate(g.game.date, multi), diff: (acc += g.runsUs - g.runsOpp) }))
+  }, [summaries, multi])
   const opsTrend = useMemo(() => summaries.map((_, i) => {
-    const window = summaries.slice(Math.max(0, i - 4), i + 1).map((g) => g.game.id)
+    const window = summaries.slice(Math.max(0, i - win + 1), i + 1).map((g) => g.game.id)
     const t = teamBatting(s.dataset, s.batting.filter((p) => window.includes(p.gameId)))
-    return { id: summaries[i].game.id, name: shortDate(summaries[i].game.date), ops: Number((t.ops ?? 0).toFixed(3)), obp: Number((t.obp ?? 0).toFixed(3)) }
-  }), [summaries, s.batting, s.dataset])
+    return { id: summaries[i].game.id, name: pointDate(summaries[i].game.date, multi), ops: Number((t.ops ?? 0).toFixed(3)), obp: Number((t.obp ?? 0).toFixed(3)) }
+  }), [summaries, s.batting, s.dataset, win, multi])
+  const opsBreaks = useMemo(() => (multi ? seasonBreaks(summaries.map((g) => ({ date: g.game.date, name: pointDate(g.game.date, true) }))) : undefined), [summaries, multi])
   // the team's regulation innings (7 for a 7-inning team), plus any extra inning that was played (2026-11-27 audit: a 7-inning
   // team's chart ran 1–9)
   const innings = useMemo(() => {
@@ -180,10 +185,10 @@ export function OverviewPage() {
       </StatGroup>
       <SummaryHead title="球季走勢" lead={`${summaries.length} 場`} to="/games?view=results" toLabel="全部比賽 →" />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-        <GameDiffCard className="lg:col-span-2" games={diffGames} onPick={(g) => openGame({ id: g.id })} title="逐場得失分" />
+        <GameDiffCard className="lg:col-span-2" games={diffGames} onPick={(g) => openGame({ id: g.id })} onMonth={(from, to) => setFilters({ from, to })} title="逐場得失分" />
         <VersusCard usName={TEAM_NAME} oppName={oppLabel} rows={versus} />
         <AreaChartCard wipe title="累積得失分差" subtitle="賽季走勢；零線以上代表淨勝分；點一下看那一場" onPointClick={openGame} data={cumulative} series={{ key: 'diff', label: '累積得失分差' }} zeroLine formatValue={(v) => signedInt(Math.round(v))} />
-        <LineChartCard wipe title="OPS / OBP 走勢" subtitle={summaries.length >= 5 ? '近 5 場滾動平均；點一下看那一場' : `目前 ${summaries.length} 場，為累計平均（滿 5 場後改為近 5 場滾動）；點一下看那一場`} onPointClick={openGame} data={opsTrend} series={[{ key: 'ops', label: 'OPS' }, { key: 'obp', label: 'OBP' }]} formatValue={(v) => f3(v)} yWidth={52} />
+        <LineChartCard wipe title="OPS / OBP 走勢" subtitle={summaries.length >= win ? `近 ${win} 場滾動平均${multi ? '（跨季時用 10 場，虛線是換季）' : ''}；點一下看那一場` : `目前 ${summaries.length} 場，為累計平均（滿 ${win} 場後改為近 ${win} 場滾動）；點一下看那一場`} onPointClick={openGame} data={opsTrend} breaks={opsBreaks} series={[{ key: 'ops', label: 'OPS' }, { key: 'obp', label: 'OBP' }]} formatValue={(v) => f3(v)} yWidth={52} />
         <BarChartCard wipe title="逐局得失分" subtitle={opponentFilter.length === 1 ? `對 ${opponentFilter[0]} 各局合計` : opponentFilter.length ? `對 ${opponentFilter.join('、')} 各局合計` : '所有比賽各局合計；篩選單一對手時會顯示其隊名'} data={innings} series={[{ key: 'us', label: TEAM_NAME }, { key: 'opp', label: oppLabel }]} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 md:gap-5">

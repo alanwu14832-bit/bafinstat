@@ -1,3 +1,4 @@
+import { useDataStore } from '../store/data'
 import { useMemo } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { Download } from 'lucide-react'
@@ -46,6 +47,7 @@ export function FieldingPage() {
     for (const p of s.pitching) { const a = rows.get(p.gameId); if (a) a.push(p); else rows.set(p.gameId, [p]) }
     return new Map([...rows].map(([id, list]) => { const t = teamPitching(list, s.params); return [id, Math.max(0, t.r - t.er)] as const }))
   }, [s.pitching, s.params])
+  const setFilters = useDataStore((st) => st.setFilters)
   const perGame = useMemo(() => gameErrors(s.summaries, unearned), [s.summaries, unearned])
   const catchers = s.fielders.filter((f) => f.positions.includes('C'))
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])
@@ -104,7 +106,7 @@ export function FieldingPage() {
       </Card>
       <div id="errors" className="scroll-mt-28 grid grid-cols-1 gap-4 md:gap-5">
         <PositionFieldCard stats={posStats} onPlayer={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} gameLabel={(id) => gameLabelOf.get(id) ?? id} />
-        <ErrorsByGameCard games={perGame} usName={TEAM_NAME} onPick={(id) => openGame({ id })} />
+        <ErrorsByGameCard games={perGame} usName={TEAM_NAME} onPick={(id) => openGame({ id })} onMonth={(from, to) => setFilters({ from, to })} />
       </div>
       {catchers.length > 0 && (
         <Card id="catchers" title="捕手" subtitle="被盜壘、阻殺與捕逸；點捕手看個人檔案" flush>
