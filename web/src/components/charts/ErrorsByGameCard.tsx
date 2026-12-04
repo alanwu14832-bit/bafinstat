@@ -20,13 +20,10 @@ function Tile({ value, label, note }: { value: ReactNode; label: string; note?: 
 const H = 150
 const TOP = 22
 const ROW = 18
-/** the 非自責分 line's strip under the dates */
-const STRIP = 64
-const SPAD = 18
 
 /**
  * 每場失誤 (2026-12-04, the user's pick): one column a game with our errors on top of it, a dashed line at our average a
- * game, and under the dates a line of the unearned runs our pitchers gave up in each game (its own scale, its own strip). The other side's errors are not here (they are our
+ * game, and over the bars, on the same scale, a line of the unearned runs our pitchers gave up in each game. The other side's errors are not here (they are our
  * batting's: 打擊 → 怎麼上壘的). A click picks a game; its card opens the game.
  */
 export function ErrorsByGameCard({ games, usName, onPick, id, className }: { games: GameErrors[]; usName: string; onPick?: (id: string) => void; id?: string; className?: string }) {
@@ -35,15 +32,14 @@ export function ErrorsByGameCard({ games, usName, onPick, id, className }: { gam
   const total = games.reduce((a, g) => a + g.us, 0)
   const unearned = games.reduce((a, g) => a + g.unearned, 0)
   const avg = n ? total / n : 0
-  const peak = Math.max(4, ...games.map((g) => g.us)) * 1.08
+  // one scale for both: errors and unearned runs are counts of the same size
+  const peak = Math.max(4, ...games.flatMap((g) => [g.us, g.unearned])) * 1.08
   const recent = games.slice(-5)
   const before = games.slice(0, -5)
   const pick = games.find((g) => g.id === picked)
   const y = (v: number) => TOP + H - (v / peak) * H
-  const unPeak = Math.max(3, ...games.map((g) => g.unearned))
-  const uy = (v: number) => SPAD + (STRIP - SPAD - 6) * (1 - v / unPeak)
   return (
-    <Card id={id} title="每場失誤" className={className} subtitle="每一場我們的失誤次數；虛線是整季每場平均；下面的折線是我們投手那場失掉的非自責分（失誤、捕逸造成的失分）"
+    <Card id={id} title="每場失誤" className={className} subtitle="每一場我們的失誤次數；虛線是整季每場平均；紅色折線是我們投手那場失掉的非自責分（失誤、捕逸造成的失分）"
       action={<span className="text-[12px] text-ink-2 inline-flex gap-3 flex-wrap justify-end">
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-[3px] inline-block" style={{ background: 'var(--series-1)' }} />{usName}</span>
         <span className="inline-flex items-center gap-1.5"><i className="w-3.5 border-t-2 border-dashed border-muted inline-block" />每場平均</span>
@@ -58,15 +54,11 @@ export function ErrorsByGameCard({ games, usName, onPick, id, className }: { gam
               : <Tile value={Math.max(...games.map((g) => g.us))} label="單場最多" />}
             <Tile value={unearned} label="非自責分" note={`每場 ${f1(unearned / n)}`} />
           </div>
-          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-            <div className="flex flex-col justify-end text-[11px] text-muted" style={{ paddingBottom: 0 }} aria-hidden>
-              <span style={{ height: STRIP, paddingTop: SPAD }} className="flex items-center">非自責</span>
-            </div>
-            <ScrollX>
+          <ScrollX>
               <div className="relative w-full min-w-max">
                 <div className="absolute left-0 right-0 border-t border-dashed border-muted pointer-events-none" style={{ top: y(avg) }} />
-                <svg className="absolute left-0 bottom-0 w-full pointer-events-none z-[1]" style={{ height: STRIP }} viewBox={`0 0 ${n} ${STRIP}`} preserveAspectRatio="none" aria-hidden>
-                  <polyline points={games.map((g, i) => `${i + 0.5},${uy(g.unearned)}`).join(' ')} fill="none" stroke="var(--critical)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                <svg className="absolute left-0 top-0 w-full pointer-events-none z-[1]" style={{ height: TOP + H }} viewBox={`0 0 ${n} ${TOP + H}`} preserveAspectRatio="none" aria-hidden>
+                  <polyline points={games.map((g, i) => `${i + 0.5},${y(g.unearned)}`).join(' ')} fill="none" stroke="var(--critical)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                 </svg>
                 <div className="flex" role="group" aria-label="每場失誤">
                   {games.map((g) => {
@@ -78,20 +70,17 @@ export function ErrorsByGameCard({ games, usName, onPick, id, className }: { gam
                         <span className="relative w-full" style={{ height: TOP + H }}>
                           <span className={cx('absolute left-1/2 -translate-x-1/2 text-[12px] tabular-nums text-ink', on ? 'font-bold' : 'font-medium')} style={{ top: y(g.us) - 17 }}>{g.us}</span>
                           {g.us > 0 && <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-3.5 rounded-t-[4px]" style={{ height: (g.us / peak) * H, background: 'var(--series-1)', opacity: on || !pick ? 1 : 0.7 }} />}
+                          <span aria-hidden className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full border-2 border-surface box-content" style={{ top: y(g.unearned), background: g.unearned ? 'var(--critical)' : 'var(--muted)' }} />
+                          {g.unearned > 0 && <span aria-hidden className="absolute z-[2] left-1/2 ml-[10px] -translate-y-1/2 px-0.5 rounded-sm bg-surface text-[12px] font-semibold tabular-nums leading-none" style={{ top: y(g.unearned), color: 'var(--critical-text)' }}>{g.unearned}</span>}
                         </span>
                         <span className="w-full border-t border-border" />
                         <span className="text-[11px] text-ink-2 tabular-nums leading-[18px] whitespace-nowrap" style={{ height: ROW }}>{shortDate(g.date)}</span>
-                        <span className="relative w-full" style={{ height: STRIP }} aria-hidden>
-                          <span className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full border-2 border-surface box-content" style={{ top: uy(g.unearned), background: g.unearned ? 'var(--critical)' : 'var(--muted)' }} />
-                          <span className={cx('absolute z-[2] left-1/2 -translate-x-1/2 text-[12px] tabular-nums leading-none', g.unearned ? 'font-semibold' : 'text-muted')} style={{ top: uy(g.unearned) - 17, color: g.unearned ? 'var(--critical-text)' : undefined }}>{g.unearned}</span>
-                        </span>
                       </button>
                     )
                   })}
                 </div>
               </div>
-            </ScrollX>
-          </div>
+          </ScrollX>
           {pick && (
             <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 items-baseline rounded-xl border px-3 py-2 text-[13px]" style={{ borderColor: 'var(--series-1)' }}>
               <div className="col-span-2 flex justify-between gap-2 font-semibold">
