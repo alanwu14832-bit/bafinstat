@@ -252,6 +252,12 @@ A database change needs a migration in both repos, and the user must run it in b
   On a phone (the user's screenshot) the photo over the whole tall card showed only a thin strip of its middle, so there the
   sharp photo sits in the 300px band on top (`.pcard-bg-band`) over the same photo blurred and darker behind the rest of the
   card (`.pcard-bg-full`); 左右 then mostly serves phones. 比較 keeps 8rem so the action row wraps instead of overlapping it.
+  換球員 (2026-12-05, the user: 「球員的下拉式選單……很難弄」; all three sites): `components/ui/PlayerPicker.tsx` opens where the name is —
+  a dropdown under it from 640 px (portal, fixed, follows scroll; the page scrolls up first when under 420 px is left below the name;
+  the search takes the focus), a sheet from the bottom (85vh) on a phone (no autofocus, so no keyboard over the list). Search by name
+  or the start of the jersey number (`matches`), 全部／投手／捕手／內野／外野 chips with counts (`inGroup`, second position counts too),
+  ↑ ↓ Enter Esc; the sort toggle and 報名名單 tabs under the chips, 報名名單／編輯名單 at the bottom. Rows come from `pickerRows` in
+  pages/Players.tsx. The panel keeps `id="roster-panel"`. `src/test/playerPicker.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
