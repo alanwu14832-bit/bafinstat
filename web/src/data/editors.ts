@@ -8,8 +8,6 @@ export interface Editor {
   user_id?: string | null; bound_at?: string | null; invite_expires?: string | null
   /** 'player' 球員 / 'coach' 教練 (reads like a player) / 'recorder' 紀錄員 / 'admin' 管理者 — after the 2026-11-05 roles migration */
   role?: 'player' | 'coach' | 'recorder' | 'admin'
-  /** which player the account is (the name as on the roster; null: not picked) — after the 2026-12-04 member_player migration */
-  player?: string | null
 }
 
 /** 10-character 邀請碼 shown as K7Q2M-9XAPD. */
