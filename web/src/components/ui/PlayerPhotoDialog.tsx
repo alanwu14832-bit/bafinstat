@@ -201,12 +201,15 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
             )}
             {(cutting || note) && <p className="text-[11.5px] text-muted" role="status">{cuttingText || note}</p>}
             {fgUrl && <>
-              <Range label="位置" value={look.fg.x} min={L.fgX[0]} max={L.fgX[1]} step={1} onChange={(v) => setFgLook({ x: v })} />
+              {/* the phone keeps a position of its own (its band is narrow and the words sit under it): the slider moves the one previewed */}
+              {phone
+                ? <Range label="位置" value={look.fg.px} min={L.fgPx[0]} max={L.fgPx[1]} step={1} onChange={(v) => setFgLook({ px: v })} />
+                : <Range label="位置" value={look.fg.x} min={L.fgX[0]} max={L.fgX[1]} step={1} onChange={(v) => setFgLook({ x: v })} />}
               <Range label="大小" value={look.fg.size} min={L.size[0]} max={L.size[1]} step={0.01} onChange={(v) => setFgLook({ size: v })} />
               <Range label="明亮" value={look.fg.bright} min={L.bright[0]} max={L.bright[1]} step={0.01} onChange={(v) => setFgLook({ bright: v })} />
               {front?.mask && <Range label="暈開" value={look.fg.soft} min={L.soft[0]} max={L.soft[1]} step={0.01} onChange={setSoft} />}
             </>}
-            <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。手機版球員置中。</p>
+            <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。{wide && (phone ? '位置調的是手機版。' : '位置調的是電腦版，手機版另外調。')}</p>
           </section>
         </div>
 

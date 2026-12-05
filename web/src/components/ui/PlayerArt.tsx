@@ -98,7 +98,7 @@ export function PlayerPhotoPlanes({ photo, number, playKey, text, phone, onSlack
         {/* near: the player (and a little of what was round him, fading out) */}
         {photo.fg && (
           <img ref={fgRef} src={photo.fg} alt="" decoding="async" className={cx('pcard-fg absolute bottom-0 max-w-none w-auto', phone ? 'pcard-fg-phone' : '')}
-            style={{ '--fg-x': `${fg.x}%`, '--fg-h': `${Math.round(fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -18px)', filter: fg.bright !== 1 ? `brightness(${fg.bright})` : undefined } as CSSProperties} />
+            style={{ '--fg-x': `${fg.x}%`, '--fg-px': `${fg.px}%`, '--fg-h': `${Math.round(fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -18px)', filter: fg.bright !== 1 ? `brightness(${fg.bright})` : undefined } as CSSProperties} />
         )}
       </div>
     </div>
