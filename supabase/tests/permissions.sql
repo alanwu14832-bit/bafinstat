@@ -232,4 +232,34 @@ set role authenticated;
 select pg_temp.ok(not is_editor(), 'turning it off signs every quick session out');
 reset role;
 
+\echo '--- 球員卡照片 (2026-12-05)'
+select pg_temp.act('00000000-0000-0000-0000-00000000000a', 'a@x.com');
+set role authenticated;
+insert into player_photos (player, bg, fg, look) values ('甲', 'bg/1.webp', 'fg/1.png', '{"fg":{"x":70}}');
+select pg_temp.ok(pg_temp.val($q$select fg from player_photos where player = '甲'$q$) = 'fg/1.png', 'A (admin) saves a player''s photos');
+update player_photos set bg = 'bg/2.webp' where player = '甲';
+select pg_temp.ok(pg_temp.val($q$select bg from player_photos where player = '甲'$q$) = 'bg/2.webp', 'A changes them');
+reset role;
+select pg_temp.act(null);
+set role anon;
+select pg_temp.ok(pg_temp.val($q$select bg from player_photos where player = '甲'$q$) = 'bg/2.webp', 'anon sees the photos');
+select pg_temp.refused($q$insert into player_photos (player, bg) values ('乙', 'x.webp')$q$, 'anon cannot add photos');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e1', 'r@x.com');
+set role authenticated;
+select pg_temp.refused($q$insert into player_photos (player, bg) values ('乙', 'x.webp')$q$, 'R (recorder) cannot add photos');
+update player_photos set bg = 'r.webp' where player = '甲';
+delete from player_photos where player = '甲';
+select pg_temp.ok(pg_temp.val($q$select bg from player_photos where player = '甲'$q$) = 'bg/2.webp', 'R cannot change or remove them');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e2', 'p@x.com');
+set role authenticated;
+select pg_temp.refused($q$insert into player_photos (player, bg) values ('乙', 'x.webp')$q$, 'P (player) cannot add photos');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-00000000000a', 'a@x.com');
+set role authenticated;
+delete from player_photos where player = '甲';
+select pg_temp.ok(pg_temp.val('select count(*) from player_photos')::int = 0, 'A removes them');
+reset role;
+
 \echo 'all permission checks passed'

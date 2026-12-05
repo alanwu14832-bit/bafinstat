@@ -164,6 +164,20 @@
     to { opacity: 1; transform: none; }
   }
   .hero-settle { animation: hero-settle 700ms var(--ease-out) both; }
+  /* 球員卡照片 (components/ui/PlayerArt.tsx PlayerPhotoPlanes): the photo fades into the card where the words are —
+     from the bottom of the photo band on a phone, from the left (and a little from the bottom) from sm up */
+  .pcard-fade, .pcard-fade-phone {
+    background: linear-gradient(0deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 60%, transparent) 24%, transparent 50%);
+  }
+  .pcard-fg { left: 50%; height: calc(var(--fg-h, 100%) * 0.8); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 16%, #000 38%); }
+  @media (min-width: 640px) {
+    .pcard-fade {
+      background:
+        linear-gradient(90deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 95%, transparent) 34%, color-mix(in srgb, var(--surface) 50%, transparent) 58%, color-mix(in srgb, var(--surface) 10%, transparent) 82%, transparent),
+        linear-gradient(0deg, color-mix(in srgb, var(--surface) 85%, transparent) 0%, transparent 32%);
+    }
+    .pcard-fg:not(.pcard-fg-phone) { left: var(--fg-x, 72%); height: var(--fg-h, 100%); mask-image: linear-gradient(to top, transparent 0, #000 10%); }
+  }
   .draw-x {
     transform-origin: left;
     animation: draw-x 600ms var(--ease-out) both;
