@@ -410,7 +410,7 @@ export function PlayersPage() {
   const stories = useMemo(() => (selected ? playerStories(selected, { dataset: s.dataset, summaries: s.summaries, batting: s.batting, pitching: s.pitching, params: statParams, history }) : []), [selected, s.dataset, s.summaries, s.batting, s.pitching, statParams, history])
   // 球員卡照片: the card shows them where the player has any; the stories and the compare picker then sit under the photo
   const photo = player ? photos.photos.get(player.name) : undefined
-  const lower = !!player && (stories.length > 0 || tab !== 'career')
+  const lower = !!player
   const canPhoto = cloud.configured && access.level >= 3 && !access.pending
 
   // 成績卡: a share image of the numbers on screen, with the period and sample written on it
@@ -526,7 +526,7 @@ export function PlayersPage() {
         <div ref={cardWords} className={cx('relative px-5 md:px-7 pt-4 md:pt-6 flex flex-col gap-4 md:gap-5', lower ? 'pb-4 md:pb-5' : 'pb-4 md:pb-6', photo && 'sm:min-h-[340px] md:min-h-[400px] sm:justify-between')}>
           <div className="flex flex-col-reverse sm:flex-row sm:items-start gap-1 sm:gap-3">
             <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="roster-panel"
-              className={cx(photo && 'max-sm:mt-[176px]', 'group flex items-center gap-3.5 md:gap-5 min-w-0 flex-1 text-left rounded-[var(--radius-sm)] -ml-1.5 pl-1.5 pr-2 py-1.5 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] cursor-pointer transition-colors motion-reduce:transition-none')}>
+              className={cx(photo && 'max-sm:mt-[220px]', 'group flex items-center gap-3.5 md:gap-5 min-w-0 flex-1 text-left rounded-[var(--radius-sm)] -ml-1.5 pl-1.5 pr-2 py-1.5 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] cursor-pointer transition-colors motion-reduce:transition-none')}>
               <span className="md:hidden flex"><PlateBadge size={56} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
               <span className="hidden md:flex"><PlateBadge size={76} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
               <span className="min-w-0">
@@ -538,13 +538,6 @@ export function PlayersPage() {
                 <span className="inline-flex items-center gap-1 mt-1.5 h-6 px-2 rounded-full bg-surface-2 text-[12px] font-medium text-ink-2 group-hover:bg-surface-3 group-hover:text-ink">{open ? '收合名單' : '換球員'}</span>
               </span>
             </button>
-            <div className={cx('flex items-center justify-end gap-1 shrink-0 -mr-2 -mt-1 sm:m-0', photo && 'self-end mr-0 mt-0 rounded-full p-0.5 bg-[color-mix(in_srgb,var(--surface)_82%,transparent)] backdrop-blur-sm')}>
-              {player && canPhoto && <Button variant="ghost" size="sm" icon={<ImagePlus />} onClick={() => setPhotoEdit(true)} title="放這位球員的背景照片和去背照片（只有管理者看得到這個按鈕）">照片</Button>}
-              {player && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張成績圖，分享到 Instagram 限時動態（單場或本季）">限動</Button>}
-              {player && (bat || pit) && <Button variant="ghost" size="sm" icon={<Download />} onClick={sharePlayer} title="下載這位球員的成績卡（PNG），標明期間與樣本">成績卡</Button>}
-              <Button variant="ghost" aria-label="上一位" className="size-10 pointer-fine:size-9" icon={<ChevronLeft />} onClick={() => step(-1)} disabled={names.length < 2} />
-              <Button variant="ghost" aria-label="下一位" className="size-10 pointer-fine:size-9" icon={<ChevronRight />} onClick={() => step(1)} disabled={names.length < 2} />
-            </div>
           </div>
           {player && (headline.length > 0 || bat || pit || fld) && (
             <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
@@ -575,7 +568,17 @@ export function PlayersPage() {
               <StoryRow stories={stories} link={false} className="relative" />
             </>
           )}
-          {player && tab !== 'career' && <ComparePicker names={comparable(tab)} selected={compareList} main={selected} onChange={setCompareList} max={MAX_COMPARE} roster={roster} />}
+          {/* the card's actions sit in its bottom-right corner (the user, 2026-12-05), beside 比較 */}
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+            {player && tab !== 'career' && <div className="min-w-0 flex-1"><ComparePicker names={comparable(tab)} selected={compareList} main={selected} onChange={setCompareList} max={MAX_COMPARE} roster={roster} /></div>}
+            <div className="flex items-center justify-end gap-1 shrink-0 ml-auto -mr-2">
+              {player && canPhoto && <Button variant="ghost" size="sm" icon={<ImagePlus />} onClick={() => setPhotoEdit(true)} title="放這位球員的背景照片和去背照片（只有管理者看得到這個按鈕）">照片</Button>}
+              {player && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張成績圖，分享到 Instagram 限時動態（單場或本季）">限動</Button>}
+              {player && (bat || pit) && <Button variant="ghost" size="sm" icon={<Download />} onClick={sharePlayer} title="下載這位球員的成績卡（PNG），標明期間與樣本">成績卡</Button>}
+              <Button variant="ghost" aria-label="上一位" className="size-10 pointer-fine:size-9" icon={<ChevronLeft />} onClick={() => step(-1)} disabled={names.length < 2} />
+              <Button variant="ghost" aria-label="下一位" className="size-10 pointer-fine:size-9" icon={<ChevronRight />} onClick={() => step(1)} disabled={names.length < 2} />
+            </div>
+          </div>
         </div>
         )}
         <AnimatePresence initial={false}>
