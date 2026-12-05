@@ -88,9 +88,10 @@ export function PlayerPhotoPlanes({ photo, number, playKey, text, phone, onSlack
       {/* the wash the words sit on: from the left and the bottom (on a phone from the band's foot down) */}
       <div className={cx('absolute inset-0', phone ? 'pcard-scrim-phone' : 'pcard-scrim')} />
       <div className={cx('absolute inset-x-0 top-0 overflow-hidden', stage)}>
-        {/* middle: the number on his back */}
+        {/* middle: the number on his back — wholly inside the card at rest (the stage reaches 20px past the card's edges,
+            so the offsets clear that and the glyph's own top space; the user saw it cut at the card's top, 2026-12-05) */}
         {digits && (
-          <div className={cx('absolute opacity-20', phone ? 'right-3 -top-4' : 'right-3 -top-4 sm:right-8 sm:-top-8 md:right-12 md:-top-12')} style={{ translate: '0 calc(var(--hp, 0) * -30px)' }}>
+          <div className={cx('absolute opacity-20', phone ? 'right-9 top-6' : 'right-9 top-6 sm:right-11 sm:top-7 md:right-14 md:top-7')} style={{ translate: '0 calc(var(--hp, 0) * -30px)' }}>
             <div ref={numRef} className={cx('figure font-extrabold leading-none tracking-[-0.04em] text-accent select-none', phone ? 'text-[150px]' : 'text-[150px] sm:text-[230px] md:text-[300px]')}>{digits}</div>
           </div>
         )}
