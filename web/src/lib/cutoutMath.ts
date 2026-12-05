@@ -103,3 +103,54 @@ function dilate(m: Uint8Array, w: number, h: number, r: number): Uint8Array {
   }
   return out
 }
+
+/** One pass of a box blur, along the rows (`step` 1) or the columns (`step` w), radius r, in place via `tmp`. */
+function boxPass(a: Float32Array, tmp: Float32Array, w: number, h: number, r: number, rows: boolean) {
+  const n = rows ? w : h, lines = rows ? h : w, d = 2 * r + 1
+  for (let l = 0; l < lines; l++) {
+    const at = (i: number) => (rows ? l * w + i : i * w + l)
+    let sum = 0
+    for (let i = -r; i <= r; i++) sum += a[at(Math.min(n - 1, Math.max(0, i)))]
+    for (let i = 0; i < n; i++) {
+      tmp[at(i)] = sum / d
+      sum += a[at(Math.min(n - 1, i + r + 1))] - a[at(Math.max(0, i - r))]
+    }
+  }
+  a.set(tmp)
+}
+/** A blur close to a Gaussian (three box passes each way). */
+export function blurAlpha(a: Float32Array, w: number, h: number, r: number) {
+  const k = Math.max(1, Math.round(r / 1.7))
+  const tmp = new Float32Array(a.length)
+  for (let p = 0; p < 3; p++) { boxPass(a, tmp, w, h, k, true); boxPass(a, tmp, w, h, k, false) }
+}
+
+/**
+ * 球員卡照片's front photo (2026-12-05, the user's ask: the whole person kept "with a little of what is around him,
+ * softly fading out", not a hard cut-out): the subject's mask (0–255) grown and softened into a halo. `amount` 0 keeps
+ * the mask as it is, 1 is the widest halo (about 9% of the picture's longer side). The subject itself stays solid
+ * (the result is never below the mask), and everything fades to nothing near the picture's own edges, so where the
+ * photo cuts him off no hard line shows.
+ */
+export function featherAlpha(mask: ArrayLike<number>, w: number, h: number, amount: number): Float32Array {
+  const out = new Float32Array(w * h)
+  for (let i = 0; i < out.length; i++) out[i] = mask[i] / 255
+  const a = Math.min(1, Math.max(0, amount))
+  if (a > 0) {
+    const side = Math.max(w, h)
+    const grow = new Float32Array(out)
+    // grow: blur, then lift what the blur reached (a soft dilation)
+    blurAlpha(grow, w, h, side * 0.05 * a)
+    for (let i = 0; i < grow.length; i++) grow[i] = Math.min(1, grow[i] * 2.6)
+    // soften the grown edge
+    blurAlpha(grow, w, h, side * 0.04 * a)
+    for (let i = 0; i < out.length; i++) out[i] = Math.max(out[i], grow[i])
+    // fade out near the picture's own edges
+    const band = Math.max(1, Math.min(w, h) * 0.06 * a)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const e = Math.min(1, Math.min(x, w - 1 - x, y, h - 1 - y) / band)
+      out[y * w + x] *= e * e * (3 - 2 * e)
+    }
+  }
+  return out
+}

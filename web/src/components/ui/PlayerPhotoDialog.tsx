@@ -5,12 +5,13 @@ import { Button } from './Button'
 import { Tabs } from './Tabs'
 import { CutoutRefine } from './CutoutRefine'
 import { PlayerPhotoPlanes, type Slack } from './PlayerArt'
-import { canCutout, cutWith, removeBackground, type CutoutProgress } from '../../lib/cutout'
+import { canCutout, featherCut, removeBackground, type CutoutProgress } from '../../lib/cutout'
 import { loadPhoto } from '../../lib/storyImage'
 import { cleanLook, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, photoPath, type PhotoLook, type PlayerPhoto } from '../../data/playerPhotos'
 import { deletePlayerPhotoRow, removePlayerPhotoFiles, savePlayerPhotoRow, uploadPlayerPhoto } from '../../data/supabase'
 import { refreshPlayerPhotos, usePlayerPhotos } from '../../hooks/usePlayerPhotos'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { cx } from '../../lib/format'
 
 type Photo = CanvasImageSource & { width: number; height: number }
 /** A front photo picked here: the photo, the mask it was cut with (none for a picture that came already cut out), the cut-out. */
@@ -58,6 +59,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
   const bgFile = useRef<HTMLInputElement>(null)
   const fgFile = useRef<HTMLInputElement>(null)
   const run = useRef(0)
+  const softTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // object addresses made here go when they are replaced or the dialog closes
   useEffect(() => () => { if (bg) URL.revokeObjectURL(bg.url) }, [bg])
@@ -89,7 +91,8 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
     try {
       const c = await removeBackground(photo, (p) => { if (run.current === me) setCutting(p) })
       if (run.current !== me) return
-      setFront({ photo, mask: c.mask, cut: c.cut, url: await pngUrl(c.cut) }); setFgGone(false)
+      const cut = featherCut(photo, c.mask, look.fg.soft) ?? c.cut
+      setFront({ photo, mask: c.mask, cut, url: await pngUrl(cut) }); setFgGone(false)
       setNote('去背完成。還有沒去乾淨或被去掉的地方，按「手動修邊」塗一下。')
     } catch (e) {
       if (run.current === me) setNote(`去背沒有成功：${e instanceof Error ? e.message : '不明原因'}。可以換一張主體清楚的照片再試。`)
@@ -99,6 +102,19 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
     if (!file) return
     try { await takeFront(await loadPhoto(file)) } catch (e) { setError(e instanceof Error ? e.message : '這張照片讀不出來') }
   }
+  /** 暈開: the halo round the player cut again from the kept mask (a moment after the slider stops). */
+  const setSoft = (v: number) => {
+    setFgLook({ soft: v })
+    clearTimeout(softTimer.current)
+    const f = front
+    if (!f?.mask) return
+    softTimer.current = setTimeout(() => {
+      const cut = featherCut(f.photo, f.mask!, v)
+      if (!cut) return
+      void pngUrl(cut).then((url) => setFront((cur) => (cur && cur.photo === f.photo ? { ...cur, cut, url } : (URL.revokeObjectURL(url), cur))))
+    }, 180)
+  }
+  useEffect(() => () => clearTimeout(softTimer.current), [])
   const frontFromBg = async () => {
     try { await takeFront(bg ? bg.photo : await loadRemote(saved!.bg!)) } catch (e) { setError(e instanceof Error ? e.message : '讀不到背景照片') }
   }
@@ -139,7 +155,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
         <div className={phone ? 'mx-auto w-full max-w-[360px]' : 'w-full'}>
           <div className="relative overflow-hidden rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] border border-border" style={{ height: phone ? 420 : 320 }}>
             {(preview.bg || preview.fg) && <PlayerPhotoPlanes photo={preview} number={number} playKey={`${bgUrl}|${fgUrl}`} phone={phone} onSlack={setSlack} />}
-            <div className={phone ? 'absolute left-5 right-5 top-[250px]' : 'absolute left-7 top-7'}>
+            <div className={cx(phone ? 'absolute left-5 right-5 top-[250px]' : 'absolute left-7 top-7', (preview.bg || preview.fg) && 'on-photo')}>
               <div className="font-display text-[28px] md:text-[36px] font-bold text-ink leading-tight">{player}</div>
               <div className="figure text-[30px] font-bold text-ink mt-3">.000 <span className="text-[13px] text-muted font-normal">數字的位置</span></div>
             </div>
@@ -166,7 +182,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
           </section>
 
           <section className="flex flex-col gap-2.5" aria-label="前景照片">
-            <h3 className="text-[13px] font-semibold text-ink">前景照片（去背的球員）</h3>
+            <h3 className="text-[13px] font-semibold text-ink">前景照片（球員和他周圍一點）</h3>
             <input ref={fgFile} type="file" accept="image/*" className="sr-only" aria-label="選前景照片" onChange={(e) => { void pickFg(e.target.files?.[0]); e.target.value = '' }} />
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" icon={<ImagePlus />} disabled={!!cutting} onClick={() => fgFile.current?.click()}>{fgUrl ? '換一張' : '選照片'}</Button>
@@ -177,7 +193,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
             {refining && front?.mask && (
               <CutoutRefine photo={front.photo} mask={front.mask} onCancel={() => setRefining(false)}
                 onDone={async (m) => {
-                  const cut = cutWith(front.photo, m)
+                  const cut = featherCut(front.photo, m, look.fg.soft)
                   setRefining(false)
                   if (!cut) { setNote('整張都擦掉了：按「取消」或用「補回」塗回來。'); return }
                   setFront({ ...front, mask: m, cut, url: await pngUrl(cut) }); setNote('修邊完成。')
@@ -187,6 +203,8 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
             {fgUrl && <>
               <Range label="位置" value={look.fg.x} min={L.fgX[0]} max={L.fgX[1]} step={1} onChange={(v) => setFgLook({ x: v })} />
               <Range label="大小" value={look.fg.size} min={L.size[0]} max={L.size[1]} step={0.01} onChange={(v) => setFgLook({ size: v })} />
+              <Range label="明亮" value={look.fg.bright} min={L.bright[0]} max={L.bright[1]} step={0.01} onChange={(v) => setFgLook({ bright: v })} />
+              {front?.mask && <Range label="暈開" value={look.fg.soft} min={L.soft[0]} max={L.soft[1]} step={0.01} onChange={setSoft} />}
             </>}
             <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。手機版球員置中。</p>
           </section>

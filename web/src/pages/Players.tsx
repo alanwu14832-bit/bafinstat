@@ -520,9 +520,10 @@ export function PlayersPage() {
           看點), with the homepage hero's glow. The name is the switcher: tap it to pick someone else. */}
       <Card id="p-card" className="overflow-hidden relative" bodyClassName="p-0">
         {!photo && <PlayerBackdrop number={player?.number} />}
+        {/* with photos they fill the whole card (滿版, 2026-12-05) and the words over them are set light */}
+        <div className={cx('relative', photo && 'on-photo')}>
+        {photo && player && <div className="absolute -inset-5"><PlayerPhotoPlanes photo={photo} number={player.number} playKey={player.name} text={cardWords} /></div>}
         <div className="relative">
-        {/* (the card's body is inset 20px all round: the photo reaches past it to the card's edges) */}
-        {photo && player && <div className={cx('absolute -inset-x-5 -top-5', lower ? 'bottom-0' : '-bottom-5')}><PlayerPhotoPlanes photo={photo} number={player.number} playKey={player.name} text={cardWords} /></div>}
         <div ref={cardWords} className={cx('relative px-5 md:px-7 pt-4 md:pt-6 flex flex-col gap-4 md:gap-5', lower ? 'pb-4 md:pb-5' : 'pb-4 md:pb-6', photo && 'sm:min-h-[340px] md:min-h-[400px] sm:justify-between')}>
           <div className="flex flex-col-reverse sm:flex-row sm:items-start gap-1 sm:gap-3">
             <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="roster-panel"
@@ -581,10 +582,11 @@ export function PlayersPage() {
           </div>
         </div>
         )}
+        </div>
         <AnimatePresence initial={false}>
           {open && (
             <motion.div id="roster-panel" key="roster" initial={reduced ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={reduced ? undefined : { height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden border-t border-border">
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="relative overflow-hidden border-t border-border bg-surface">
               <div className="px-4 md:px-5 py-3 flex items-center gap-x-3 gap-y-2 flex-wrap">
                 <Input icon={<Search />} size="sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋姓名或背號" aria-label="搜尋球員" className="w-full sm:w-[240px]" autoFocus />
                 <span className="text-xs text-muted tnum whitespace-nowrap">{filtered.length} / {roster.length} 人</span>
