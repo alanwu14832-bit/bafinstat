@@ -240,6 +240,9 @@ A database change needs a migration in both repos, and the user must run it in b
   A renamed player keeps his photos (`pushRoster`). `src/test/playerPhotos.test.tsx`. The card holds three 看點, so a pitcher
   gets up to three of his top-3 places too (`playerStories`: 防禦率, WHIP, 三振, 三振率, 保送率, 被打擊率 among 規定局數, and 最快球速).
   The card's actions (照片／限動／成績卡／上一位／下一位) sit in its bottom-right corner beside 比較 (the user, same day).
+  The background is placed by hand (`BgPhoto` in PlayerArt.tsx: cover × 放大, then 左右／上下 pick which part of the overflow shows;
+  with `object-position` a wide photo on the wide card could not move sideways, the user's report), and the dialog says when one
+  way has no room (「左右已經填滿，先放大才能移動」). It measures layout size (`clientWidth`), not the dialog's scaled-in size.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

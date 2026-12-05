@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { SeamMark } from './HeroGlow'
 import { useDepthScroll } from '../../hooks/useDepthScroll'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
@@ -38,9 +38,10 @@ export function PlayerBackdrop({ number }: { number?: string }) {
  * band), the jersey number, and the cut-out player. Fills the nearest `relative` box. When the player (or a photo)
  * changes, it waits for the pictures (at most 1.5 s), then the background settles out of a blur, the number rises
  * and the player steps up, and `text` slides in last; scrolling moves the number and the player at their own rates
- * (`--hp`). With motion reduced it is a still picture. `phone` forces the phone layout (the dialog's preview).
+ * (`--hp`). With motion reduced it is a still picture. `phone` forces the phone layout (the dialog's preview); `onSlack`
+ * says which ways the background has room to move in this box (the dialog's hint).
  */
-export function PlayerPhotoPlanes({ photo, number, playKey, text, phone }: { photo: PlayerPhoto; number?: string; playKey: string; text?: RefObject<HTMLElement | null>; phone?: boolean }) {
+export function PlayerPhotoPlanes({ photo, number, playKey, text, phone, onSlack }: { photo: PlayerPhoto; number?: string; playKey: string; text?: RefObject<HTMLElement | null>; phone?: boolean; onSlack?: (s: Slack) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const bgRef = useRef<HTMLDivElement>(null), numRef = useRef<HTMLDivElement>(null), fgRef = useRef<HTMLImageElement>(null)
   useDepthScroll(ref)
@@ -76,7 +77,7 @@ export function PlayerPhotoPlanes({ photo, number, playKey, text, phone }: { pho
         {/* far: the background photo, then its dark */}
         {photo.bg && (
           <div ref={bgRef} className="absolute inset-0">
-            <img src={photo.bg} alt="" decoding="async" className="size-full object-cover" style={{ objectPosition: `${bg.x}% ${bg.y}%`, transform: bg.zoom > 1 ? `scale(${bg.zoom})` : undefined, transformOrigin: `${bg.x}% ${bg.y}%` }} />
+            <BgPhoto src={photo.bg} x={bg.x} y={bg.y} zoom={bg.zoom} onSlack={onSlack} />
             <div className="absolute inset-0 bg-black" style={{ opacity: bg.dim }} />
           </div>
         )}
@@ -93,6 +94,49 @@ export function PlayerPhotoPlanes({ photo, number, playKey, text, phone }: { pho
             style={{ '--fg-x': `${fg.x}%`, '--fg-h': `${Math.round(fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -18px)' } as CSSProperties} />
         )}
       </div>
+    </div>
+  )
+}
+
+/** Which ways a background photo can move in its box: none when it fits that way exactly. */
+export interface Slack { x: boolean; y: boolean }
+
+/**
+ * The background photo laid out by hand instead of `object-fit: cover` + `object-position`: cover scaled by `zoom`, then
+ * placed so `x` / `y` (0–100) pick which part of the overflow shows. With cover alone a wide photo on the wide card
+ * filled the width exactly, so 左右 did nothing, and zooming round `transform-origin` moved it unevenly. Until the
+ * box and the picture are measured (and where there is no ResizeObserver) it falls back to cover.
+ */
+function BgPhoto({ src, x, y, zoom, onSlack }: { src: string; x: number; y: number; zoom: number; onSlack?: (s: Slack) => void }) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null)
+  const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    // layout size, not the drawn one: a dialog opening with a scale would otherwise be measured mid-animation
+    const read = () => { const w = el.clientWidth, h = el.clientHeight; if (w && h) setBox((b) => (b && b.w === w && b.h === h ? b : { w, h })) }
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  useEffect(() => { setNat(null) }, [src])
+  const fit = box && nat ? (() => {
+    const s = Math.max(box.w / nat.w, box.h / nat.h) * zoom
+    const w = nat.w * s, h = nat.h * s
+    return { w, h, left: -(w - box.w) * x / 100, top: -(h - box.h) * y / 100, slack: { x: w - box.w > 1, y: h - box.h > 1 } }
+  })() : null
+  const sx = fit?.slack.x, sy = fit?.slack.y
+  useEffect(() => { if (sx !== undefined && sy !== undefined) onSlack?.({ x: sx, y: sy }) }, [sx, sy, onSlack])
+  return (
+    <div ref={boxRef} className="absolute inset-0 overflow-hidden">
+      <img src={src} alt="" decoding="async"
+        onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setNat({ w: i.naturalWidth, h: i.naturalHeight }) }}
+        className={fit ? 'absolute max-w-none' : 'size-full object-cover'}
+        style={fit
+          ? { width: fit.w, height: fit.h, left: fit.left, top: fit.top }
+          : { objectPosition: `${x}% ${y}%`, transform: zoom > 1 ? `scale(${zoom})` : undefined, transformOrigin: `${x}% ${y}%` }} />
     </div>
   )
 }

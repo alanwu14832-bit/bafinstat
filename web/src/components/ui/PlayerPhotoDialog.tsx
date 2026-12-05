@@ -4,7 +4,7 @@ import { Sheet } from './Sheet'
 import { Button } from './Button'
 import { Tabs } from './Tabs'
 import { CutoutRefine } from './CutoutRefine'
-import { PlayerPhotoPlanes } from './PlayerArt'
+import { PlayerPhotoPlanes, type Slack } from './PlayerArt'
 import { canCutout, cutWith, removeBackground, type CutoutProgress } from '../../lib/cutout'
 import { loadPhoto } from '../../lib/storyImage'
 import { cleanLook, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, photoPath, type PhotoLook, type PlayerPhoto } from '../../data/playerPhotos'
@@ -47,6 +47,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
   const [bg, setBg] = useState<{ photo: Photo; file: Blob; url: string } | null>(null)
   const [bgGone, setBgGone] = useState(false)
   const [front, setFront] = useState<Front | null>(null)
+  const [slack, setSlack] = useState<Slack | null>(null)
   const [fgGone, setFgGone] = useState(false)
   const [cutting, setCutting] = useState<CutoutProgress | null>(null)
   const [refining, setRefining] = useState(false)
@@ -137,7 +138,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
         {/* the preview: the card as it will look, without its numbers */}
         <div className={phone ? 'mx-auto w-full max-w-[360px]' : 'w-full'}>
           <div className="relative overflow-hidden rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] border border-border" style={{ height: phone ? 420 : 320 }}>
-            {(preview.bg || preview.fg) && <PlayerPhotoPlanes photo={preview} number={number} playKey={`${bgUrl}|${fgUrl}`} phone={phone} />}
+            {(preview.bg || preview.fg) && <PlayerPhotoPlanes photo={preview} number={number} playKey={`${bgUrl}|${fgUrl}`} phone={phone} onSlack={setSlack} />}
             <div className={phone ? 'absolute left-5 right-5 top-[250px]' : 'absolute left-7 top-7'}>
               <div className="font-display text-[28px] md:text-[36px] font-bold text-ink leading-tight">{player}</div>
               <div className="figure text-[30px] font-bold text-ink mt-3">.000 <span className="text-[13px] text-muted font-normal">數字的位置</span></div>
@@ -156,7 +157,9 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
             </div>
             {bgUrl && <>
               <Range label="左右" value={look.bg.x} min={L.bgX[0]} max={L.bgX[1]} step={1} onChange={(v) => setBgLook({ x: v })} />
+              {slack && !slack.x && <p className="-mt-1.5 pl-10 text-[11.5px] text-muted">左右已經填滿，先放大才能移動</p>}
               <Range label="上下" value={look.bg.y} min={L.bgY[0]} max={L.bgY[1]} step={1} onChange={(v) => setBgLook({ y: v })} />
+              {slack && !slack.y && <p className="-mt-1.5 pl-10 text-[11.5px] text-muted">上下已經填滿，先放大才能移動</p>}
               <Range label="放大" value={look.bg.zoom} min={L.zoom[0]} max={L.zoom[1]} step={0.01} onChange={(v) => setBgLook({ zoom: v })} />
               <Range label="變暗" value={look.bg.dim} min={L.dim[0]} max={L.dim[1]} step={0.01} onChange={(v) => setBgLook({ dim: v })} />
             </>}
