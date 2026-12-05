@@ -3,7 +3,7 @@
  * mask on this device, and the mask cuts the photo (made at most 2048 px on its longer side), cropped to what is left.
  * Nothing is uploaded. The first run downloads the runtime (~11 MB) and the model (~44 MB); later runs use the cache.
  */
-import { alphaBounds, fitWithin, refineAlpha, toAlpha } from './cutoutMath'
+import { alphaBounds, featherAlpha, fitWithin, refineAlpha, toAlpha } from './cutoutMath'
 import type { CutoutReply } from './cutout.worker'
 
 const SIZE = 1024
@@ -43,6 +43,44 @@ export function cutWith(img: Photo, mask: HTMLCanvasElement): HTMLCanvasElement 
   const out = canvas(b.w, b.h)
   out.g.drawImage(cut.c, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h)
   return out.c
+}
+
+/**
+ * The photo cut by a mask with a soft halo (`featherAlpha`): the person and a little of what is around him, fading out,
+ * cropped to what is left; `amount` 0 is the plain cut-out (cutWith). The halo is worked out at most 480 px wide and
+ * stretched back, so it stays quick on a phone; the subject keeps the mask's own edge.
+ */
+export function featherCut(img: Photo, mask: HTMLCanvasElement, amount: number): HTMLCanvasElement | null {
+  if (amount <= 0) return cutWith(img, mask)
+  const w = mask.width, h = mask.height
+  const k = Math.min(1, 480 / Math.max(w, h))
+  const sw = Math.max(1, Math.round(w * k)), sh = Math.max(1, Math.round(h * k))
+  const small = canvas(sw, sh)
+  small.g.imageSmoothingQuality = 'high'
+  small.g.drawImage(mask, 0, 0, sw, sh)
+  const sd = small.g.getImageData(0, 0, sw, sh)
+  const ma = new Uint8ClampedArray(sw * sh)
+  for (let i = 0; i < ma.length; i++) ma[i] = sd.data[i * 4 + 3]
+  const halo = featherAlpha(ma, sw, sh, amount)
+  for (let i = 0; i < halo.length; i++) { sd.data[i * 4] = sd.data[i * 4 + 1] = sd.data[i * 4 + 2] = 255; sd.data[i * 4 + 3] = Math.round(halo[i] * 255) }
+  small.g.putImageData(sd, 0, 0)
+  // the halo stretched over the photo, the mask's own sharper edge kept inside it
+  const out = canvas(w, h)
+  out.g.drawImage(img, 0, 0, w, h)
+  const px = out.g.getImageData(0, 0, w, h)
+  const big = canvas(w, h)
+  big.g.imageSmoothingQuality = 'high'
+  big.g.drawImage(small.c, 0, 0, w, h)
+  const hd = big.g.getImageData(0, 0, w, h).data
+  const md = mask.getContext('2d')?.getImageData(0, 0, w, h).data
+  // (the mask's own edge only where the halo is strong: near the picture's edges the halo has faded, and so does he)
+  for (let i = 0; i < w * h; i++) px.data[i * 4 + 3] = Math.max(hd[i * 4 + 3], md ? md[i * 4 + 3] * Math.min(1, hd[i * 4 + 3] / 200) : 0)
+  out.g.putImageData(px, 0, 0)
+  const b = alphaBounds(px.data, w, h, 6, 0)
+  if (!b) return null
+  const crop = canvas(b.w, b.h)
+  crop.g.drawImage(out.c, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h)
+  return crop.c
 }
 
 /** The photo with its background removed (and its mask), or an error with a reason to show. */

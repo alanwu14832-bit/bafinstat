@@ -164,19 +164,35 @@
     to { opacity: 1; transform: none; }
   }
   .hero-settle { animation: hero-settle 700ms var(--ease-out) both; }
-  /* 球員卡照片 (components/ui/PlayerArt.tsx PlayerPhotoPlanes): the photo fades into the card where the words are —
-     from the bottom of the photo band on a phone, from the left (and a little from the bottom) from sm up */
-  .pcard-fade, .pcard-fade-phone {
-    background: linear-gradient(0deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 60%, transparent) 24%, transparent 50%);
+  /* 球員卡照片 (components/ui/PlayerArt.tsx PlayerPhotoPlanes): the photo fills the whole card (滿版, 2026-12-05) and a dark
+     wash carries the words — on a phone below the photo band, from sm up from the left and along the bottom. The words
+     over it are set light by .on-photo, in either theme. */
+  .pcard-scrim, .pcard-scrim-phone {
+    background: linear-gradient(180deg, rgb(0 0 0 / 0.1) 0, rgb(0 0 0 / 0.2) 170px, rgb(0 0 0 / 0.72) 300px, rgb(0 0 0 / 0.8) 100%);
   }
   .pcard-fg { left: 50%; height: calc(var(--fg-h, 100%) * 0.8); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 16%, #000 38%); }
   @media (min-width: 640px) {
-    .pcard-fade {
+    .pcard-scrim {
       background:
-        linear-gradient(90deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 95%, transparent) 34%, color-mix(in srgb, var(--surface) 50%, transparent) 58%, color-mix(in srgb, var(--surface) 10%, transparent) 82%, transparent),
-        linear-gradient(0deg, color-mix(in srgb, var(--surface) 85%, transparent) 0%, transparent 32%);
+        linear-gradient(90deg, rgb(0 0 0 / 0.72) 0%, rgb(0 0 0 / 0.5) 28%, rgb(0 0 0 / 0.14) 56%, transparent 74%),
+        linear-gradient(0deg, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.22) 22%, transparent 42%);
     }
-    .pcard-fg:not(.pcard-fg-phone) { left: var(--fg-x, 72%); height: var(--fg-h, 100%); mask-image: linear-gradient(to top, transparent 0, #000 10%); }
+    /* (his feet fade before the card's bottom row of buttons, which sits over the photo now) */
+    .pcard-fg:not(.pcard-fg-phone) { left: var(--fg-x, 72%); height: var(--fg-h, 100%); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 11%, #000 28%); }
+  }
+  /* words over a photo: the dark theme's inks whatever the theme (the 球員 card with photos, its dialog's preview) */
+  .on-photo {
+    --bg: #111114;
+    --ink: #f5f5f7;
+    --ink-2: #dcdce0;
+    --muted: #b9b9bf;
+    --surface-2: rgb(255 255 255 / 0.14);
+    --surface-3: rgb(255 255 255 / 0.24);
+    --border: rgb(255 255 255 / 0.18);
+    --border-strong: rgb(255 255 255 / 0.3);
+    --accent-text: color-mix(in srgb, var(--accent) 55%, #fff);
+    color-scheme: dark;
+    text-shadow: 0 1px 12px rgb(0 0 0 / 0.35);
   }
   .draw-x {
     transform-origin: left;

@@ -243,6 +243,12 @@ A database change needs a migration in both repos, and the user must run it in b
   The background is placed by hand (`BgPhoto` in PlayerArt.tsx: cover × 放大, then 左右／上下 pick which part of the overflow shows;
   with `object-position` a wide photo on the wide card could not move sideways, the user's report), and the dialog says when one
   way has no room (「左右已經填滿，先放大才能移動」). It measures layout size (`clientWidth`), not the dialog's scaled-in size.
+  Later the same day (the user's asks): the photos fill the whole card (滿版: the planes cover the top block and the bottom
+  row, a dark wash `.pcard-scrim` instead of the fade into the card colour, the words set light by `.on-photo` in either
+  theme; the roster panel keeps its own surface) and the front photo is no longer a hard cut-out but the player with a
+  little of his own photo round him, fading out (`featherCut` in lib/cutout.ts, `featherAlpha` in cutoutMath: the mask
+  grown and blurred, faded at the picture's edges; 暈開 slider while the mask is in hand, `look.fg.soft`), and 明亮
+  (`look.fg.bright`, a CSS brightness) — a different moment of the same player, over the background photo.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

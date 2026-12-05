@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { vi } from 'vitest'
 import type { User } from '@supabase/supabase-js'
 import { cleanLook, DEFAULT_LOOK, photoPath } from '../data/playerPhotos'
+import { featherAlpha } from '../lib/cutoutMath'
 import { SEED_DATASET } from '../data/seed'
 import { DEFAULT_FILTERS } from '../data/types'
 
@@ -37,12 +38,33 @@ describe('a stored look', () => {
     expect(cleanLook(null)).toEqual(DEFAULT_LOOK)
     const l = cleanLook({ bg: { x: 130, y: 'top', zoom: 9, dim: -1 }, fg: { x: 60, size: 0.1 } })
     expect(l.bg).toEqual({ x: 100, y: DEFAULT_LOOK.bg.y, zoom: 2.5, dim: 0 })
-    expect(l.fg).toEqual({ x: 60, size: 0.6 })
+    expect(l.fg).toEqual({ x: 60, size: 0.6, bright: 1, soft: 0.5 })
+    expect(cleanLook({ fg: { bright: 9, soft: -2 } }).fg).toMatchObject({ bright: 1.6, soft: 0 })
   })
   it('each new file gets a fresh name in its folder', () => {
     expect(photoPath('bg', 'image/webp')).toMatch(/^bg\/[\w-]+\.webp$/)
     expect(photoPath('fg', 'image/png')).toMatch(/^fg\/[\w-]+\.png$/)
     expect(photoPath('fg', 'image/png')).not.toBe(photoPath('fg', 'image/png'))
+  })
+})
+
+describe('the front photo\'s soft halo', () => {
+  // a 60 × 60 picture with the subject a 10 × 30 block standing on its bottom edge
+  const w = 60, h = 60
+  const mask = new Uint8ClampedArray(w * h)
+  for (let y = 30; y < 60; y++) for (let x = 25; x < 35; x++) mask[y * w + x] = 255
+  it('0 keeps the hard cut-out', () => {
+    const a = featherAlpha(mask, w, h, 0)
+    expect(a[45 * w + 30]).toBe(1); expect(a[45 * w + 20]).toBe(0)
+  })
+  it('keeps the subject, shows a little round him fading out, and nothing far away or at the picture\'s edge', () => {
+    const a = featherAlpha(mask, w, h, 1)
+    expect(a[45 * w + 30]).toBe(1) // the subject
+    expect(a[45 * w + 21]).toBeGreaterThan(0.15) // just beside him
+    expect(a[45 * w + 21]).toBeLessThan(1)
+    expect(a[10 * w + 2]).toBeLessThan(0.02) // far away
+    expect(a[59 * w + 30]).toBe(0) // where the photo cuts him off
+    expect(a[45 * w + 22]).toBeGreaterThan(a[45 * w + 18]) // fading outwards
   })
 })
 
@@ -80,7 +102,7 @@ describe('the 球員 card', () => {
     fireEvent.change(within(dialog).getByLabelText('變暗'), { target: { value: '0.6' } })
     expect(save).toBeEnabled()
     await act(async () => { fireEvent.click(save) })
-    expect(saveRow).toHaveBeenCalledWith({ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, y: 40, zoom: 1, dim: 0.6 }, fg: { x: 65, size: 0.94 } } })
+    expect(saveRow).toHaveBeenCalledWith({ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, y: 40, zoom: 1, dim: 0.6 }, fg: { x: 65, size: 0.94, bright: 1, soft: 0.5 } } })
     expect(removeFiles).toHaveBeenCalledWith([])
   })
   it('taking a photo away removes its file once saved', async () => {

@@ -33,9 +33,10 @@ export function PlayerBackdrop({ number }: { number?: string }) {
 }
 
 /**
- * 球員卡照片 (2026-12-05, the 景深海報 layout): in planes, back to front — the background photo, the dark it is given,
- * the fade into the card (from the left, where the name and the numbers are; on a phone from the bottom of the photo
- * band), the jersey number, and the cut-out player. Fills the nearest `relative` box. When the player (or a photo)
+ * 球員卡照片 (2026-12-05, the 景深海報 layout): in planes, back to front — the background photo over the whole card,
+ * the dark it is given, a dark wash for the words (from the left and the bottom; on a phone below the photo band — the
+ * words over it are set light, `.on-photo`), the jersey number, and the player with a soft halo of his own photo.
+ * Fills the nearest `relative` box. When the player (or a photo)
  * changes, it waits for the pictures (at most 1.5 s), then the background settles out of a blur, the number rises
  * and the player steps up, and `text` slides in last; scrolling moves the number and the player at their own rates
  * (`--hp`). With motion reduced it is a still picture. `phone` forces the phone layout (the dialog's preview); `onSlack`
@@ -69,29 +70,31 @@ export function PlayerPhotoPlanes({ photo, number, playKey, text, phone, onSlack
     return () => { live = false; show() }
   }, [playKey, photo.bg, photo.fg, reduced, text])
 
-  // the photo band: the whole box from sm up, a band on top on a phone
-  const band = phone ? 'h-[300px]' : 'h-[300px] sm:h-auto sm:bottom-0'
+  // the stage (the number and the player): the whole box from sm up, a band on top on a phone; the background and
+  // its dark always fill the whole box (滿版, the user's ask)
+  const stage = phone ? 'h-[300px]' : 'h-[300px] sm:h-auto sm:bottom-0'
   return (
-    <div ref={ref} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" data-photo-planes="">
-      <div className={cx('absolute inset-x-0 top-0 overflow-hidden', band)}>
-        {/* far: the background photo, then its dark */}
-        {photo.bg && (
-          <div ref={bgRef} className="absolute inset-0">
-            <BgPhoto src={photo.bg} x={bg.x} y={bg.y} zoom={bg.zoom} onSlack={onSlack} />
-            <div className="absolute inset-0 bg-black" style={{ opacity: bg.dim }} />
-          </div>
-        )}
-        <div className={cx('absolute inset-0', phone ? 'pcard-fade-phone' : 'pcard-fade')} />
+    <div ref={ref} aria-hidden className={cx('pointer-events-none absolute inset-0 overflow-hidden', !photo.bg && 'bg-[#141416]')} data-photo-planes="">
+      {/* far: the background photo, then its dark */}
+      {photo.bg && (
+        <div ref={bgRef} className="absolute inset-0">
+          <BgPhoto src={photo.bg} x={bg.x} y={bg.y} zoom={bg.zoom} onSlack={onSlack} />
+          <div className="absolute inset-0 bg-black" style={{ opacity: bg.dim }} />
+        </div>
+      )}
+      {/* the wash the words sit on: from the left and the bottom (on a phone from the band's foot down) */}
+      <div className={cx('absolute inset-0', phone ? 'pcard-scrim-phone' : 'pcard-scrim')} />
+      <div className={cx('absolute inset-x-0 top-0 overflow-hidden', stage)}>
         {/* middle: the number on his back */}
         {digits && (
           <div className={cx('absolute opacity-20', phone ? 'right-3 -top-4' : 'right-3 -top-4 sm:right-8 sm:-top-8 md:right-12 md:-top-12')} style={{ translate: '0 calc(var(--hp, 0) * -30px)' }}>
             <div ref={numRef} className={cx('figure font-extrabold leading-none tracking-[-0.04em] text-accent select-none', phone ? 'text-[150px]' : 'text-[150px] sm:text-[230px] md:text-[300px]')}>{digits}</div>
           </div>
         )}
-        {/* near: the player */}
+        {/* near: the player (and a little of what was round him, fading out) */}
         {photo.fg && (
           <img ref={fgRef} src={photo.fg} alt="" decoding="async" className={cx('pcard-fg absolute bottom-0 max-w-none w-auto', phone ? 'pcard-fg-phone' : '')}
-            style={{ '--fg-x': `${fg.x}%`, '--fg-h': `${Math.round(fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -18px)' } as CSSProperties} />
+            style={{ '--fg-x': `${fg.x}%`, '--fg-h': `${Math.round(fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -18px)', filter: fg.bright !== 1 ? `brightness(${fg.bright})` : undefined } as CSSProperties} />
         )}
       </div>
     </div>
