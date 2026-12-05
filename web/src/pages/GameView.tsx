@@ -216,6 +216,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const albums = useDataStore((st) => st.albums)
   // Editing is for signed-in recorders. Without Supabase there is no account system and the data only lives in this browser.
   const canEdit = !cloud.configured || (!!cloud.user && cloud.isEditor)
+  const canEditAlbums = useDataStore((s) => s.canEditAlbums())
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !editing && mode === 'sheet') onClose() }
     window.addEventListener('keydown', onKey)
@@ -533,7 +534,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
                   <Card title="投球" subtitle="依上場順序" flush><DataTable columns={boxPit} rows={other.pit} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
                 </>}
                 <GameNotesCard sections={notes} />
-                <GameMediaCard gameId={id} canEdit={canEdit} />
+                <GameMediaCard gameId={id} canEdit={canEditAlbums} />
               </>
             )}
             {tab === 'box' && (

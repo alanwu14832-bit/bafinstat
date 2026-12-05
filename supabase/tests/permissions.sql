@@ -262,4 +262,48 @@ delete from player_photos where player = '甲';
 select pg_temp.ok(pg_temp.val('select count(*) from player_photos')::int = 0, 'A removes them');
 reset role;
 
+\echo '--- 誰可以編輯相簿 (2026-12-05)'
+-- P is a coach by now (above); the admin lets him edit albums, the recorder R could already
+select pg_temp.act('00000000-0000-0000-0000-0000000000e2', 'p@x.com');
+set role authenticated;
+select pg_temp.ok(not can_edit_albums(), 'P (coach) cannot edit albums before the admin says so');
+select pg_temp.refused($q$insert into albums (url, title) values ('https://x.com/a', '春訓')$q$, 'P cannot add an album yet');
+select pg_temp.refused($q$select set_member_albums('p@x.com', true)$q$, 'P cannot let himself edit albums');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e1', 'r@x.com');
+set role authenticated;
+select pg_temp.ok(can_edit_albums(), 'R (recorder) edits albums');
+select pg_temp.refused($q$select set_member_albums('p@x.com', true)$q$, 'R cannot decide who edits albums');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-00000000000a', 'a@x.com');
+set role authenticated;
+select pg_temp.ok(set_member_albums('P@x.com ', true), 'A lets P edit albums');
+select pg_temp.ok(pg_temp.val($q$select albums from editors where email = 'p@x.com'$q$)::boolean, 'A reads editors.albums');
+select pg_temp.refused($q$select set_member_albums('nobody@x.com', true)$q$, 'set_member_albums refuses an email not on the list');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e2', 'p@x.com');
+set role authenticated;
+select pg_temp.ok(can_edit_albums() and not is_editor(), 'P edits albums and still cannot write games');
+insert into albums (url, title) values ('https://x.com/a', '春訓');
+select pg_temp.ok(pg_temp.val($q$select created_by from albums where title = '春訓'$q$) = '球員甲', 'P adds an album, stamped with his name');
+update albums set note = '改過' where title = '春訓';
+select pg_temp.ok(pg_temp.val($q$select note from albums where title = '春訓'$q$) = '改過', 'P changes it');
+select pg_temp.refused($q$select save_games('[{"id":"X","date":"2026-10-01"}]')$q$, 'P still cannot save games');
+delete from albums where title = '春訓';
+select pg_temp.ok(pg_temp.val($q$select count(*) from albums where title = '春訓'$q$)::int = 0, 'P removes it');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-00000000000a', 'a@x.com');
+set role authenticated;
+select pg_temp.ok(not set_member_albums('p@x.com', false), 'A takes it back');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e2', 'p@x.com');
+set role authenticated;
+select pg_temp.refused($q$insert into albums (url, title) values ('https://x.com/b', '迎新')$q$, 'then P cannot add albums again');
+reset role;
+select pg_temp.act(null);
+set role anon;
+select pg_temp.refused($q$insert into albums (url, title) values ('https://x.com/c', '外人')$q$, 'anon cannot add albums');
+select pg_temp.refused('select can_edit_albums()', 'anon cannot call can_edit_albums');
+reset role;
+
 \echo 'all permission checks passed'

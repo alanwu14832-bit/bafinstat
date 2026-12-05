@@ -8,6 +8,8 @@ export interface Editor {
   user_id?: string | null; bound_at?: string | null; invite_expires?: string | null
   /** 'player' 球員 / 'coach' 教練 (reads like a player) / 'recorder' 紀錄員 / 'admin' 管理者 — after the 2026-11-05 roles migration */
   role?: 'player' | 'coach' | 'recorder' | 'admin'
+  /** 可編輯相簿: an admin let this account add and change albums — after the 2026-12-05 album_editors migration */
+  albums?: boolean
 }
 
 /** 10-character 邀請碼 shown as K7Q2M-9XAPD. */

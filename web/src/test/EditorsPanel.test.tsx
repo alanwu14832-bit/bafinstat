@@ -13,6 +13,7 @@ vi.mock('../data/supabase', async (orig) => ({
   addMember: vi.fn(async (email: string, role: string) => { list = [...list, { email, note: null, created_at: '2026-03-01', user_id: null, bound_at: null, invite_expires: future, role }]; return 'K7Q2M9XAPD' }),
   setMemberRole: vi.fn(async (email: string, role: string) => { list = list.map((e) => (e.email === email ? { ...e, role } : e)) }),
   resetEditor: vi.fn(async () => 'ZZZZZYYYYY'),
+  setMemberAlbums: vi.fn(async (email: string, on: boolean) => { list = list.map((e) => (e.email === email ? { ...e, albums: on } : e)) }),
 }))
 const { EditorsPanel } = await import('../components/ui/EditorsPanel')
 const { useDataStore } = await import('../store/data')
@@ -47,6 +48,24 @@ describe('帳號管理 with 邀請碼 and roles', () => {
     expect(pick.value).toBe('player')
     await act(async () => { fireEvent.change(pick, { target: { value: 'recorder' } }) })
     expect(await screen.findByText('wait@team.tw 改成紀錄員了')).toBeTruthy()
+  })
+
+  it('可編輯相簿: shown for players and coaches once the column exists; ticking it saves', async () => {
+    const before = list
+    render(<EditorsPanel />)
+    await screen.findAllByText('已啟用')
+    expect(screen.queryByRole('checkbox', { name: /可編輯相簿/ })).toBeNull()   // (before the migration: no column, no box)
+    document.body.innerHTML = ''
+    list = [{ ...before[0], albums: false }, { ...before[1], role: 'player', albums: false }] as unknown as typeof list
+    render(<EditorsPanel />)
+    await screen.findAllByText('已啟用')
+    const boxes = screen.getAllByRole('checkbox', { name: /可編輯相簿/ })
+    expect(boxes).toHaveLength(1)   // the player, not the admin (who can already)
+    expect(boxes[0]).toHaveAccessibleName(/可編輯相簿 ?（wait@team.tw）/)
+    await act(async () => { fireEvent.click(boxes[0]) })
+    expect(await screen.findByText('wait@team.tw 現在可以編輯相簿')).toBeTruthy()
+    expect((screen.getByRole('checkbox', { name: /可編輯相簿/ }) as HTMLInputElement).checked).toBe(true)
+    list = before
   })
 
   it('整批新增: a pasted list becomes one account and one 邀請碼 each, ready to copy', async () => {
