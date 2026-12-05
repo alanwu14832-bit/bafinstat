@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
-import { AnimatePresence, motion } from 'framer-motion'
 import { useSearchParams } from 'react-router-dom'
 import { useOpenGame } from '../hooks/useOpenGame'
 import { median, previousSeason, sameGroup } from '../data/radar'
@@ -9,7 +8,7 @@ import { useHistory } from '../hooks/useHistory'
 import { PlayerCareer } from '../components/ui/PlayerCareer'
 import { filterGames } from '../data/filters'
 import { opponentLabel } from '../data/intrasquad'
-import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Download, ImagePlus, Pencil, Search, Smartphone, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Download, ImagePlus, Pencil, Smartphone, X } from 'lucide-react'
 import { StoryDialog } from '../components/ui/StoryDialog'
 import { PlayerPhotoDialog } from '../components/ui/PlayerPhotoDialog'
 import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
@@ -28,8 +27,8 @@ import { PlateBadge } from '../components/ui/Scoreboard'
 import { StatHint } from '../components/ui/StatHint'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
+import { PlayerPicker, type PickerRow } from '../components/ui/PlayerPicker'
 import { Button } from '../components/ui/Button'
-import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { RosterEditor } from '../components/ui/RosterEditor'
 import { CompletenessCard } from '../components/ui/CompletenessCard'
@@ -54,7 +53,6 @@ import { BAT_METRICS, BAT_PCT, BAT_SAMPLE_LIKE, comparePr, compareRows, PCT_POOL
 import { SprayChart } from '../components/charts/SprayChart'
 import { LineChartCard } from '../components/charts/LineChartCard'
 import { useStats } from '../hooks/useStats'
-import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
 import { DEFAULT_FILTERS, isPA, type BattingPA } from '../data/types'
 import { pointDate, seasonBreaks, seasonStarts, spansSeasons } from '../data/timeScale'
 import { battingLines, ipDisplay, pitchingLines, resultText, sprayCounts, type BattingLine, type PitchingLine } from '../data/stats'
@@ -144,7 +142,6 @@ function CompareTable({ a, b, pa, pb, names, only }: { a?: BattingLine; b?: Batt
 
 export function PlayersPage() {
   const s = useStats()
-  const reduced = usePrefersReducedMotion()
   const [params, setParams] = useSearchParams()
   const openGame = useOpenGame()
   // current players first, then the 球員排序 (背號 or 姓氏) chosen on the site; 上一位／下一位 follow it too
@@ -162,7 +159,7 @@ export function PlayersPage() {
   }, [s.batting, s.pitching, names])
   const [selected, setSelected] = useState<string>(() => { const last = readLastPlayer(); return requested && names.includes(requested) ? requested : names.includes(last) ? last : busiest ?? names[0] ?? '' })
   const [open, setOpen] = useState(false)
-  const [q, setQ] = useState('')
+  const nameBtn = useRef<HTMLButtonElement>(null)
   // 比較: teammates in the link (?cmp=A&cmp=B), known names only, never the main player, at most 8. One of them = the
   // two-column table and the radar overlay as before; two or more = the comparison grid.
   const cmpParams = params.getAll('cmp')
@@ -491,7 +488,7 @@ export function PlayersPage() {
       for (const c of [...new Set(list)].slice(0, MAX_COMPARE)) n.append('cmp', c)
       return n
     }, { replace: true })
-    setOpen(false); setQ('')
+    setOpen(false)
   }
   const step = (d: number) => { const n = names[(index + d + names.length) % names.length]; if (n) choose(n) }
   // 報名名單 of the tournament picked in the 杯賽 filter, for the years the filtered games are in (every year when no game
@@ -506,7 +503,15 @@ export function PlayersPage() {
     return names.size ? { names, label: `${[...new Set(used.map((r) => r.season))].sort().join('・')} ${t}` } : null
   }, [filters.tournament, registrations, s.games])
   const onlyRegistered = rosterView === 'reg' && !!registered
-  const filtered = useMemo(() => roster.filter((p) => (!q || p.name.includes(q) || (p.number ?? '').includes(q)) && (!onlyRegistered || registered!.names.has(p.name))), [roster, q, onlyRegistered, registered])
+  const pickerRows = useMemo<PickerRow[]>(() => roster.filter((p) => !onlyRegistered || registered!.names.has(p.name)).map((p) => {
+    const b = byName.get(p.name), pl = pitchByName.get(p.name)
+    return {
+      name: p.name, number: p.number, pos: [p.primaryPos, p.secondaryPos],
+      sub: `${posLabel(p.primaryPos)}${p.bats ? `・${hand(p.bats)}` : ''}${p.status && p.status !== '現役' ? `・${p.status}` : ''}`,
+      stats: [b ? `AVG ${f3(b.avg)}` : pl ? '' : '無打席', ...(pl ? [`ERA ${f2(pl.era)}`] : [])].filter(Boolean),
+      idle: !b && !pl, registered: !!registered?.names.has(p.name),
+    }
+  }), [roster, onlyRegistered, registered, byName, pitchByName])
 
   const pctToggle = <Tabs size="sm" aria-label="百分位的畫法" value={pctView} onChange={setPctView} items={[{ value: 'bars', label: '長條' }, { value: 'radar', label: '雷達' }]} />
 
@@ -526,7 +531,7 @@ export function PlayersPage() {
         <div className="relative">
         <div ref={cardWords} className={cx('relative px-5 md:px-7 pt-4 md:pt-6 flex flex-col gap-4 md:gap-5', lower ? 'pb-4 md:pb-5' : 'pb-4 md:pb-6', photo && 'sm:min-h-[340px] md:min-h-[400px] sm:justify-between')}>
           <div className="flex flex-col-reverse sm:flex-row sm:items-start gap-1 sm:gap-3">
-            <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="roster-panel"
+            <button ref={nameBtn} type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="dialog" aria-controls="roster-panel"
               className={cx(photo && 'max-sm:mt-[220px]', 'group flex items-center gap-3.5 md:gap-5 min-w-0 flex-1 text-left rounded-[var(--radius-sm)] -ml-1.5 pl-1.5 pr-2 py-1.5 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] cursor-pointer transition-colors motion-reduce:transition-none')}>
               <span className="md:hidden flex"><PlateBadge size={56} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
               <span className="hidden md:flex"><PlateBadge size={76} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
@@ -536,7 +541,7 @@ export function PlayersPage() {
                   <ChevronDown aria-hidden className={cx('size-5 text-muted shrink-0 transition-transform motion-reduce:transition-none group-hover:text-ink', open && 'rotate-180')} />
                 </span>
                 <span className="block text-[13px] text-ink-2 truncate mt-0.5">{player ? [`${posLabel(player.primaryPos)}${player.secondaryPos ? ` / ${player.secondaryPos}` : ''}`, player.bats && hand(player.bats), player.status && player.status !== '現役' ? player.status : ''].filter(Boolean).join('・') : ''}</span>
-                <span className="inline-flex items-center gap-1 mt-1.5 h-6 px-2 rounded-full bg-surface-2 text-[12px] font-medium text-ink-2 group-hover:bg-surface-3 group-hover:text-ink">{open ? '收合名單' : '換球員'}</span>
+                <span className="inline-flex items-center gap-1 mt-1.5 h-6 px-2 rounded-full bg-surface-2 text-[12px] font-medium text-ink-2 group-hover:bg-surface-3 group-hover:text-ink">換球員</span>
               </span>
             </button>
           </div>
@@ -583,52 +588,20 @@ export function PlayersPage() {
         </div>
         )}
         </div>
-        <AnimatePresence initial={false}>
-          {open && (
-            <motion.div id="roster-panel" key="roster" initial={reduced ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={reduced ? undefined : { height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="relative overflow-hidden border-t border-border bg-surface">
-              <div className="px-4 md:px-5 py-3 flex items-center gap-x-3 gap-y-2 flex-wrap">
-                <Input icon={<Search />} size="sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋姓名或背號" aria-label="搜尋球員" className="w-full sm:w-[240px]" autoFocus />
-                <span className="text-xs text-muted tnum whitespace-nowrap">{filtered.length} / {roster.length} 人</span>
-                <RosterSortToggle />
-                <div className="ml-auto flex items-center gap-1.5">
-                  <Button size="sm" variant="outline" icon={<ClipboardList />} onClick={() => { setShowRegs(true); setOpen(false) }} title="各杯賽每年的報名名單">報名名單</Button>
-                  {canEdit && <Button size="sm" variant="outline" icon={<Pencil />} onClick={() => { setEditingRoster(true); setOpen(false) }}>編輯名單</Button>}
-                </div>
-              </div>
-              {registered && (
-                <div className="px-4 md:px-5 pb-3 -mt-1 flex items-center gap-x-3 gap-y-1 flex-wrap">
-                  <Tabs size="sm" aria-label="名單範圍" value={rosterView} onChange={setRosterView} items={[{ value: 'all', label: '全部球員' }, { value: 'reg', label: '報名名單' }]} />
-                  <span className="text-xs text-muted">{registered.label} 報名 {registered.names.size} 人</span>
-                </div>
-              )}
-              <ul className="px-4 md:px-5 pb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 max-h-[52vh] overflow-y-auto" role="listbox" aria-label="球員名單">
-                {filtered.map((p) => {
-                  const b = byName.get(p.name); const pl = pitchByName.get(p.name)
-                  const active = p.name === selected
-                  return (
-                    <li key={p.name}>
-                      <button type="button" role="option" aria-selected={active} onClick={() => choose(p.name)}
-                        className={cx('lift w-full text-left flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] border cursor-pointer bg-surface',
-                          active ? 'border-ink bg-surface-2' : 'border-border')}>
-                        <PlateBadge size={30} active={active}>{p.number ?? p.name.slice(0, 1)}</PlateBadge>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5 min-w-0"><span className="text-[13px] font-medium text-ink truncate">{p.name}</span>{registered?.names.has(p.name) && <Badge variant="accent" className="shrink-0">已報名</Badge>}</span>
-                          <span className="block text-[11px] text-muted truncate">{posLabel(p.primaryPos)}{p.bats ? `・${hand(p.bats)}` : ''}{p.status && p.status !== '現役' ? `・${p.status}` : ''}</span>
-                        </span>
-                        <span className="text-right tnum text-[11px] text-ink-2 shrink-0 leading-4">
-                          {b ? <span className="block">AVG {f3(b.avg)}</span> : <span className="block text-muted">無打席</span>}
-                          {pl && <span className="block text-muted">ERA {f2(pl.era)}</span>}
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-                {filtered.length === 0 && <li className="col-span-full text-[13px] text-muted text-center py-6">{onlyRegistered && !q ? '報名名單上的人都不在球員名單' : '沒有符合的球員'}</li>}
-              </ul>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* 換球員: a dropdown under the name on a computer, a sheet from the bottom on a phone (components/ui/PlayerPicker) */}
+        <PlayerPicker open={open} onClose={() => setOpen(false)} anchor={nameBtn} rows={pickerRows} selected={selected} onChoose={(n) => choose(n)} total={roster.length}
+          emptyText={onlyRegistered ? '報名名單上的人都不在球員名單' : '沒有符合的球員'}
+          toolbar={<>
+            <RosterSortToggle />
+            {registered && <>
+              <Tabs size="sm" aria-label="名單範圍" value={rosterView} onChange={setRosterView} items={[{ value: 'all', label: '全部球員' }, { value: 'reg', label: '報名名單' }]} />
+              <span className="text-xs text-muted">{registered.label} 報名 {registered.names.size} 人</span>
+            </>}
+          </>}
+          footer={<>
+            <Button size="sm" variant="ghost" icon={<ClipboardList />} onClick={() => { setShowRegs(true); setOpen(false) }} title="各杯賽每年的報名名單">報名名單</Button>
+            {canEdit && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => { setEditingRoster(true); setOpen(false) }}>編輯名單</Button>}
+          </>} />
       </Card>
 
       {editingRoster && (
