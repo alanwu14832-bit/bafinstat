@@ -16,6 +16,9 @@ A database change needs a migration in both repos, and the user must run it in b
   test, then merge into `main` and save the 網站版本 copy) — push the session's branch and let it merge; do not merge a PR into
   `main` by hand (that skips the tests and the archive: 2026-11-26/27 went out that way, fixed 2026-11-27). Vercel serves
   `main` at bafinstat.vercel.app and builds `main` only (`web/vercel.json` `git.deploymentEnabled`): every deployment carries the saved versions and counts against the 10 GB Deployment Storage.
+  That filled up on 2026-12-05 (about 136 MB a deployment, 83 in a month), so: 網站版本 keeps 10 here (`KEEP` in web/scripts/archive-index.mjs; the
+  Cloudflare sites keep 30), and a push that does not touch `web/` neither builds on Vercel (`ignoreCommand`: no change since
+  `VERCEL_GIT_PREVIOUS_SHA`, else `HEAD^1`) nor saves a version (the 保存這一版 step checks `HEAD^1`).
 - `supabase/schema.sql` + `supabase/migrations/` — the database; the site keeps working (and warns) before a migration runs.
   `supabase/tests/run.sh` (also in auto-deploy) loads them into a plain Postgres and runs `permissions.sql`: add a check
   there for every new table, policy or function.
@@ -23,7 +26,7 @@ A database change needs a migration in both repos, and the user must run it in b
   `OPENPYXL_LXML=False python3 tools/build_workbook.py` to keep the committed file's XML layout). Its 總表 formulas must
   give the site's numbers: `tools/gamesim/excel.mjs` checks that.
 - 網站版本: `auto-deploy.yml` builds each live version as a read-only copy (VITE_ARCHIVE_ID, base /v/<id>/) into the
-  `site-archive` branch (last 30); `web/scripts/archive.mjs` (postbuild) serves them at /v/<id>/; `public/boot.js` hands
+  `site-archive` branch (last 10); `web/scripts/archive.mjs` (postbuild) serves them at /v/<id>/; `public/boot.js` hands
   deep links into a copy over to it. Archived copies never sign in (config/archive.ts).
 - `record/sim.test.ts` plays 150 random games through the recording model: keep it green when touching recording or the
   runner timeline. `tools/gamesim/` plays two scripted games through the real 紀錄比賽 screen (Playwright, local mode)

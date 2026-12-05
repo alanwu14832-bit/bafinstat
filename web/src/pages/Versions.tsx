@@ -37,7 +37,7 @@ export function VersionsPage() {
   }
   return (
     <>
-      <PageHeader title="網站版本" description="網站每次更新都會保存一份，可以打開以前的版本看（只能瀏覽，資料是現在的資料）。最多保留最近 30 版。" />
+      <PageHeader title="網站版本" description="網站每次更新都會保存一份，可以打開以前的版本看（只能瀏覽，資料是現在的資料）。最多保留最近 10 版。" />
       <Card flush>
         {versions === null ? (
           <div className="px-5 py-10 text-center text-[13px] text-muted">讀取中…</div>

@@ -4,7 +4,8 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const KEEP = 30
+// 10 (was 30, 2026-12-05): every Vercel deployment carries all of them and the Hobby plan's 10 GB Deployment Storage filled up
+const KEEP = 10
 const [root, id, date, sha, note] = process.argv.slice(2)
 const v = join(root, 'v')
 const file = join(v, 'versions.json')
