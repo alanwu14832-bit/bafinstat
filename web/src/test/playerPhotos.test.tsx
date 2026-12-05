@@ -74,9 +74,10 @@ describe('the 球員 card', () => {
     const { container } = page(star)
     await waitFor(() => expect(container.querySelector('[data-photo-planes]')).toBeTruthy())
     const imgs = [...container.querySelectorAll<HTMLImageElement>('[data-photo-planes] img')]
-    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['https://photos.test/bg/a.webp', 'https://photos.test/fg/b.webp'])
+    // (the background twice: the whole card, and the sharp band a phone shows on top)
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['https://photos.test/bg/a.webp', 'https://photos.test/bg/a.webp', 'https://photos.test/fg/b.webp'])
     expect(imgs[0].style.objectPosition).toBe('30% 40%')
-    expect(imgs[1].style.getPropertyValue('--fg-x')).toBe('65%')
+    expect(imgs[2].style.getPropertyValue('--fg-x')).toBe('65%')
     // no button for anyone but an admin
     expect(screen.queryByRole('button', { name: '照片' })).toBeNull()
   })

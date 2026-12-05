@@ -249,6 +249,9 @@ A database change needs a migration in both repos, and the user must run it in b
   little of his own photo round him, fading out (`featherCut` in lib/cutout.ts, `featherAlpha` in cutoutMath: the mask
   grown and blurred, faded at the picture's edges; 暈開 slider while the mask is in hand, `look.fg.soft`), and 明亮
   (`look.fg.bright`, a CSS brightness) — a different moment of the same player, over the background photo.
+  On a phone (the user's screenshot) the photo over the whole tall card showed only a thin strip of its middle, so there the
+  sharp photo sits in the 300px band on top (`.pcard-bg-band`) over the same photo blurred and darker behind the rest of the
+  card (`.pcard-bg-full`); 左右 then mostly serves phones. 比較 keeps 8rem so the action row wraps instead of overlapping it.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

@@ -170,6 +170,12 @@
   .pcard-scrim, .pcard-scrim-phone {
     background: linear-gradient(180deg, rgb(0 0 0 / 0.1) 0, rgb(0 0 0 / 0.2) 170px, rgb(0 0 0 / 0.72) 300px, rgb(0 0 0 / 0.8) 100%);
   }
+  /* on a phone the background photo is sharp in the band on top and blurred behind the rest of the card (a wide photo
+     over the whole tall card showed only a thin strip of its middle: the user's phone, 2026-12-05) */
+  .pcard-bg-band { height: 300px; mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+  .pcard-bg-full.is-phone { filter: blur(18px) brightness(0.7); transform: scale(1.1); }
+  @media (max-width: 639.98px) { .pcard-bg-full { filter: blur(18px) brightness(0.7); transform: scale(1.1); } }
+  @media (min-width: 640px) { .pcard-bg-band:not(.is-phone) { display: none; } }
   .pcard-fg { left: 50%; height: calc(var(--fg-h, 100%) * 0.8); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 16%, #000 38%); }
   @media (min-width: 640px) {
     .pcard-scrim {
