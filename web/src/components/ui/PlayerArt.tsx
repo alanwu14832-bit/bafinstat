@@ -78,7 +78,10 @@ export function PlayerPhotoPlanes({ photo, number, playKey, text, phone, onSlack
       {/* far: the background photo, then its dark */}
       {photo.bg && (
         <div ref={bgRef} className="absolute inset-0">
-          <BgPhoto src={photo.bg} x={bg.x} y={bg.y} zoom={bg.zoom} onSlack={onSlack} />
+          {/* the whole card: sharp from sm up; on a phone (a tall, narrow card that would show only a thin strip of a
+              wide photo) the same photo blurred and darker, with the sharp photo in the band on top */}
+          <div className={cx('pcard-bg-full absolute inset-0', phone && 'is-phone')}><BgPhoto src={photo.bg} x={bg.x} y={bg.y} zoom={bg.zoom} onSlack={phone ? undefined : onSlack} /></div>
+          <div className={cx('pcard-bg-band absolute inset-x-0 top-0', phone && 'is-phone')}><BgPhoto src={photo.bg} x={bg.x} y={bg.y} zoom={bg.zoom} onSlack={phone ? onSlack : undefined} /></div>
           <div className="absolute inset-0 bg-black" style={{ opacity: bg.dim }} />
         </div>
       )}

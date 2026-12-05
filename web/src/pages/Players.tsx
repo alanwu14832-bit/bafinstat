@@ -571,7 +571,7 @@ export function PlayersPage() {
           )}
           {/* the card's actions sit in its bottom-right corner (the user, 2026-12-05), beside 比較 */}
           <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-            {player && tab !== 'career' && <div className="min-w-0 flex-1"><ComparePicker names={comparable(tab)} selected={compareList} main={selected} onChange={setCompareList} max={MAX_COMPARE} roster={roster} /></div>}
+            {player && tab !== 'career' && <div className="min-w-[8rem] flex-1"><ComparePicker names={comparable(tab)} selected={compareList} main={selected} onChange={setCompareList} max={MAX_COMPARE} roster={roster} /></div>}
             <div className="flex items-center justify-end gap-1 shrink-0 ml-auto -mr-2">
               {player && canPhoto && <Button variant="ghost" size="sm" icon={<ImagePlus />} onClick={() => setPhotoEdit(true)} title="放這位球員的背景照片和去背照片（只有管理者看得到這個按鈕）">照片</Button>}
               {player && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張成績圖，分享到 Instagram 限時動態（單場或本季）">限動</Button>}
