@@ -96,7 +96,7 @@
 | 紀錄員登入後看不到「紀錄比賽」 | 信箱不在紀錄員名單，或還沒用邀請碼啟用 | 其他紀錄員在「紀錄員名單」新增他或按「重發邀請碼」，他再到登入框的「第一次使用」輸入邀請碼；或 SQL Editor 執行 `select admin_bind_editor('他的email');` |
 | 匯錯資料、一場記了兩次 | — | 「比賽」頁點那場 → 右上角垃圾桶刪除；或「資料匯入」選「以此檔取代雲端全部資料」用上個月的備份整份還原 |
 | 某個人的名字有兩種寫法、數據被拆開 | 打字不一致 | 「球員 → 編輯名單」把其中一個改名成另一個，所有紀錄會自動合併 |
-| Vercel 寄信「Deployment Storage」用了 75%／100% | 每次上線 Vercel 都存一份網站（含最多 30 個舊版本副本，一份約 60–90 MB），保留 30 天 | Vercel → 專案 → **Settings → Security → Deployment Retention Policy**：Canceled、Errored、Pre-Production 選最短，Production 選 1 週 → Save（舊的會在約 2 天內清掉；最新 3 個正式版一定保留，可以退回）。網站設定已經只讓 `main` 建置（`web/vercel.json` 的 `git.deploymentEnabled`），不再建預覽版 |
+| Vercel 寄信「Deployment Storage」用了 75%／100% | 每次上線 Vercel 都存一份網站（含最多 10 個舊版本副本，一份約 50 MB；2026-12-05 前是 30 個、約 136 MB，那天 10 GB 用滿），保留 30 天。只改文件、沒改到 `web/` 的上線不會重新部署 | Vercel → 專案 → **Settings → Security → Deployment Retention Policy**：Canceled、Errored、Pre-Production 選最短，Production 選 1 週 → Save（舊的會在約 2 天內清掉；最新 3 個正式版一定保留，可以退回）。網站設定已經只讓 `main` 建置（`web/vercel.json` 的 `git.deploymentEnabled`），不再建預覽版 |
 | 某場比賽的紀錄突然變少或不見 | 例：2026-10-08 一支手機裡的舊紀錄進度蓋掉了 9/28 那場（之後網站已會擋：舊進度比雲端少時先不同步，跳出「這份紀錄進度比雲端舊」讓你選） | 先別再改那場；把畫面給 Claude。可用每日備份（GitHub → Actions → 每日備份資料 → Artifacts）還原，Claude 會產生一份 SQL（像 `supabase/restore/` 裡那份）讓你在 SQL Editor 執行 |
 | 網站整個打不開（404 或空白） | Vercel 部署失敗 | Vercel → Deployments 看最新一筆是否 Error；Promote 上一版；把錯誤訊息貼給 Claude |
 | 出現「Rate limit」或 Supabase 顯示流量超過 | 極不可能（見 SECURITY.md 第 6 節） | 升級 Supabase Pro（每月 25 美元）即解決，順便得到每日自動備份 |
@@ -111,7 +111,7 @@
 > 手機直接開就能看，不用登入。每場比賽結束當天更新。左上角可以切換淺色／深色，數據名稱滑過去會有解釋。有發現數字怪怪的，直接在群組說一聲，紀錄員會改。
 
 ## 網站版本（看舊版、退回舊版）
-- 網站每次上線，GitHub 會自動另外保存一份「只能瀏覽」的副本（`site-archive` 分支，保留最近 30 版）。網站左邊「網站版本」頁（紀錄員登入後才看得到）列出每一版的日期與更新內容，點「打開這一版」就能看，頁面上方會有黃色提示「你在看舊版網站」。
+- 網站每次上線，GitHub 會自動另外保存一份「只能瀏覽」的副本（`site-archive` 分支，保留最近 10 版；沒改到網站的上線不另外保存）。網站左邊「網站版本」頁（紀錄員登入後才看得到）列出每一版的日期與更新內容，點「打開這一版」就能看，頁面上方會有黃色提示「你在看舊版網站」。
 - 舊版只能瀏覽：不能登入、紀錄或上傳；顯示的是現在的資料。
 - 保存需要 GitHub → Settings → Secrets and variables → Actions → **Variables** 有 `VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY`（和每日備份用的一樣）；沒有的話 Actions 會出現黃色警告「這一版沒有保存」。
 - 剛上線的那一版要到下一次更新後才會出現在清單裡（它就是現在的網站）。

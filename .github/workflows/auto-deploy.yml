@@ -87,7 +87,8 @@ jobs:
           git push origin HEAD:main
           echo "已合併進 main，Vercel 會在約一分鐘後更新網站。" >> "$GITHUB_STEP_SUMMARY"
 
-      # 網站版本：把這一版另外建置成「只能瀏覽」的副本，放進 site-archive 分支的 v/<編號>/（保留最近 30 版）。
+      # 網站版本：把這一版另外建置成「只能瀏覽」的副本，放進 site-archive 分支的 v/<編號>/（保留最近 10 版：每次 Vercel 部署都帶著全部副本，Deployment Storage 只有 10 GB）。
+      # 這次沒有改到 web/（只改文件、流程）就不保存：網站和上一版一樣，Vercel 也不會重新部署（web/vercel.json 的 ignoreCommand）。
       # Vercel 建置網站時會把它們一起放上去（web/scripts/archive.mjs），網站的「網站版本」頁就能打開以前的版本。
       # 這一步失敗不影響上線。
       - name: 保存這一版（網站版本）
@@ -98,6 +99,10 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           set -e
+          if git diff --quiet HEAD^1 HEAD -- web; then
+            echo "這次沒有改到網站（web/），不另外保存版本。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
             echo "::warning::這一版沒有保存：GitHub → Settings → Secrets and variables → Actions 的 Variables（或 Secrets）要有 VITE_SUPABASE_URL 和 VITE_SUPABASE_ANON_KEY（舊版網站要讀雲端資料）"
             exit 0
