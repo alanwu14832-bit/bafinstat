@@ -38,8 +38,11 @@ describe('a stored look', () => {
     expect(cleanLook(null)).toEqual(DEFAULT_LOOK)
     const l = cleanLook({ bg: { x: 130, y: 'top', zoom: 9, dim: -1 }, fg: { x: 60, size: 0.1 } })
     expect(l.bg).toEqual({ x: 100, y: DEFAULT_LOOK.bg.y, zoom: 2.5, dim: 0 })
-    expect(l.fg).toEqual({ x: 60, size: 0.6, bright: 1, soft: 0.5 })
+    expect(l.fg).toEqual({ x: 60, size: 0.6, bright: 1, soft: 0.5, px: 50 })
     expect(cleanLook({ fg: { bright: 9, soft: -2 } }).fg).toMatchObject({ bright: 1.6, soft: 0 })
+    // the phone's own position (the dialog's 手機 preview moves it)
+    expect(cleanLook({ fg: { px: 3 } }).fg.px).toBe(10)
+    expect(cleanLook({ fg: { px: 35 } }).fg.px).toBe(35)
   })
   it('each new file gets a fresh name in its folder', () => {
     expect(photoPath('bg', 'image/webp')).toMatch(/^bg\/[\w-]+\.webp$/)
@@ -78,6 +81,7 @@ describe('the 球員 card', () => {
     expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['https://photos.test/bg/a.webp', 'https://photos.test/bg/a.webp', 'https://photos.test/fg/b.webp'])
     expect(imgs[0].style.objectPosition).toBe('30% 40%')
     expect(imgs[2].style.getPropertyValue('--fg-x')).toBe('65%')
+    expect(imgs[2].style.getPropertyValue('--fg-px')).toBe('50%')
     // no button for anyone but an admin
     expect(screen.queryByRole('button', { name: '照片' })).toBeNull()
   })
@@ -103,7 +107,7 @@ describe('the 球員 card', () => {
     fireEvent.change(within(dialog).getByLabelText('變暗'), { target: { value: '0.6' } })
     expect(save).toBeEnabled()
     await act(async () => { fireEvent.click(save) })
-    expect(saveRow).toHaveBeenCalledWith({ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, y: 40, zoom: 1, dim: 0.6 }, fg: { x: 65, size: 0.94, bright: 1, soft: 0.5 } } })
+    expect(saveRow).toHaveBeenCalledWith({ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, y: 40, zoom: 1, dim: 0.6 }, fg: { x: 65, size: 0.94, bright: 1, soft: 0.5, px: 50 } } })
     expect(removeFiles).toHaveBeenCalledWith([])
   })
   it('taking a photo away removes its file once saved', async () => {

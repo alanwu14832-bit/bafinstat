@@ -11,15 +11,15 @@ export interface PhotoLook {
   /** the front photo: the middle of the player across the card (%), his height against the photo area (1 = all of it),
    *  how bright he is drawn (1 = as taken) and how wide the soft halo round him was cut (0 = a hard cut-out; kept so
    *  the dialog shows it again — the halo itself is in the saved file) */
-  fg: { x: number; size: number; bright: number; soft: number }
+  fg: { x: number; size: number; bright: number; soft: number; /** across a phone's photo band (computers use `x`) */ px: number }
 }
 
 export interface PlayerPhoto { bg?: string; fg?: string; look: PhotoLook }
 
-export const DEFAULT_LOOK: PhotoLook = { bg: { x: 50, y: 40, zoom: 1, dim: 0.15 }, fg: { x: 72, size: 0.94, bright: 1, soft: 0.5 } }
+export const DEFAULT_LOOK: PhotoLook = { bg: { x: 50, y: 40, zoom: 1, dim: 0.15 }, fg: { x: 72, size: 0.94, bright: 1, soft: 0.5, px: 50 } }
 export const LOOK_LIMITS = {
   bgX: [0, 100], bgY: [0, 100], zoom: [1, 2.5], dim: [0, 0.75],
-  fgX: [30, 92], size: [0.6, 1.25], bright: [0.5, 1.6], soft: [0, 1],
+  fgX: [30, 92], fgPx: [10, 90], size: [0.6, 1.25], bright: [0.5, 1.6], soft: [0, 1],
 } as const
 
 const num = (v: unknown, [lo, hi]: readonly [number, number], fallback: number) =>
@@ -31,7 +31,7 @@ export function cleanLook(raw: unknown): PhotoLook {
   const bg = r.bg ?? {}, fg = r.fg ?? {}, d = DEFAULT_LOOK, L = LOOK_LIMITS
   return {
     bg: { x: num(bg.x, L.bgX, d.bg.x), y: num(bg.y, L.bgY, d.bg.y), zoom: num(bg.zoom, L.zoom, d.bg.zoom), dim: num(bg.dim, L.dim, d.bg.dim) },
-    fg: { x: num(fg.x, L.fgX, d.fg.x), size: num(fg.size, L.size, d.fg.size), bright: num(fg.bright, L.bright, d.fg.bright), soft: num(fg.soft, L.soft, d.fg.soft) },
+    fg: { x: num(fg.x, L.fgX, d.fg.x), size: num(fg.size, L.size, d.fg.size), bright: num(fg.bright, L.bright, d.fg.bright), soft: num(fg.soft, L.soft, d.fg.soft), px: num(fg.px, L.fgPx, d.fg.px) },
   }
 }
 
