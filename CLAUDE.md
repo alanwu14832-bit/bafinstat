@@ -260,6 +260,15 @@ A database change needs a migration in both repos, and the user must run it in b
   or the start of the jersey number (`matches`), 全部／投手／捕手／內野／外野 chips with counts (`inGroup`, second position counts too),
   ↑ ↓ Enter Esc; the sort toggle and 報名名單 tabs under the chips, 報名名單／編輯名單 at the bottom. Rows come from `pickerRows` in
   pages/Players.tsx. The panel keeps `id="roster-panel"`. `src/test/playerPicker.test.tsx`.
+- 相簿 by 盃賽 + 誰可以編輯相簿 (2026-12-05, the user's ask; all three sites): the 相簿 page lists each year's albums in one group per
+  盃賽 (`albumGroups` in data/albums: `${year}|g|${tournament}`, albums not tied to a game in 其他活動, a game's missing-photos
+  placeholder in its own group), newest group first; each group's head is a button (name, 相簿／影片／還沒有 counts, the dates)
+  that folds it; only the newest is open until this device opens or closes one (`bafin.photos.open.v1`), 全部展開／全部收合
+  over them, and the album being edited keeps its group open. 管理者 tick 「可編輯相簿」 for a 球員／教練 account in 帳號管理
+  (`editors.albums`, `2026-12-05_album_editors.sql`: `can_edit_albums()` = is_editor() or that tick, the albums write policy
+  "album editors write", `set_member_albums` admins only, `grant select (albums)`); the store's `cloud.albumEditor` (read with
+  `fetchCanEditAlbums` once the role is player / coach) and `canEditAlbums()` open the 相簿 page and the game page's 照片與影片
+  to them. Before the migration the box is hidden and only recorders and admins edit albums. `src/test/albumGroups.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

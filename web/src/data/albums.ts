@@ -86,5 +86,46 @@ export function gameMedia(albums: AlbumLink[], gameId: string): { photos: AlbumL
   return { photos: mine.filter((a) => !isVideoLink(a)), videos: mine.filter(isVideoLink) }
 }
 
+/** 相簿頁的一組 (2026-12-05): one 盃賽 in one year, or that year's albums that are not a game (其他活動). */
+export interface AlbumGroup {
+  /** `${year}|g|${tournament}` or `${year}|o` — what the page remembers a group's open / closed state by */
+  key: string
+  year: string
+  name: string
+  /** the latest date in it (groups are listed newest first) */
+  latest: string
+  first: string
+  albums: AlbumLink[]
+  /** played games of this 盃賽 nobody has linked photos for yet */
+  missing: Game[]
+}
+export const OTHER_ALBUMS = '其他活動'
+export const NO_TOURNAMENT = '其他比賽'
+/** The 相簿 page's groups: by 盃賽 within each year, newest first; albums inside newest first. */
+export function albumGroups(albums: AlbumLink[], games: Game[], missing: Game[] = []): AlbumGroup[] {
+  const byId = new Map(games.map((g) => [g.id, g]))
+  const m = new Map<string, AlbumGroup>()
+  const at = (date: string, game: Game | undefined) => {
+    const year = date.slice(0, 4)
+    const name = game ? game.tournament?.trim() || NO_TOURNAMENT : OTHER_ALBUMS
+    const key = game ? `${year}|g|${name}` : `${year}|o`
+    let grp = m.get(key)
+    if (!grp) { grp = { key, year, name, latest: date, first: date, albums: [], missing: [] }; m.set(key, grp) }
+    if (date > grp.latest) grp.latest = date
+    if (date < grp.first) grp.first = date
+    return grp
+  }
+  for (const a of albums) {
+    const g = a.gameId ? byId.get(a.gameId) : undefined
+    at(albumDate(a, games), g).albums.push(a)
+  }
+  for (const g of missing) at(g.date, g).missing.push(g)
+  for (const grp of m.values()) {
+    grp.albums.sort((a, b) => albumDate(b, games).localeCompare(albumDate(a, games)) || b.updatedAt.localeCompare(a.updatedAt))
+    grp.missing.sort((a, b) => b.date.localeCompare(a.date))
+  }
+  return [...m.values()].sort((a, b) => b.latest.localeCompare(a.latest) || a.name.localeCompare(b.name))
+}
+
 /** Shown to recorders while the albums table is missing (相簿 page and the game page's 照片與影片). */
 export const ALBUMS_SETUP_NOTE = `相簿連結還沒開通：請管理員在 Supabase SQL Editor 執行一次 ${ALBUMS_MIGRATION}。`

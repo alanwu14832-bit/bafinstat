@@ -13,7 +13,7 @@ import { generateDemo, mergeDatasets } from '../data/demo'
 import { SEED_DATASET } from '../data/seed'
 import { TEAM } from '../config/team'
 import { ARCHIVE } from '../config/archive'
-import { SPEEDS_COLUMN, claimEditor, cloudConfigured, currentUser, deleteCloudGame, fetchMyRole, type Role, END_TIME_COLUMN, fetchCloudDataset, fetchIsEditor, type EditorAccess, onAuthChange, OPP_HAND_COLUMN, OPP_PITCHER_COLUMN, pushCloudDataset, ERRORS_COLUMN, EVENTS_COLUMN, pushRoster, BATTING_ERRORS, OPP_BATS_COLUMN, PITCHING_RBI, PRIOR_PITCHERS_COLUMN, PITCHING_RUNNER, RUNNER_COLUMN, SAVE_GAMES_FN, SAVE_GAMES_UNSUPPORTED, subscribeCloudChanges, subscribeRegistrationChanges, updateGameDayRosters, updateGameHolds } from '../data/supabase'
+import { SPEEDS_COLUMN, claimEditor, cloudConfigured, currentUser, deleteCloudGame, fetchCanEditAlbums, fetchMyRole, type Role, END_TIME_COLUMN, fetchCloudDataset, fetchIsEditor, type EditorAccess, onAuthChange, OPP_HAND_COLUMN, OPP_PITCHER_COLUMN, pushCloudDataset, ERRORS_COLUMN, EVENTS_COLUMN, pushRoster, BATTING_ERRORS, OPP_BATS_COLUMN, PITCHING_RBI, PRIOR_PITCHERS_COLUMN, PITCHING_RUNNER, RUNNER_COLUMN, SAVE_GAMES_FN, SAVE_GAMES_UNSUPPORTED, subscribeCloudChanges, subscribeRegistrationChanges, updateGameDayRosters, updateGameHolds } from '../data/supabase'
 import { applyRosterChange, renamesOf, validateRosterChange, type RosterChange } from '../data/roster'
 import { deleteCloudAlbum, loadCloudAlbums, readLocalAlbums, saveCloudAlbum, writeLocalAlbums, type AlbumLink } from '../data/albums'
 import {
@@ -33,6 +33,14 @@ const canWrite = (role: Role | null | undefined) => role === 'recorder' || role 
 async function roleOfBound(): Promise<Role | null> {
   const r = await fetchMyRole().catch(() => undefined)
   return r === undefined ? 'admin' : r
+}
+/** 可編輯相簿 (2026-12-05): a player or coach an admin ticked in 帳號管理 also adds and changes albums */
+function checkAlbumEditor(userId: string, role: Role | null) {
+  if (role !== 'player' && role !== 'coach') return
+  void fetchCanEditAlbums().then((on) => {
+    const c = useDataStore.getState().cloud
+    if (c.user?.id === userId && on !== undefined) useDataStore.setState({ cloud: { ...c, albumEditor: on } })
+  }, () => undefined)
 }
 
 /** loadCloud's reads: the number of the latest one started, and of the latest whose answer was shown */
@@ -77,6 +85,8 @@ interface DataState {
     /** 身分 of the signed-in account: 球員 reads everything, 紀錄員 also writes, 管理者 also manages the accounts;
      *  null when signed out or not on the list, undefined while it is being checked */
     role?: Role | null
+    /** a player or coach an admin let edit albums (帳號管理 → 可編輯相簿) */
+    albumEditor?: boolean
     /** the saved sign-in has been looked at (before that, a signed-in member still looks signed out) */
     authReady?: boolean }
   setFilters: (patch: Partial<Filters>) => void
@@ -94,6 +104,8 @@ interface DataState {
   saveRoster: (change: RosterChange) => Promise<void>
   /** True when edits can be written: local mode, or cloud mode with a signed-in user. */
   canEdit: () => boolean
+  /** may add, change and remove albums: whoever can edit, plus the accounts an admin ticked 可編輯相簿 */
+  canEditAlbums: () => boolean
   setParams: (patch: Partial<StatParams>) => void
   loadCloud: () => Promise<void>
   setCloudUser: (user: User | null) => void
@@ -226,6 +238,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
   resetToSeed: () => { writeJSON(DATA_KEY, null); set({ base: STARTER, source: 'seed', importedAt: null, filters: DEFAULT_FILTERS }) },
   canEdit: () => { const { cloud } = get(); return !cloud.configured || (!!cloud.user && cloud.isEditor) },
+  canEditAlbums: () => { const { cloud } = get(); return !cloud.configured || (!!cloud.user && (cloud.isEditor || !!cloud.albumEditor)) },
   saveGame: async (edit) => {
     if (isPracticeId(edit.game.id)) throw new Error('練習比賽不會存檔')
     const { cloud, base } = get()
@@ -354,13 +367,13 @@ export const useDataStore = create<DataState>((set, get) => ({
       }, () => undefined)
       return
     }
-    set({ cloud: { ...get().cloud, user, isEditor: false, role: user ? undefined : null, access: null } })
+    set({ cloud: { ...get().cloud, user, isEditor: false, role: user ? undefined : null, access: null, albumEditor: false } })
     if (!user) return
     // the account must be the one bound to its listed email (a database without the security migration: email check)
     // a check started before a 邀請碼 was used may answer after it: never take write access back from the same account
     const settle = (role: Role | null, access: EditorAccess | null) => {
       const c = get().cloud, isEditor = canWrite(role)
-      if (c.user?.id === user.id && !(c.isEditor && !isEditor)) set({ cloud: { ...c, isEditor, role, access: role ? null : access } })
+      if (c.user?.id === user.id && !(c.isEditor && !isEditor)) { set({ cloud: { ...c, isEditor, role, access: role ? null : access } }); checkAlbumEditor(user.id, role) }
     }
     void claimEditor()
       .then(async (a) => (a === null ? settle((await fetchIsEditor(user.email)) ? 'admin' : null, 'not_listed') : settle(a === 'ok' ? await roleOfBound() : null, a)))
@@ -373,7 +386,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (a === null) return
     if (user.is_anonymous) { if (a === 'ok') set({ cloud: { ...get().cloud, user, isEditor: true, role: 'recorder', access: null } }); return }
     const role = a === 'ok' ? await roleOfBound() : null
-    if (get().cloud.user?.id === user.id) set({ cloud: { ...get().cloud, isEditor: canWrite(role), role, access: a === 'ok' ? null : a } })
+    if (get().cloud.user?.id === user.id) { set({ cloud: { ...get().cloud, isEditor: canWrite(role), role, access: a === 'ok' ? null : a } }); checkAlbumEditor(user.id, role) }
   },
   claimWithCode: async (code) => {
     const user = get().cloud.user
@@ -381,7 +394,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     const a = await claimEditor(code)
     if (a === null) return 'ok'
     const role = a === 'ok' ? await roleOfBound() : null
-    if (get().cloud.user?.id === user.id) set({ cloud: { ...get().cloud, isEditor: canWrite(role), role, access: a === 'ok' ? null : a } })
+    if (get().cloud.user?.id === user.id) { set({ cloud: { ...get().cloud, isEditor: canWrite(role), role, access: a === 'ok' ? null : a } }); checkAlbumEditor(user.id, role) }
     return a
   },
   albums: cloudConfigured ? [] : readLocalAlbums(),
@@ -393,7 +406,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   saveAlbum: async (a) => {
     const { cloud } = get()
     if (cloud.configured) {
-      if (!cloud.user || !cloud.isEditor) throw new Error(cloud.user ? '你的帳號不在紀錄員名單，無法寫入' : '請先登入才能修改雲端資料')
+      if (!cloud.user || !(cloud.isEditor || cloud.albumEditor)) throw new Error(cloud.user ? '你的帳號還不能編輯相簿，請管理者在帳號管理打開「可編輯相簿」' : '請先登入才能修改雲端資料')
       const saved = await saveCloudAlbum(a, cloud.user.email)
       set({ albums: [saved, ...get().albums.filter((x) => x.id !== saved.id)] })
       return
@@ -404,7 +417,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   deleteAlbum: async (id) => {
     const { cloud } = get()
     if (cloud.configured) {
-      if (!cloud.user || !cloud.isEditor) throw new Error('請先以紀錄員身分登入')
+      if (!cloud.user || !(cloud.isEditor || cloud.albumEditor)) throw new Error('你的帳號還不能編輯相簿')
       await deleteCloudAlbum(id)
     } else writeLocalAlbums(get().albums.filter((x) => x.id !== id))
     set({ albums: get().albums.filter((x) => x.id !== id) })

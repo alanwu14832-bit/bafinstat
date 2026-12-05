@@ -381,6 +381,9 @@ export async function fetchIsEditor(email: string | undefined | null): Promise<b
 
 /** The whole account list (only admins can read it; before the roles migration, every recorder), oldest first. */
 export async function listEditors(): Promise<Editor[]> {
+  // newest columns first; a database without a migration refuses the column, so fall back a step
+  const withAlbums = await supabase().from('editors').select('email, note, created_at, user_id, bound_at, invite_expires, role, albums').order('created_at')
+  if (!withAlbums.error) return (withAlbums.data ?? []) as Editor[]
   const withRole = await supabase().from('editors').select('email, note, created_at, user_id, bound_at, invite_expires, role').order('created_at')
   if (!withRole.error) return (withRole.data ?? []) as Editor[]
   const full = await supabase().from('editors').select('email, note, created_at, user_id, bound_at, invite_expires').order('created_at')
@@ -430,6 +433,20 @@ export async function addMember(email: string, role: Role, note: string): Promis
 export async function setMemberRole(email: string, role: Role): Promise<void> {
   const { error } = await supabase().rpc('set_member_role', { p_email: email.trim().toLowerCase(), p_role: role })
   if (error) throw new Error(missingFn(error, 'set_member_role') ? `資料庫還沒更新：請在 Supabase 執行 ${ROLES_MIGRATION}` : noCoach(error, role) ? NO_COACH : error.message)
+}
+// ---------------------------------------------------------------- 誰可以編輯相簿 (supabase/migrations/2026-12-05_album_editors.sql)
+export const ALBUM_EDITORS_MIGRATION = 'supabase/migrations/2026-12-05_album_editors.sql'
+/** Whether the signed-in account may add or change albums (recorders, admins and the accounts an admin ticked);
+ *  undefined on a database without that migration (then only recorders and admins can). */
+export async function fetchCanEditAlbums(): Promise<boolean | undefined> {
+  const { data, error } = await supabase().rpc('can_edit_albums')
+  if (error) { if (missingFn(error, 'can_edit_albums')) return undefined; throw new Error(error.message) }
+  return data === true
+}
+/** 可編輯相簿 on or off for one account (管理者 only). */
+export async function setMemberAlbums(email: string, on: boolean): Promise<void> {
+  const { error } = await supabase().rpc('set_member_albums', { p_email: email.trim().toLowerCase(), p_on: on })
+  if (error) throw new Error(missingFn(error, 'set_member_albums') ? `資料庫還沒更新：請在 Supabase 執行 ${ALBUM_EDITORS_MIGRATION}` : error.message)
 }
 /** New 邀請碼 for someone (forgot password, new account): their old account loses write access until it is used. */
 export async function resetEditor(email: string): Promise<string> {

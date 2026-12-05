@@ -138,9 +138,9 @@ describe('the game page', () => {
   })
 
   it('相簿 → 新增: a pasted video link turns the form into a video form, title included', () => {
-    const canEdit = useDataStore.getState().canEdit
-    useDataStore.setState({ canEdit: () => true })
-    onTestFinished(() => useDataStore.setState({ canEdit }))
+    const canEditAlbums = useDataStore.getState().canEditAlbums
+    useDataStore.setState({ canEditAlbums: () => true })
+    onTestFinished(() => useDataStore.setState({ canEditAlbums }))
     render(<MemoryRouter><PhotosPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: '新增相簿連結' }))
     expect(screen.getAllByText('新增相簿連結').length).toBeGreaterThan(1)

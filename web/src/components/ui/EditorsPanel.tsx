@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Copy, KeyRound, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import { Card } from './Card'
 import { Button } from './Button'
-import { Field, Input } from './Input'
+import { Checkbox, Field, Input } from './Input'
 import { Select } from './Select'
 import { Tabs } from './Tabs'
-import { addMember, listEditors, removeEditor, resetEditor, setMemberRole, type Role } from '../../data/supabase'
+import { addMember, listEditors, removeEditor, resetEditor, setMemberAlbums, setMemberRole, type Role } from '../../data/supabase'
 import { MEMBER_BATCH_MAX, checkEditorEmail, editorState, formatInviteCode, inviteMessage, readMemberList, type Editor, type MemberLine } from '../../data/editors'
 import { cx } from '../../lib/format'
 import { useDataStore } from '../../store/data'
@@ -68,6 +68,8 @@ export function EditorsPanel() {
   if (!show) return null
   // a database before the roles migration has no roles: everyone listed is a recorder there
   const rolesKnown = !!editors?.some((e) => e.role)
+  // 可編輯相簿 (2026-12-05): only once the album_editors migration added the column
+  const albumsKnown = !!editors?.some((e) => e.albums !== undefined)
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true); setMsg(null)
@@ -122,6 +124,10 @@ export function EditorsPanel() {
     if (!window.confirm(`把 ${target} 改成${ROLE_LABEL[next]}？`)) return
     void run(() => setMemberRole(target, next), `${target} 改成${ROLE_LABEL[next]}了`)
   }
+  const changeAlbums = (target: string, on: boolean) => {
+    if (busy) return
+    void run(() => setMemberAlbums(target, on), on ? `${target} 現在可以編輯相簿` : `${target} 不能再編輯相簿`)
+  }
 
   return (
     <Card title="帳號管理" subtitle="球員、教練登入看全部數據；紀錄員還能紀錄與修改；管理者還能管理帳號">
@@ -140,6 +146,9 @@ export function EditorsPanel() {
                 {rolesKnown && e.role && (mine
                   ? <span className="text-xs font-medium text-ink-2 px-2">{ROLE_LABEL[e.role]}</span>
                   : <Select size="sm" aria-label={`${e.email} 的身分`} value={e.role} disabled={busy} onChange={(ev) => changeRole(e.email, ev.target.value as Role)} options={ROLE_SHORT} className="w-[96px]" />)}
+                {albumsKnown && (e.role === 'player' || e.role === 'coach') && (
+                  <Checkbox label={<>可編輯相簿<span className="sr-only">（{e.email}）</span></>} checked={!!e.albums} onChange={(on) => changeAlbums(e.email, on)} className="px-1" />
+                )}
                 {!mine && e.user_id !== undefined && (
                   <Button size="sm" variant="ghost" icon={<KeyRound />} aria-label={`重發 ${e.email} 的邀請碼`} disabled={busy} onClick={() => reissue(e.email)}>重發邀請碼</Button>
                 )}
