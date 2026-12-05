@@ -189,6 +189,8 @@
   /* words over a photo: the dark theme's inks whatever the theme (the 球員 card with photos, its dialog's preview) */
   .on-photo {
     --bg: #111114;
+    /* the 看點 cards and the compare picker's list are glass in the card colour: the dark one here (light mode read white on white) */
+    --surface: #1c1c1e;
     --ink: #f5f5f7;
     --ink-2: #dcdce0;
     --muted: #b9b9bf;
