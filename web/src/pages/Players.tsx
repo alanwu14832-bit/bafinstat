@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useSearchParams } from 'react-router-dom'
@@ -9,8 +9,11 @@ import { useHistory } from '../hooks/useHistory'
 import { PlayerCareer } from '../components/ui/PlayerCareer'
 import { filterGames } from '../data/filters'
 import { opponentLabel } from '../data/intrasquad'
-import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Download, Pencil, Search, Smartphone, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Download, ImagePlus, Pencil, Search, Smartphone, X } from 'lucide-react'
 import { StoryDialog } from '../components/ui/StoryDialog'
+import { PlayerPhotoDialog } from '../components/ui/PlayerPhotoDialog'
+import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
+import { useAccess } from '../hooks/useAccess'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Section, SectionNav } from '../components/layout/SectionNav'
 import { activeFilterCount } from '../components/layout/FilterBar'
@@ -63,7 +66,7 @@ import { playerGamePAs } from '../data/playerView'
 import { paContexts, platoonRows } from '../data/splits'
 import { f2, f3, pct0, percentile, posLabel, shortDate } from '../lib/fmt'
 import { cx } from '../lib/format'
-import { PlayerBackdrop } from '../components/ui/PlayerArt'
+import { PlayerBackdrop, PlayerPhotoPlanes } from '../components/ui/PlayerArt'
 import { RollingNumber } from '../components/motion/RollingNumber'
 
 /** His plate appearances, plus the ones he ran for (代跑: the run and steals are his). */
@@ -180,6 +183,11 @@ export function PlayersPage() {
   const [editingRoster, setEditingRoster] = useState(false)
   const [showRegs, setShowRegs] = useState(false)
   const [story, setStory] = useState(false)
+  // 球員卡照片 (2026-12-05): 管理者 add them; everyone sees them
+  const [photoEdit, setPhotoEdit] = useState(false)
+  const photos = usePlayerPhotos()
+  const access = useAccess()
+  const cardWords = useRef<HTMLDivElement>(null)
   const [rosterView, setRosterView] = useState<'all' | 'reg'>('all')
   const base = useDataStore((st) => st.base)
   const filters = usePageFilters()
@@ -400,6 +408,10 @@ export function PlayersPage() {
   const tab: PlayerTab = tabParam === 'pitching' || tabParam === 'batting' || tabParam === 'career' ? tabParam : pit && (!bat || player?.primaryPos === 'P') ? 'pitching' : 'batting'
   const setTab = (t: PlayerTab) => setParams((prev) => { const n = new URLSearchParams(prev); n.set('tab', t); if (selected) n.set('player', selected); return n }, { replace: true })
   const stories = useMemo(() => (selected ? playerStories(selected, { dataset: s.dataset, summaries: s.summaries, batting: s.batting, pitching: s.pitching, params: statParams, history }) : []), [selected, s.dataset, s.summaries, s.batting, s.pitching, statParams, history])
+  // 球員卡照片: the card shows them where the player has any; the stories and the compare picker then sit under the photo
+  const photo = player ? photos.photos.get(player.name) : undefined
+  const lower = !!player && (stories.length > 0 || tab !== 'career')
+  const canPhoto = cloud.configured && access.level >= 3 && !access.pending
 
   // 成績卡: a share image of the numbers on screen, with the period and sample written on it
   const sharePlayer = () => {
@@ -507,11 +519,14 @@ export function PlayersPage() {
       {/* 球員卡: the player as the page's main character (jersey number, name, the three numbers that matter, his
           看點), with the homepage hero's glow. The name is the switcher: tap it to pick someone else. */}
       <Card id="p-card" className="overflow-hidden relative" bodyClassName="p-0">
-        <PlayerBackdrop number={player?.number} />
-        <div className="relative px-5 md:px-7 pt-4 md:pt-6 pb-4 md:pb-6 flex flex-col gap-4 md:gap-5">
+        {!photo && <PlayerBackdrop number={player?.number} />}
+        <div className="relative">
+        {/* (the card's body is inset 20px all round: the photo reaches past it to the card's edges) */}
+        {photo && player && <div className={cx('absolute -inset-x-5 -top-5', lower ? 'bottom-0' : '-bottom-5')}><PlayerPhotoPlanes photo={photo} number={player.number} playKey={player.name} text={cardWords} /></div>}
+        <div ref={cardWords} className={cx('relative px-5 md:px-7 pt-4 md:pt-6 flex flex-col gap-4 md:gap-5', lower ? 'pb-4 md:pb-5' : 'pb-4 md:pb-6', photo && 'sm:min-h-[340px] md:min-h-[400px] sm:justify-between')}>
           <div className="flex flex-col-reverse sm:flex-row sm:items-start gap-1 sm:gap-3">
             <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="roster-panel"
-              className="group flex items-center gap-3.5 md:gap-5 min-w-0 flex-1 text-left rounded-[var(--radius-sm)] -ml-1.5 pl-1.5 pr-2 py-1.5 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] cursor-pointer transition-colors motion-reduce:transition-none">
+              className={cx(photo && 'max-sm:mt-[176px]', 'group flex items-center gap-3.5 md:gap-5 min-w-0 flex-1 text-left rounded-[var(--radius-sm)] -ml-1.5 pl-1.5 pr-2 py-1.5 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] cursor-pointer transition-colors motion-reduce:transition-none')}>
               <span className="md:hidden flex"><PlateBadge size={56} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
               <span className="hidden md:flex"><PlateBadge size={76} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
               <span className="min-w-0">
@@ -523,7 +538,8 @@ export function PlayersPage() {
                 <span className="inline-flex items-center gap-1 mt-1.5 h-6 px-2 rounded-full bg-surface-2 text-[12px] font-medium text-ink-2 group-hover:bg-surface-3 group-hover:text-ink">{open ? '收合名單' : '換球員'}</span>
               </span>
             </button>
-            <div className="flex items-center justify-end gap-1 shrink-0 -mr-2 -mt-1 sm:m-0">
+            <div className={cx('flex items-center justify-end gap-1 shrink-0 -mr-2 -mt-1 sm:m-0', photo && 'self-end mr-0 mt-0 rounded-full p-0.5 bg-[color-mix(in_srgb,var(--surface)_82%,transparent)] backdrop-blur-sm')}>
+              {player && canPhoto && <Button variant="ghost" size="sm" icon={<ImagePlus />} onClick={() => setPhotoEdit(true)} title="放這位球員的背景照片和去背照片（只有管理者看得到這個按鈕）">照片</Button>}
               {player && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張成績圖，分享到 Instagram 限時動態（單場或本季）">限動</Button>}
               {player && (bat || pit) && <Button variant="ghost" size="sm" icon={<Download />} onClick={sharePlayer} title="下載這位球員的成績卡（PNG），標明期間與樣本">成績卡</Button>}
               <Button variant="ghost" aria-label="上一位" className="size-10 pointer-fine:size-9" icon={<ChevronLeft />} onClick={() => step(-1)} disabled={names.length < 2} />
@@ -542,13 +558,17 @@ export function PlayersPage() {
                   ))}
                 </dl>
               )}
-              <div className="flex gap-1.5 flex-wrap md:justify-end">
+              <div className={cx('flex gap-1.5 flex-wrap', !photo && 'md:justify-end')}>
                 {bat && <Badge>打者 {bat.g} 場・{bat.pa} 打席</Badge>}
                 {pit && <Badge>投手 {pit.ipDisplay} 局</Badge>}
                 {fld && <Badge>守備 {fld.positions.join(' / ')}</Badge>}
               </div>
             </div>
           )}
+        </div>
+        </div>
+        {lower && (
+        <div className="relative px-5 md:px-7 pb-4 md:pb-6 flex flex-col gap-4 md:gap-5">
           {player && stories.length > 0 && (
             <>
               <div className="text-[12px] font-semibold text-ink-2 tracking-[0.08em] -mb-1">{player.name} 的看點</div>
@@ -557,6 +577,7 @@ export function PlayersPage() {
           )}
           {player && tab !== 'career' && <ComparePicker names={comparable(tab)} selected={compareList} main={selected} onChange={setCompareList} max={MAX_COMPARE} roster={roster} />}
         </div>
+        )}
         <AnimatePresence initial={false}>
           {open && (
             <motion.div id="roster-panel" key="roster" initial={reduced ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={reduced ? undefined : { height: 0, opacity: 0 }}
@@ -736,6 +757,7 @@ export function PlayersPage() {
         </>
       )}
       {player && <StoryDialog open={story} onClose={() => setStory(false)} player={player.name} />}
+      {player && canPhoto && photoEdit && <PlayerPhotoDialog open onClose={() => setPhotoEdit(false)} player={player.name} number={player.number} />}
     </>
   )
 }

@@ -351,6 +351,8 @@ export async function pushRoster(players: Player[], renames: Record<string, stri
     fail('守備紀錄', (await sb.from('fielding_lines').update({ player: to }).eq('player', from)).error)
     for (const col of ['winning_pitcher', 'losing_pitcher', 'save_pitcher']) fail('比賽清單', (await sb.from('games').update({ [col]: to }).eq(col, from)).error)
     fail('球員名單', (await sb.from('players').delete().eq('name', from)).error)
+    // 球員卡照片 follow the name (nothing to move before 2026-12-05_player_photos.sql, or for anyone but an admin)
+    await sb.from('player_photos').update({ player: to }).eq('player', from)
   }
   if (players.length) fail('球員名單', (await sb.from('players').upsert(players.map(toPlayerRow), { onConflict: 'name' })).error)
   if (removed.length) fail('球員名單', (await sb.from('players').delete().in('name', removed)).error)
@@ -603,6 +605,39 @@ export async function upsertAlbum(row: Omit<AlbumRow, 'created_at' | 'updated_at
 export async function deleteAlbumRow(id: string) {
   const { error } = await supabase().from('albums').delete().eq('id', id)
   if (error) throw new Error(error.message)
+}
+
+// ---------------------------------------------------------------- 球員卡照片 (2026-12-05, data/playerPhotos.ts)
+export interface PlayerPhotoRow { player: string; bg: string | null; fg: string | null; look: unknown; updated_at: string }
+const PHOTO_BUCKET = 'player-photos'
+const photosMissing = (e: PgError | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /player_photos/.test(e.message))
+const photosError = (e: { message: string }) => new Error(/row-level security|permission denied|Unauthorized|not authorized/i.test(e.message) ? '只有管理者可以改球員照片' : /player_photos|Bucket not found/i.test(e.message) ? '球員照片需要管理員先在 Supabase 執行 supabase/migrations/2026-12-05_player_photos.sql' : e.message)
+/** Returns null when the player_photos table does not exist yet (the migration has not been run). */
+export async function fetchPlayerPhotos(): Promise<PlayerPhotoRow[] | null> {
+  const { data, error } = await supabase().from('player_photos').select('player, bg, fg, look, updated_at')
+  if (error) { if (photosMissing(error)) return null; throw new Error(error.message) }
+  return (data ?? []) as PlayerPhotoRow[]
+}
+/** The public address of a file in the bucket. */
+export function playerPhotoUrl(path: string): string {
+  return supabase().storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl
+}
+export async function uploadPlayerPhoto(path: string, file: Blob): Promise<void> {
+  const { error } = await supabase().storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false })
+  if (error) throw photosError(error)
+}
+export async function savePlayerPhotoRow(row: { player: string; bg: string | null; fg: string | null; look: unknown }): Promise<void> {
+  const { error } = await supabase().from('player_photos').upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'player' })
+  if (error) throw photosError(error)
+}
+export async function deletePlayerPhotoRow(player: string): Promise<void> {
+  const { error } = await supabase().from('player_photos').delete().eq('player', player)
+  if (error) throw photosError(error)
+}
+/** Files no row points at any more; a file that will not go stays behind unseen (never an error to show). */
+export async function removePlayerPhotoFiles(paths: string[]): Promise<void> {
+  if (!paths.length) return
+  try { await supabase().storage.from(PHOTO_BUCKET).remove(paths) } catch { /* left behind */ }
 }
 
 // ---------------------------------------------------------------- tournament registration lists (報名名單)

@@ -226,6 +226,18 @@ A database change needs a migration in both repos, and the user must run it in b
   `src/test/sprayPct.test.tsx`.
 - 帳號對應球員 (2026-12-04, opening 球員 on the signed-in player's own page, `editors.player` / `2026-12-04_member_player.sql`): **the 校隊's and
   霸龍's sites only** — built here too, then taken back out the next day at the user's word 「系隊不用這項功能」. Do not port it here.
+- 球員卡照片 (2026-12-05, the user's ask, layout 「A 景深海報」 from a canvas of three; all three sites): per player a background photo
+  and a cut-out front photo on the 球員 card. `player_photos` (player, bg, fg = paths, `look` jsonb) + the public Storage bucket
+  `player-photos` (`2026-12-05_player_photos.sql`; anyone reads, `is_admin()` writes; the storage part is skipped where there is
+  no storage schema, as in the permission test). `data/playerPhotos.ts` (`PhotoLook`, `cleanLook`, `encodePhoto` → WebP within
+  1920 / 1400 px, `hasTransparency`: a cut-out PNG is used as it is), `hooks/usePlayerPhotos` (read once, `refreshPlayerPhotos`
+  after a save; `missing` before the migration), `components/ui/PlayerPhotoDialog.tsx` (管理者 only, the 「照片」 button on the
+  card: 自動去背 / 手動修邊 / 「用背景照片去背」, sliders, a 電腦／手機 preview; 儲存 uploads new files under fresh names and removes
+  the replaced ones) and `PlayerPhotoPlanes` in PlayerArt.tsx (background, its dark, `.pcard-fade` into the card, the number,
+  the player; from sm the photo fills the card's top block reaching past its 20px body inset, on a phone a 300px band; the
+  entrance waits for the pictures (≤ 1.5 s), then background out of a blur, number up, player up, words in, with the Web
+  Animations API; `--hp` parallax; still under reduced motion). The stories and the compare picker sit below the photo block.
+  A renamed player keeps his photos (`pushRoster`). `src/test/playerPhotos.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
