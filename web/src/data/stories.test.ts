@@ -70,6 +70,17 @@ describe('數據故事：個人', () => {
     const s = playerStories('丁', input(season([[3, 1], [4, 2], [5, 0]])), 5)
     expect(s.find((x) => x.id === 'era')).toMatchObject({ kicker: '防禦率隊內最佳', text: '投 9.0 局' })
   })
+  it('a pitcher gets up to three of his top-3 places (2026-12-05), and the fastest pitch among the team', () => {
+    const ds = season([[3, 1], [4, 2], [5, 0]])
+    const g = ds.games[0].id
+    const pitching = ds.pitching.map((r, i) => (r.pitcher === '丁' && i === 0 ? { ...r, pitches: ['S', 'S', 'S'], result: '三振', speeds: [131, null, 128] } : r))
+      .concat({ ...pit(g, '戊', '三振'), pitches: ['S', 'S', 'S'], speeds: [118, 120, 119] })
+    const s = playerStories('丁', input({ ...ds, pitching }), 3)
+    expect(s).toHaveLength(3)
+    expect(s.every((x) => /隊內/.test(x.kicker))).toBe(true)
+    const all = playerStories('丁', input({ ...ds, pitching }), 10)
+    expect(all.find((x) => x.id === 'velo')).toMatchObject({ kicker: '最快球速隊內第一', figure: '131', text: 'km/h' })
+  })
 })
 
 describe('突破僵局 runners are no at bats', () => {

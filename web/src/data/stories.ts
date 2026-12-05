@@ -5,6 +5,7 @@
  * appearances / innings, a hot streak needs at-bats behind it.
  */
 import { minOutsPitched, minPlateAppearances } from './qualify'
+import { speedSummary } from './speeds'
 import { battingLines, finishedSummaries, isHitResult, NON_AB_RESULTS, pitchingLines, type BattingLine, type GameSummary, type PitchingLine } from './stats'
 import type { BattingPA, Dataset, PitchingPA, Player, StatParams } from './types'
 import { DEFAULT_PARAMS, isPA } from './types'
@@ -205,6 +206,12 @@ export function teamStories({ dataset, summaries, batting, pitching, params = DE
 }
 
 /** Up to `max` sentences about one player, from the same slice the player page shows. */
+function groupBy<T>(rows: ReadonlyArray<T>, key: (r: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>()
+  for (const r of rows) { const k = key(r); const a = m.get(k); if (a) a.push(r); else m.set(k, [r]) }
+  return m
+}
+
 export function playerStories(name: string, { dataset, summaries, batting, pitching, params = DEFAULT_PARAMS, history }: StoryInput, max = 3): Story[] {
   const h = liveHistory(history, summaries)
   const out: Story[] = []
@@ -258,9 +265,42 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
   if (p && p.outs >= 9) {
     const qp = qualifiedPitchers(pl, games)
     const isQ = qp.some((l) => l.name === name)
-    const betterEra = qp.filter((l) => l.era !== null && p.era !== null && l.era < p.era).length
-    if (isQ && p.era !== null && betterEra === 0) add({ id: 'era', kicker: '防禦率隊內最佳', figure: f2(p.era), tone: 'good', text: `投 ${p.ipDisplay} 局` })
-    else add({ id: 'ip', kicker: '投球', figure: p.ipDisplay, tone: 'neutral', text: `${p.g} 場登板，${p.k} 次三振` })
+    // 2026-12-05 (the user: the bigger card holds about three): a pitcher's top-3 places in the team, like a batter's —
+    // only where he is among the best (good news only), ranked among the pitchers who reach 規定局數
+    const placed: Array<{ id: string; kicker: string; r: number; fig: string; note: string }> = []
+    if (isQ) {
+      const rank = (key: (l: PitchingLine) => number | null, dir: 'max' | 'min') => {
+        const v = key(p)
+        if (v === null) return null
+        return qp.filter((l) => key(l) !== null && (dir === 'max' ? key(l)! > v : key(l)! < v)).length + 1
+      }
+      const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`)
+      const list: Array<{ id: string; label: string; dir: 'max' | 'min'; key: (l: PitchingLine) => number | null; fig: string; note: string }> = [
+        { id: 'era', label: '防禦率', dir: 'min', key: (l) => l.era, fig: f2(p.era), note: `投 ${p.ipDisplay} 局` },
+        { id: 'whip', label: 'WHIP', dir: 'min', key: (l) => l.whip, fig: f2(p.whip), note: `${p.h} 安 ${p.bb} 保送` },
+        { id: 'pk', label: '三振', dir: 'max', key: (l) => l.k, fig: String(p.k), note: `${p.bf} 位打者` },
+        { id: 'pkpct', label: '三振率', dir: 'max', key: (l) => l.kPct, fig: pct(p.kPct), note: `${p.bf} 位打者 ${p.k} 次三振` },
+        { id: 'pbb', label: '保送率', dir: 'min', key: (l) => l.bbPct, fig: pct(p.bbPct), note: `${p.bf} 位打者 ${p.bb} 次保送` },
+        { id: 'oppavg', label: '被打擊率', dir: 'min', key: (l) => l.oppAvg, fig: f3(p.oppAvg), note: `${p.ab} 打數 ${p.h} 安` },
+      ]
+      for (const x of list) {
+        const r = rank(x.key, x.dir)
+        if (r === null || r > 3) continue
+        const low = x.dir === 'min' && x.id !== 'era' && x.id !== 'whip'
+        const word = x.id === 'era' || x.id === 'whip' ? (r === 1 ? '隊內最佳' : `隊內第 ${r}`) : low ? (r === 1 ? '隊內最低' : `隊內第 ${r} 低`) : (r === 1 ? '隊內最多' : `隊內第 ${r}`)
+        placed.push({ id: x.id, kicker: `${x.label}${x.id === 'pkpct' && r === 1 ? '隊內最高' : word}`, r, fig: x.fig, note: x.note })
+      }
+    }
+    // the fastest pitch, against every pitcher with a measured one
+    const fastest = new Map<string, number>()
+    for (const [who, rows] of groupBy(pitching, (r) => r.pitcher)) { const sp = speedSummary(rows); if (sp) fastest.set(who, sp.max) }
+    const mineMax = fastest.get(name)
+    if (mineMax !== undefined && fastest.size >= 2) {
+      const r = [...fastest.values()].filter((v) => v > mineMax).length + 1
+      if (r <= 3) placed.push({ id: 'velo', kicker: r === 1 ? '最快球速隊內第一' : `最快球速隊內第 ${r}`, r, fig: String(mineMax), note: 'km/h' })
+    }
+    for (const x of placed.sort((a, b) => a.r - b.r)) add({ id: x.id, kicker: x.kicker, figure: x.fig, tone: x.r === 1 ? 'good' : 'neutral', text: x.note })
+    if (!placed.length) add({ id: 'ip', kicker: '投球', figure: p.ipDisplay, tone: 'neutral', text: `${p.g} 場登板，${p.k} 次三振` })
   }
   return out
 }
