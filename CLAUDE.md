@@ -297,6 +297,8 @@ A database change needs a migration in both repos, and the user must run it in b
   pages/Overview.tsx; `teamStories` keeps its own sentence) since the squares and the 最近一場 pill already give the last game;
   the desktop sidebar's menu scrolls inside the sidebar (`min-h-0 overflow-y-auto`) — the 紀錄員／管理者 menu on a screen
   under ~830 px tall used to squash the brand and push 收合側邊欄 off the bottom.
+  A chart is a keyboard stop (recharts' arrow-key layer): index.css keeps no ring for a tap (`:focus`) and draws one for the
+  keyboard (`.recharts-surface:focus-visible`).
   球員 loads `RosterEditor` lazily (it reads Excel: data/rosterImport → xlsx, 160 KB gzipped, used to come with the page for
   every reader). Measured after (emulated 4G, 4× CPU, 系隊 總覽 on a phone): first paint did not move (3.9 s) — it waits for the
   entry bundle (index 211 KB + common 106 KB gzipped), not the fonts; splitting that is the next step if speed matters.
