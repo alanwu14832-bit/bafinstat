@@ -5,10 +5,12 @@ import { Skeleton } from './components/ui/Skeleton'
 import { PageErrorBoundary } from './components/layout/PageErrorBoundary'
 import { RequireCoach, RequireLevel } from './components/layout/Gate'
 import { ARCHIVE } from './config/archive'
+import { useDataStore } from './store/data'
 
 // Each page is its own file to download (the charts, the Excel reader and the recording screen are big), so the first
-// page opens sooner. Shortly after the site opens every page is fetched in the background, so moving to another page —
-// even after the signal drops at the field — does not wait for the network.
+// page opens sooner. Shortly after the site opens the other pages are fetched in the background, so moving to another
+// page — even after the signal drops at the field — does not wait for the network: a reader gets the pages a reader
+// opens, a 紀錄員／管理者 (or a site without a cloud) every page (STAFF_PAGES: the recording screen, the Excel reader…).
 const PAGES = {
   overview: () => import('./pages/Overview'), batting: () => import('./pages/Batting'), pitching: () => import('./pages/Pitching'),
   fielding: () => import('./pages/Fielding'), players: () => import('./pages/Players'), games: () => import('./pages/Games'),
@@ -47,14 +49,24 @@ const CheatSheetPage = page(PAGES.cheatSheet, 'CheatSheetPage')
 const RecordsPage = page(PAGES.records, 'RecordsPage')
 const PrintPage = page(PAGES.print, 'PrintPage')
 
-/** Fetch every page in the background once the first one has had its turn. */
+/** Pages only 紀錄員 and 管理者 open: a reader's phone does not download them ahead of time. */
+const STAFF_PAGES: ReadonlySet<string> = new Set(['lineup', 'record', 'import', 'versions', 'accounts', 'cheatSheet', 'print'])
+
+/**
+ * Fetch the other pages in the background once the first one has had its turn: every page for the people who record
+ * (they lose the signal at the field), the reader pages for everyone else, and nothing ahead of time for a reader who
+ * asked the browser to save data.
+ */
 function usePrefetchPages() {
+  const staff = useDataStore((s) => !s.cloud.configured || s.cloud.role === 'recorder' || s.cloud.role === 'admin')
   useEffect(() => {
-    const all = () => { for (const load of Object.values(PAGES)) void load().catch(() => undefined) }
+    const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
+    if (!staff && saver) return
+    const all = () => { for (const [key, load] of Object.entries(PAGES)) if (staff || !STAFF_PAGES.has(key)) void load().catch(() => undefined) }
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
     const t = window.setTimeout(() => (idle ? idle(all, { timeout: 4000 }) : all()), 1500)
     return () => window.clearTimeout(t)
-  }, [])
+  }, [staff])
 }
 
 /** While a page's file arrives (only the first time, usually a blink): the shape of a page. */

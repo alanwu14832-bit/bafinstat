@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatNumber, signed, type NumberFormat } from '../../lib/format'
@@ -41,6 +41,7 @@ export interface StatTileProps {
  */
 export function StatTile({ label, value, format = 'int', display, delta, deltaFormat, deltaLabel, invertDelta, icon, note, compact, to, toLabel, count, className }: StatTileProps) {
   const text = display ?? formatNumber(value, format)
+  const [keyed, setKeyed] = useState(false)
   const good = delta !== undefined && (invertDelta ? delta < 0 : delta > 0)
   const bad = delta !== undefined && (invertDelta ? delta > 0 : delta < 0)
   const deltaText =
@@ -50,9 +51,11 @@ export function StatTile({ label, value, format = 'int', display, delta, deltaFo
     <div className={cx('stat-cell @container group relative bg-surface rounded-[var(--radius-sm)] shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-2 min-w-0', to && 'lift', className)}>
       {/* The whole tile is the link, laid over the content; the label sits above it so tapping the label
           still opens its explanation instead of leaving the page. */}
-      {to && <Link to={to} aria-label={`${label} ${text}，${toLabel ?? '看詳細'}`} className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-offset-2" />}
+      {to && <Link to={to} aria-label={`${label} ${text}，${toLabel ?? '看詳細'}`} className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-offset-2"
+        onFocus={(e) => setKeyed(e.currentTarget.matches(':focus-visible'))} onBlur={() => setKeyed(false)} />}
       <div className="flex items-center justify-between gap-2">
-        <span className="relative z-[2] text-xs text-muted font-medium truncate"><StatHint label={label}>{label}</StatHint></span>
+        {/* a linked tile is one keyboard stop: the link, whose focus opens the label's explanation */}
+        <span className="relative z-[2] text-xs text-muted font-medium truncate"><StatHint label={label} tab={!to} show={keyed}>{label}</StatHint></span>
         {icon && <span className="text-muted [&>svg]:size-3.5">{icon}</span>}
         {to && <span className="inline-flex items-center gap-0.5 shrink-0 text-muted">{toLabel && <span className="hidden @[13rem]:inline text-[11px]">{toLabel}</span>}<ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60 transition-[translate,opacity] duration-[var(--dur-base)] group-hover:opacity-100 group-hover:translate-x-0.5" /></span>}
       </div>

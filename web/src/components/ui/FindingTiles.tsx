@@ -1,6 +1,5 @@
 import type { Finding, Rail } from '../../data/findings'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
-import { Badge } from './Badge'
 import { cx } from '../../lib/format'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -36,7 +35,7 @@ export function FindingTiles({ title = '重點', items, id, note }: { title?: st
         {items.map((f) => {
           const body = (
             <>
-              <span className="flex items-center justify-between gap-2"><Badge variant="accent">{f.tag}</Badge>{(f.to || f.onPick || f.href) && <span className="text-[12px] text-muted">{f.hint ?? '看圖 ↓'}</span>}</span>
+              <span className="flex items-center justify-between gap-2"><span className="text-[12px] font-medium text-accent-text">{f.tag}</span>{(f.to || f.onPick || f.href) && <span className="text-[12px] text-muted">{f.hint ?? '看圖 ↓'}</span>}</span>
               {f.name && <span className="font-display text-[20px] text-ink leading-tight font-bold">{f.name}</span>}
               <span className="figure-body text-[32px] font-bold text-ink leading-none">{f.figure}{f.unit && <span className="text-[14px] font-medium text-ink-2 ml-1.5" >{f.unit}</span>}</span>
               {f.rail && <Ruler rail={f.rail} />}

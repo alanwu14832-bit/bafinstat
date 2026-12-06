@@ -40,8 +40,9 @@ export function HintCard({ hint, anchor, open, id }: { hint: Hint; anchor: HTMLE
 /**
  * Wraps a stat label. If the glossary knows the label (or `hint` is given), hovering shows the card and the
  * label gets a faint dotted underline as the affordance. Unknown labels render unchanged.
+ * `tab={false}`: not a keyboard stop of its own (a tile that is one link: the link's focus opens the card through `show`).
  */
-export function StatHint({ label, hint, children, className }: { label?: unknown; hint?: Hint | null; children?: ReactNode; className?: string }) {
+export function StatHint({ label, hint, children, className, tab = true, show: shown = false }: { label?: unknown; hint?: Hint | null; children?: ReactNode; className?: string; tab?: boolean; show?: boolean }) {
   const h = hint ?? hintFor(label ?? children)
   const ref = useRef<HTMLSpanElement>(null)
   const [open, setOpen] = useState(false)
@@ -53,11 +54,11 @@ export function StatHint({ label, hint, children, className }: { label?: unknown
   if (!h) return <>{children ?? (typeof label === 'string' ? label : null)}</>
   return (
     <>
-      <span ref={ref} tabIndex={0} aria-describedby={open ? id : undefined} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onTouchStart={() => (open ? hide() : show())}
-        className={cx('underline decoration-dotted decoration-[color-mix(in_srgb,currentColor_45%,transparent)] underline-offset-[3px] cursor-help rounded-[2px] outline-none focus-visible:decoration-solid', className)}>
+      <span ref={ref} tabIndex={tab ? 0 : undefined} aria-describedby={open || shown ? id : undefined} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onTouchStart={() => (open ? hide() : show())}
+        className={cx('underline decoration-dotted decoration-[color-mix(in_srgb,currentColor_45%,transparent)] underline-offset-[3px] cursor-help rounded-[2px] focus-visible:decoration-solid', className)}>
         {children ?? (typeof label === 'string' ? label : null)}
       </span>
-      <HintCard hint={h} anchor={ref.current} open={open} id={id} />
+      <HintCard hint={h} anchor={ref.current} open={open || shown} id={id} />
     </>
   )
 }

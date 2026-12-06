@@ -106,7 +106,7 @@ function NavList({ collapsed, reduced }: NavListProps) {
 
 function Brand({ collapsed, reduced }: { collapsed: boolean; reduced: boolean }) {
   return (
-    <div className="flex items-center h-14 pl-[15px] pr-3 mx-3 overflow-hidden whitespace-nowrap">
+    <div className="flex items-center h-14 shrink-0 pl-[15px] pr-3 mx-3 overflow-hidden whitespace-nowrap">
       <span className="-ml-1 inline-flex"><TeamLogo size={30} /></span>
       <motion.div
         className="ml-2.5 leading-none min-w-0"
@@ -151,7 +151,8 @@ export function Sidebar() {
       style={{ width }}
     >
       <Brand collapsed={collapsed} reduced={reduced} />
-      <nav aria-label="主選單" className="flex-1 overflow-visible pt-2 pb-4">
+      {/* a long menu (紀錄員／管理者) on a short screen scrolls here; it used to squash the brand and run off the bottom */}
+      <nav aria-label="主選單" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pt-2 pb-4">
         <NavList collapsed={collapsed} reduced={reduced} />
       </nav>
       <SidebarAccount collapsed={collapsed} reduced={reduced} />

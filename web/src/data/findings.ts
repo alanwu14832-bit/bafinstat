@@ -49,7 +49,7 @@ export function overviewFindings({ summaries, summary }: OverviewInput): Finding
     const last = done.slice(-5)
     const w = last.filter((s) => s.result === 'W').length, l = last.filter((s) => s.result === 'L').length
     const rs = last.reduce((a, s) => a + s.runsUs, 0)
-    if (w > l) out.push({ tag: '近況', name: `最近 ${last.length} 場`, figure: `${w} 勝 ${l} 敗`, rail: { lo: 0, hi: 1, value: w / last.length, ...(summary.winPct !== null ? { avg: summary.winPct } : {}) }, facts: [t('得 '), b(String(rs)), t(' 分'), ...(summary.winPct !== null ? [t('・全季勝率 '), b(pct0(summary.winPct))] : [])] })
+    if (w > l) out.push({ tag: '近況', name: `最近 ${last.length} 場`, figure: `${w} 勝 ${l} 敗${last.length - w - l ? ` ${last.length - w - l} 和` : ''}`, rail: { lo: 0, hi: 1, value: w / last.length, ...(summary.winPct !== null ? { avg: summary.winPct } : {}) }, facts: [t('得 '), b(String(rs)), t(' 分'), ...(summary.winPct !== null ? [t('・全季勝率 '), b(pct0(summary.winPct))] : [])] })
   }
   if (summary.games >= 3 && summary.runsPerGame !== null && summary.runsAllowedPerGame !== null && summary.runsPerGame >= summary.runsAllowedPerGame) {
     const big = done.filter((s) => s.runsUs >= 10).length
