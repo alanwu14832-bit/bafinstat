@@ -276,6 +276,11 @@ A database change needs a migration in both repos, and the user must run it in b
   thing — 我隊 (not 我方／本隊), 紀錄 for the noun and the verb (紀錄員, 紀錄我隊投手球速), 還沒／還沒有 (not 尚未／尚無), 杯賽 (the Excel
   column's spelling; not 盃賽), 占 (not 佔), 點一下 (not 點擊), 沒辦法／不能／讀不出來 where 無法 reads stiff, 就好／就可以 (not 即可), a
   colon or a full stop instead of ——. No mainland wording and no stock phrases were found; keep it that way.
+  Same day (the user: 「減少網站文字敘述」; all three sites): the ⓘ notes, page descriptions and empty states on the reader pages
+  (總覽／打擊／投球／守備／球員／比賽／即時比分／賽前近況／投手休息表／相簿 and the chart cards) say only what cannot be seen by looking —
+  a legend, a threshold, a formula, what is left out — with no 「點一下看…」 line and no restating of the title. The win-probability
+  caveat (「描述這場發生了什麼，不代表預測能力」) stays: `winProb.test.tsx` asks for it. The screens people operate (紀錄比賽, 修改資料,
+  先發陣容, 資料匯入, 帳號管理) and 使用指南 keep their instructions.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

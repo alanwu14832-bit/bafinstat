@@ -125,7 +125,7 @@ export function LivePage() {
   if (!live) {
     return (
       <>
-        <PageHeader title="即時比分" description="紀錄員在「紀錄比賽」逐球輸入時，這一頁會每 5 秒自動更新，不需登入。" />
+        <PageHeader title="即時比分" description="每 5 秒自動更新，不用登入。" />
         <IdleCard error={error} next={nextGame} last={lastFinal} />
       </>
     )

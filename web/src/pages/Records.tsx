@@ -76,7 +76,7 @@ export function RecordsPage() {
     return (
       <>
         <PageHeader title="紀錄簿" description={description} />
-        <Card><EmptyState title="還沒有比賽紀錄" description="紀錄比賽或匯入總表之後，這裡會列出單場、單季、生涯的最佳紀錄。" /></Card>
+        <Card><EmptyState title="還沒有比賽紀錄" description="紀錄比賽或匯入總表後顯示" /></Card>
       </>
     )
   }

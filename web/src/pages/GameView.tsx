@@ -361,7 +361,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const shareText = useMemo(() => gameShareText({ teamName: TEAM_NAME, summary: current, recap, url: shareLink, videos: media.videos, issues: issues.length }), [current, recap, shareLink, media.videos, issues.length])
   const boxToggle = <Tabs size="sm" aria-label="打擊顯示方式" value={boxView} onChange={pickBoxView} items={BOX_VIEWS} />
   const batCard = boxView === 'grid'
-    ? <Card title="打擊" subtitle="逐局表：每一格是那一局的打席；點球員看個人檔案" action={boxToggle} flush><InningGrid sheet={sheetUs} side="bat" stat={statUs} onName={(n) => openPlayer({ name: n })} /></Card>
+    ? <Card title="打擊" subtitle="每一格是那一局的打席" action={boxToggle} flush><InningGrid sheet={sheetUs} side="bat" stat={statUs} onName={(n) => openPlayer({ name: n })} /></Card>
     : <Card title="打擊" subtitle="點球員看個人檔案" action={boxToggle} flush><DataTable columns={boxBat} rows={boxBatRows} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
   const pitCard = <Card title="投球" subtitle={canEdit && !current.game.isDemo ? '依上場順序；刺殺／助殺依打席推定，可到「修改資料 → 守備」修正' : '依上場順序'} flush><DataTable columns={boxPit} rows={boxP} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
   const oppCard = (
@@ -517,7 +517,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
                   </div>
                 </Card>
                 {keys.length > 0 && (
-                  <Card title="本場關鍵 5 打席" subtitle="依獲勝機率變化排序；點一下看那半局的逐球。描述這場發生了什麼，不代表預測能力。">
+                  <Card title="本場關鍵 5 打席" subtitle="依獲勝機率變化排序。描述這場發生了什麼，不代表預測能力。">
                     <KeyPlays events={keys} rows={{ bat: pbpBat, pit: pbpPit }} onPick={pickEvent} />
                   </Card>
                 )}

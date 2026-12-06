@@ -22,8 +22,8 @@ export function WorkloadCard({ rows, onPick, onGame, onSeason, id, className }: 
   return (
     <Card id={id} title="誰投了多少" className={className}
       subtitle={seasonal
-        ? '長條是這段期間的用球數，跨了不只一季，每一段是一季（點一段只看那一季，點名字看投手）；用球數不含沒記球數的打席'
-        : '長條是整季用球數，每一段是一場（點一段看那場，點名字看投手）；用球數不含沒記球數的打席'}>
+        ? '長條是用球數，每一段是一季；不含沒記球數的打席'
+        : '長條是用球數，每一段是一場；不含沒記球數的打席'}>
       {rows.length === 0 ? <EmptyState title="還沒有投球紀錄" /> : (
         <>
           <div className="figure-body" role="list" aria-label={seasonal ? '每位投手各季用球數' : '每位投手整季用球數'}>

@@ -43,7 +43,7 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
   const sel = val(shown) > 0 || picked ? stats[shown] : null
   const unit = METRICS.find((m) => m.value === metric)!.unit
   return (
-    <Card id={id} title="球場上的失誤" className={className} subtitle="每個守位依失誤（或守備機會）上色，顏色越深越多；點一個守位看守過的人和哪幾場出了失誤"
+    <Card id={id} title="球場上的失誤" className={className} subtitle="依失誤（或守備機會）上色，顏色越深越多"
       action={<div role="group" aria-label="球場上色依據" className="inline-flex rounded-full bg-surface-2 p-0.5">{METRICS.map((m) => <button key={m.value} type="button" aria-pressed={metric === m.value} onClick={() => setMetric(m.value)} className={cx('tap-44 h-8 px-3 rounded-full text-[13px] cursor-pointer', metric === m.value ? 'bg-surface text-ink font-semibold shadow-[var(--shadow-card)]' : 'text-ink-2 hover:text-ink')}>{m.text}</button>)}</div>}>
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-x-8 gap-y-4 items-start">
         <svg role="group" aria-label={`各守位${METRICS.find((m) => m.value === metric)!.text}：${FIELD_POS.map((p) => `${POS_WORD[p]} ${val(p)}`).join('、')}`} viewBox="0 6 200 157" className="w-full h-auto block figure-body">

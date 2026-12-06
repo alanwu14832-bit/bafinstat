@@ -63,7 +63,7 @@ export function PlayerCareer({ h, name, onPickSeason }: { h: HistoryIndex; name:
   const upcoming = useMemo(() => upcomingMilestones(h, name), [h, name])
   const reached = useMemo(() => reachedMilestones(h, name).reverse(), [h, name])
 
-  if (!bat && !pit) return <Card><EmptyState compact title="還沒有比賽紀錄" description="這位球員還沒有出賽紀錄；紀錄簿和生涯數據會從第一場開始累計。" /></Card>
+  if (!bat && !pit) return <Card><EmptyState compact title="還沒有比賽紀錄" /></Card>
 
   const best = (key: string) => bests.find((b) => b.key === key)
   const tile = (key: string, label: string, display?: (v: number) => string): ReactNode => {

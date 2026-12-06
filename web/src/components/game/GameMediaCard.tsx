@@ -82,7 +82,7 @@ export function GameMediaCard({ gameId, canEdit }: { gameId: string; canEdit: bo
     )
   }
   return (
-    <Card id="game-media" title="照片與影片" subtitle="整場比賽的影片與相簿連結，點「開啟」會在新分頁打開"
+    <Card id="game-media" title="照片與影片"
       action={canEdit && supported ? (
         <>
           <Button variant="ghost" size="sm" icon={<Plus />} onClick={() => setForm({ kind: 'video' })}>比賽影片</Button>
@@ -96,7 +96,7 @@ export function GameMediaCard({ gameId, canEdit }: { gameId: string; canEdit: bo
           {videos.map((a) => row(a, 'video'))}
           {photos.map((a) => row(a, 'photo'))}
         </ul>
-      ) : <p className="text-[13px] text-muted">這場還沒有影片或相簿連結。影片可以上傳到 YouTube（設成不公開）或 Google Drive，再按「＋ 比賽影片」貼上連結。</p>}
+      ) : <p className="text-[13px] text-muted">這場還沒有影片或相簿連結。</p>}
     </Card>
   )
 }

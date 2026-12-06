@@ -88,7 +88,7 @@ function FormCard({ rows, recent, onRecent, games }: { rows: FormRow[]; recent: 
   const span = games.length ? `${md(games[0].date)}–${md(games[games.length - 1].date)}` : '—'
   return (
     <Card title="我隊近況" flush
-      subtitle={`近 ${recent} 場（${span}）和本季的 OPS。近況比本季高 0.150 以上是「手感熱」、低 0.150 以上是「手感冷」（近況至少 ${PREGAME_SMALL * 2} 個打席）；對左投／對右投是本季打擊率（打席）。`}
+      subtitle={`近 ${recent} 場（${span}）和本季的 OPS；差 0.150 以上標手感熱／冷（近況至少 ${PREGAME_SMALL * 2} 個打席）。對左投／對右投是本季打擊率（打席）。`}
       action={<Segmented label="近況看幾場" value={recent} onChange={onRecent} options={RECENT_CHOICES.map((n) => ({ value: n, text: `近 ${n} 場` }))} />}>
       {rows.length ? (
         <div className="px-5 pb-4">
@@ -133,7 +133,7 @@ function FormCard({ rows, recent, onRecent, games }: { rows: FormRow[]; recent: 
 function TimelineCard({ rows, idle, date }: { rows: TimelineRow[]; idle: string[]; date: string }) {
   const dates = rows[0]?.cells.map((c) => c.date) ?? []
   return (
-    <Card title="投手可用度" subtitle={`近 14 天每天的球數和建議休息日，最右邊是比賽日（${mdWeek(date)}）。依投手休息表的規則，只是提醒，不會擋住換投；只算這場之前的出賽。`}
+    <Card title="投手可用度" subtitle={`近 14 天每天的球數和建議休息日，最右邊是比賽日（${mdWeek(date)}）。只算這場之前的出賽。`}
       action={<Link to="/pitching/rest" className="text-[13px] text-accent-text hover:underline underline-offset-2 print:hidden">投手休息表</Link>}>
       <div className="px-5 pb-5 flex flex-col gap-3">
         {rows.length ? (
@@ -192,7 +192,7 @@ function SideChips({ f, max }: { f: FieldCounts; max: number }) {
 function LineupCard({ list, pick, onPick }: { list: OppBatterScout[]; pick: string | null; onPick: (name: string | null) => void }) {
   const max = Math.max(0, ...list.flatMap((b) => [b.field.sides.L, b.field.sides.C, b.field.sides.R]))
   return (
-    <Card title="對方打線" flush subtitle="上次的棒次、對我隊投手的成績和擊球方向（左・中・右，顏色越深越多）。點名字，旁邊的球場圖就換成他。">
+    <Card title="對方打線" flush subtitle="上次的棒次、對我隊投手的成績和擊球方向（左・中・右，顏色越深越多）">
       {list.length ? (
         <div className="overflow-x-auto">
           <table aria-label="對方打線" className="w-full text-[14px] tnum">
@@ -237,7 +237,7 @@ function FieldCard({ report, pick, onPick }: { report: PregameReport; pick: stri
   const f = b ? b.field : report.oppField
   const lean = leanText(f)
   return (
-    <Card title="守備參考" subtitle="對方的球打到哪裡，顏色越深越多。預設是整條打線，點左邊（手機在下面）的打者看他一個人。"
+    <Card title="守備參考" subtitle="對方的球打到哪裡，顏色越深越多"
       action={b ? <Button variant="ghost" size="sm" onClick={() => onPick(null)} className="print:hidden">看整條打線</Button> : undefined}>
       <div className="px-5 pb-5 flex flex-col gap-3">
         <div className="flex items-baseline justify-between gap-3">
@@ -334,7 +334,7 @@ export function PregamePage() {
     return (
       <>
         <PageHeader title="賽前近況" description="下一場比賽的我隊狀況、投手可用度和對手資料。" />
-        <Card><EmptyState icon={<ClipboardList />} title="還沒有排定的比賽" description="到「比賽 → 賽程」新增下一場，這裡就會整理好賽前資料。" /></Card>
+        <Card><EmptyState icon={<ClipboardList />} title="還沒有排定的比賽" description="到「比賽 → 賽程」新增下一場" /></Card>
       </>
     )
   }
@@ -350,7 +350,7 @@ export function PregamePage() {
 
   return (
     <>
-      <PageHeader title="賽前近況" description={`比賽之前整理好的資料：先看我隊（打者近況、投手可用度），再看對手（打線和擊球方向、投手）。只算這場之前打完的比賽；交手不到 ${PREGAME_SMALL} 個打席的會標「樣本小」。`}
+      <PageHeader title="賽前近況" description={`只算這場之前打完的比賽；交手不到 ${PREGAME_SMALL} 個打席的會標「樣本小」。`}
         actions={<div className="flex flex-wrap items-center gap-2 print:hidden">
           <Select aria-label="哪一場" value={game.id} onChange={(e) => pick(e.target.value)} options={options} className="w-[300px] max-w-full" />
           {scheduled && level >= 2 && <Button variant="outline" size="sm" onClick={toLineup}>排先發陣容</Button>}
@@ -398,7 +398,7 @@ export function PregamePage() {
       </section>
 
       {points.length > 0 && (
-        <Card title="賽前重點" subtitle="依下面的數字自動寫的幾句話；數字撐不起的就不寫。">
+        <Card title="賽前重點" subtitle="依下面的數字自動產生">
           <ul className="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3">
             {points.map((p) => (
               <li key={p.tag} className="flex gap-3 items-start">
@@ -419,7 +419,7 @@ export function PregamePage() {
         <LineupCard list={report.oppBatters} pick={chosen} onPick={pickBatter} />
         <div className="order-first lg:order-none"><FieldCard report={report} pick={chosen} onPick={pickBatter} /></div>
       </div>
-      <Card title="對方投手" subtitle="我隊打過的對方投手：我隊對他的打擊率、打席怎麼結束（安打、保送含觸身、三振、其他），以及他的好球率、首球好球率、每打席球數。">
+      <Card title="對方投手" subtitle="我隊對他的打擊率、打席怎麼結束（安打、保送含觸身、三振、其他）、他的好球率、首球好球率、每打席球數">
         {report.oppPitchers.length ? (
           <div className="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">{report.oppPitchers.map((p) => <PitcherBlock key={p.name} p={p} />)}</div>
         ) : <p className="px-5 pb-5 text-[13px] text-muted">還沒有對方投手的紀錄</p>}

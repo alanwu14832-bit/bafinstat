@@ -40,8 +40,8 @@ export function GameDiffCard({ games, onPick, onMonth, title = '逐場得失分�
   return (
     <Card id={id} title={shown} className={className}
       subtitle={monthly
-        ? '跨了不只一季，一欄一個月：往上是那個月淨贏的分數（我隊色），往下是淨輸；長條旁是淨分，下面是勝敗；點一個月只看那個月'
-        : '一欄一場；往上是贏的分數差（我隊色），往下是輸的分數差；長條旁是比數，點一場看那一場'}>
+        ? '一欄一個月：往上是淨贏的分數，往下是淨輸；長條旁是淨分，下面是勝敗'
+        : '一欄一場：往上是贏的分數差，往下是輸的；長條旁是比數'}>
       {games.length === 0 ? <EmptyState title="還沒有比賽" /> : (
         <div className="overflow-x-auto -mx-1 px-1 pb-1">
           <div className={cx('flex gap-1.5', monthly ? 'min-w-max w-full' : 'min-w-max')} role="group" aria-label={shown}>

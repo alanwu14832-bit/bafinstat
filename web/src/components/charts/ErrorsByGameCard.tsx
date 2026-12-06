@@ -59,8 +59,8 @@ export function ErrorsByGameCard({ games, usName, onPick, onMonth, id, className
   const y = (v: number) => TOP + H - (v / peak) * H
   return (
     <Card id={id} title="每場失誤" className={className} subtitle={monthly
-        ? '跨了不只一季，一欄一個月：長條是那個月每場的失誤，紅色折線是每場的非自責分（失誤、捕逸造成的失分）；虛線是整段每場平均；點一個月可以只看那個月'
-        : '每一場我們的失誤次數；虛線是整季每場平均；紅色折線是我們投手那場失掉的非自責分（失誤、捕逸造成的失分）'}
+        ? '一欄一個月：長條是每場失誤，紅色折線是每場非自責分（失誤、捕逸造成的失分）；虛線是每場平均'
+        : '長條是每場失誤，紅色折線是非自責分（失誤、捕逸造成的失分）；虛線是每場平均'}
       action={<span className="text-[12px] text-ink-2 inline-flex gap-3 flex-wrap justify-end">
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-[3px] inline-block" style={{ background: 'var(--series-1)' }} />{usName}</span>
         <span className="inline-flex items-center gap-1.5"><i className="w-3.5 border-t-2 border-dashed border-muted inline-block" />每場平均</span>

@@ -22,7 +22,7 @@ export function PitchCountCard({ pitchers, games, outings, dailyMax, onGame, id,
   const peak = Math.max(dailyMax * 1.1, ...games.map((g) => mine?.get(g.id)?.pitches ?? 0))
   const H = 150
   return (
-    <Card id={id} title={who ? `${who} 的每一場` : '每場用球數'} className={className} subtitle="整季每一場排成一排，沒投的場次留空，看得出隔多久投一次；虛線是球隊設定的單日用球上限；點一場看那一場"
+    <Card id={id} title={who ? `${who} 的每一場` : '每場用球數'} className={className} subtitle="沒投的場次留空；虛線是單日用球上限"
       action={pitchers.length > 1 ? <Select size="sm" label="投手" aria-label="選投手" value={who} onChange={(e) => setPicked(e.target.value)} options={pitchers.map((p) => ({ value: p, label: p }))} /> : undefined}>
       {!who || games.length === 0 ? <EmptyState title="還沒有投球紀錄" /> : (
         <ScrollX>

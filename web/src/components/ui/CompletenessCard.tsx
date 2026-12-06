@@ -16,7 +16,7 @@ const cell = (s?: Share) => {
 export function CompletenessCard({ ds }: { ds: Pick<Dataset, 'batting' | 'pitching' | 'roster'> }) {
   const c = useMemo(() => completeness(ds), [ds])
   return (
-    <Card title="資料完整度" subtitle="全部比賽。公式需要的欄位沒填，那個打席（擊球）就不進那一項的分母，樣本會變少；低於 90% 的用橘色標出" flush>
+    <Card title="資料完整度" subtitle="全部比賽。欄位沒填的打席（擊球）不進那一項的分母；低於 90% 標橘色" flush>
       <div className="overflow-x-auto">
         <table className="w-full text-[13px] tnum">
           <thead>
