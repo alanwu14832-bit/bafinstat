@@ -677,7 +677,7 @@ export function PlayersPage() {
           <SplitsCard side="bat" only="hand" title="對左投・對右投" subtitle="打席不到 10 個的列變淡" rows={splitBat} who={player.name} perPlayer />
           <SplitsCard side="bat" rows={splitBat} who={player.name} perPlayer />
           </Section>}
-          <Card id="p-log" title="逐場紀錄" subtitle="點欄位標題排序" flush>
+          <Card id="p-log" title="逐場紀錄" flush>
             <DataTable columns={logCols} rows={gameLog} rowKey={(r) => r.id} onRowClick={openGame} dense maxHeight={360} emptyTitle="沒有逐場紀錄" />
           </Card>
               </>
