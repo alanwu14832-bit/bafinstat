@@ -616,7 +616,7 @@ export async function fetchAlbums(): Promise<AlbumRow[] | null> {
 }
 export async function upsertAlbum(row: Omit<AlbumRow, 'created_at' | 'updated_at'> & { id?: string }): Promise<AlbumRow> {
   const { data, error } = await supabase().from('albums').upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'id' }).select('*').single()
-  if (error) throw new Error(/row-level security/.test(error.message) ? '你的帳號不在紀錄員名單，無法寫入' : error.message)
+  if (error) throw new Error(/row-level security/.test(error.message) ? '你的帳號不在紀錄員名單，不能修改資料' : error.message)
   return data as AlbumRow
 }
 export async function deleteAlbumRow(id: string) {
@@ -660,7 +660,7 @@ export async function removePlayerPhotoFiles(paths: string[]): Promise<void> {
 // ---------------------------------------------------------------- tournament registration lists (報名名單)
 export interface RegistrationRow { season: number; tournament: string; players: string[]; updated_by: string | null; updated_at: string }
 const registrationsMissing = (e: PgError | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /registrations/.test(e.message))
-const registrationsError = (e: PgError) => new Error(/row-level security/.test(e.message) ? '你的帳號不在紀錄員名單，無法寫入' : registrationsMissing(e) ? '報名名單需要管理員先在 Supabase 執行 supabase/migrations/2026-09-26_rosters.sql' : e.message)
+const registrationsError = (e: PgError) => new Error(/row-level security/.test(e.message) ? '你的帳號不在紀錄員名單，不能修改資料' : registrationsMissing(e) ? '報名名單需要管理員先在 Supabase 執行 supabase/migrations/2026-09-26_rosters.sql' : e.message)
 /** Returns null when the registrations table does not exist yet (supabase/migrations/2026-09-26_rosters.sql not run). */
 export async function fetchRegistrations(): Promise<RegistrationRow[] | null> {
   const { data, error } = await supabase().from('registrations').select('*').order('season', { ascending: false }).order('tournament', { ascending: true })

@@ -729,7 +729,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
           // the plays between pitches it keeps, and the ones it cannot (their runner is no longer on that base)
           const had = idx.reduce((a, k) => a + (rows[k].events ?? []).filter((e) => !e.play).length, 0)
           const kept = rb.steps.reduce((a, st) => a + st.moves.length, 0)
-          const plays = had ? `\n投球之間的跑壘事件（盜壘、暴投、牽制…）保留 ${kept} 個${had > kept ? `，${had - kept} 個因為跑者位置不同無法保留` : ''}。` : ''
+          const plays = had ? `\n投球之間的跑壘事件（盜壘、暴投、牽制…）保留 ${kept} 個${had > kept ? `，${had - kept} 個因為跑者位置不同沒辦法保留` : ''}。` : ''
           if (window.confirm(`依打擊結果重建第 ${rows[i].inning} 局的跑者：安打依壘數推進、保送擠壘、犧飛回本壘、雙殺與野選讓被封殺的跑者出局。\n這局原本記 ${before} 分，重建後是 ${after} 分。${plays}\n之後可以在壘包圖上逐一修正。按「儲存修改」才會生效。`)) { const why = commitHalf(side, rows, rb); if (why) window.alert(`沒辦法重建：${why}`) }
         }}
         others={side === 'bat' ? batRows.slice(0, i).map((pa, k) => ({ index: k, pa })).filter((o) => o.pa.inning === batRows[i].inning && stillOn(o.pa)) : []}

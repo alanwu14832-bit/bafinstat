@@ -44,7 +44,7 @@ describe('the number cards each page opens with: good news only', () => {
     const by = byTag(overviewFindings({ summaries, summary: summary(), teamPitch: L({ r: 28, er: 20 }), errors: 8 }))
     expect(by['近況']).toMatchObject({ name: '最近 5 場', figure: '4 勝 1 敗' })
     expect(by['局數']).toMatchObject({ name: '得分最多', figure: '第 4 局' })
-    expect(facts(by['局數']!)).toBe('20 分・佔全季得分 37%')
+    expect(facts(by['局數']!)).toBe('20 分・占全季得分 37%')
     expect(by['失誤']).toBeUndefined()
     const losing = [game('1', 1, 3, 'L'), game('2', 4, 7, 'L'), game('3', 10, 1, 'W'), game('4', 2, 5, 'L'), game('5', 3, 6, 'L')]
     const by2 = byTag(overviewFindings({ summaries: losing, summary: summary({ games: 5, runsPerGame: 4, runsAllowedPerGame: 4.4, diff: -2 }), teamPitch: L({ r: 22, er: 20 }), errors: 8 }))

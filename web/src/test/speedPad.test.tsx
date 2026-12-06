@@ -1,4 +1,4 @@
-/** 記錄球速 on 紀錄比賽: a number pad after each pitch of our pitcher (always ✓ to send, 跳過 for none). Run on 練習紀錄. */
+/** 紀錄球速 on 紀錄比賽: a number pad after each pitch of our pitcher (always ✓ to send, 跳過 for none). Run on 練習紀錄. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); writeDraft(null, PRACTICE_KEY) })
 const start = (on: boolean) => { writeDraft({ ...answered(on ? setSpeedOn(newGame(game, lineup, '甲'), 'us', true) : newGame(game, lineup, '甲')), practice: true }, PRACTICE_KEY); render(<MemoryRouter initialEntries={['/record?practice=1']}><RecordPage /></MemoryRouter>) }
 const type = (digits: string) => { const pad = screen.getByRole('group', { name: '球速數字鍵盤' }); for (const d of digits) fireEvent.click(within(pad).getByRole('button', { name: d })) }
 
-describe('紀錄比賽: 記錄球速', () => {
+describe('紀錄比賽: 紀錄球速', () => {
   it('each pitch opens the pad: 1 3 2 ✓ is 132; 跳過 leaves none; the row keeps them', async () => {
     start(true)
     fireEvent.click(screen.getByRole('button', { name: /^好球/ }))

@@ -167,7 +167,7 @@ function Setup({ onStart, practice = false }: { onStart: (s: RecordState) => voi
   const [reentryPick, setReentryPick] = useState<ReentryMode | null>(() => back?.reentryPick ?? null)
   // 記對方打者姓名: off unless this device ticked it last time
   const [oppNames, setOppNamesOn] = useState(() => { try { return localStorage.getItem(OPP_NAMES_KEY) === '1' } catch { return false } })
-  // 記錄球速 (ours / theirs): off unless this device turned it on last time
+  // 紀錄球速 (ours / theirs): off unless this device turned it on last time
   const [speedOn, setSpeedOnPref] = useState<{ us: boolean; opp: boolean }>(() => { try { const v = JSON.parse(localStorage.getItem(SPEED_KEY) ?? '{}'); return { us: !!v.us, opp: !!v.opp } } catch { return { us: false, opp: false } } })
   const toggleSpeed = (side: 'us' | 'opp', on: boolean) => { const v = { ...speedOn, [side]: on }; setSpeedOnPref(v); try { localStorage.setItem(SPEED_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ } }
   const toggleOppNames = (on: boolean) => { setOppNamesOn(on); try { localStorage.setItem(OPP_NAMES_KEY, on ? '1' : '0') } catch { /* storage unavailable */ } }
@@ -330,11 +330,11 @@ function Setup({ onStart, practice = false }: { onStart: (s: RecordState) => voi
           <Field label="紀錄者"><Input value={game.recorder ?? ''} onChange={(e) => g('recorder', e.target.value)} /></Field>
         </div>
         </>}
-        {/* 記錄球速: a number pad after every pitch (ours, theirs, or both) */}
+        {/* 紀錄球速: a number pad after every pitch (ours, theirs, or both) */}
         <div className="mt-4 pt-4 border-t border-border flex flex-col gap-1">
           <div className="flex items-center gap-x-5 gap-y-1 flex-wrap">
-            <Checkbox className="min-h-9 pointer-fine:min-h-7" label="記錄我方投手球速" checked={speedOn.us} onChange={(on) => toggleSpeed('us', on)} />
-            <Checkbox className="min-h-9 pointer-fine:min-h-7" label="記錄對方投手球速" checked={speedOn.opp} onChange={(on) => toggleSpeed('opp', on)} />
+            <Checkbox className="min-h-9 pointer-fine:min-h-7" label="紀錄我隊投手球速" checked={speedOn.us} onChange={(on) => toggleSpeed('us', on)} />
+            <Checkbox className="min-h-9 pointer-fine:min-h-7" label="紀錄對方投手球速" checked={speedOn.opp} onChange={(on) => toggleSpeed('opp', on)} />
           </div>
           <p className="text-[12px] text-muted">勾了之後，每按一球的結果就會跳出數字鍵盤輸入球速（公里），沒測到可以跳過；比賽中也能隨時開關</p>
         </div>
@@ -544,7 +544,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   const [toast, setToast] = useState<ToastData | null>(null)
   // 逐打席: a plate appearance already sent, opened in the full editor (LiveEditSheet)
   const [fixPa, setFixPa] = useState<{ side: 'bat' | 'pit'; i: number } | null>(null)
-  // 記錄球速: the pitch whose speed the number pad is asking for
+  // 紀錄球速: the pitch whose speed the number pad is asking for
   const [speedAt, setSpeedAt] = useState<number | null>(null)
   const rosterAll = useDataStore((st) => st.base.roster)
   const editNames = useMemo(() => [...new Set([...state.lineup.map((l) => l.name), ...rosterAll.map((r) => r.name)].filter(Boolean))], [state.lineup, rosterAll])
@@ -807,8 +807,8 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
     <div className="basis-full flex items-center gap-x-4 gap-y-1 flex-wrap">
       {!intra && <label className="inline-flex items-center gap-2 text-[12px] text-ink-2">被換下的球員<Select aria-label="被換下的球員" size="sm" value={reentryMode(state)} onChange={(e) => { const m = e.target.value as ReentryMode; apply((s) => setReentryMode(s, m)) }} options={REENTRY_OPTIONS.map((o) => ({ ...o, label: o.label.replace(/（.*$/, '') }))} /></label>}
       <Checkbox label="記對方打者姓名" className="min-h-9 pointer-fine:min-h-7" checked={!!state.oppNames} onChange={(on) => apply((s) => setOppNames(s, on))} />
-      <Checkbox label="記錄我方投手球速" className="min-h-9 pointer-fine:min-h-7" checked={!!state.speedOn?.us} onChange={(on) => apply((s) => setSpeedOn(s, 'us', on))} />
-      <Checkbox label="記錄對方投手球速" className="min-h-9 pointer-fine:min-h-7" checked={!!state.speedOn?.opp} onChange={(on) => apply((s) => setSpeedOn(s, 'opp', on))} />
+      <Checkbox label="紀錄我隊投手球速" className="min-h-9 pointer-fine:min-h-7" checked={!!state.speedOn?.us} onChange={(on) => apply((s) => setSpeedOn(s, 'us', on))} />
+      <Checkbox label="紀錄對方投手球速" className="min-h-9 pointer-fine:min-h-7" checked={!!state.speedOn?.opp} onChange={(on) => apply((s) => setSpeedOn(s, 'opp', on))} />
       {!intra && <label className="inline-flex items-center gap-2 text-[12px] text-ink-2">對方打序<Select aria-label="對方打序幾棒" size="sm" value={String(oppCycle(state))} onChange={(e) => apply((s) => setOppSlots(s, Number(e.target.value)))} options={ORDER_SIZES} /></label>}
       {!!reg?.players.length && <RegistrationHint reg={reg} everyone={everyone} onToggle={() => setEveryone(!everyone)} />}
     </div>
@@ -1218,11 +1218,11 @@ function LiveEditSheet({ target, state, roster, onClose, onSave }: { target: { s
   )
 }
 
-/** 記錄球速 on this device: { us, opp } */
+/** 紀錄球速 on this device: { us, opp } */
 const SPEED_KEY = 'bafin.record.speed'
 const PITCH_NAME: Record<string, string> = { B: '壞球', S: '好球', CS: '好球（未揮）', SS: '揮空', F: '界外', IP: '擊進場內', T: '擦棒被捕', HP: '觸身', CI: '捕手妨礙' }
 /**
- * 記錄球速: the number pad after a pitch. Digits, ⌫ and ✓ (always ✓ to send); 跳過 leaves the pitch without a speed. The
+ * 紀錄球速: the number pad after a pitch. Digits, ⌫ and ✓ (always ✓ to send); 跳過 leaves the pitch without a speed. The
  * last speed this pitcher threw is shown next to it, so a typo stands out.
  */
 function SpeedPad({ at, state, onClose, onSave }: { at: number | null; state: RecordState; onClose: () => void; onSave: (at: number, kmh: number | null) => void }) {
@@ -1515,7 +1515,7 @@ function RecordScreen({ practice }: { practice: boolean }) {
   const save: SaveState = practice ? { tone: 'ok', status: '練習中：不會存檔', button: null, saving: false, onSave: () => undefined }
     : cloud.configured
     ? saveFailed ? { tone: 'failed', status: localOk ? '同步失敗：最新進度只在這台裝置' : '同步失敗，這台裝置也存不下：先別關掉這頁', button: '重試儲存', saving: cloud.pushing, onSave: () => void saveDraft() }
-      : { tone: pending ? 'pending' : 'ok', status: pending ? '尚未同步…' : autoSaved ? `已同步到雲端 ${autoSaved}` : '每次點選都會自動同步到雲端', button: null, saving: cloud.pushing, onSave: () => void saveDraft() }
+      : { tone: pending ? 'pending' : 'ok', status: pending ? '還沒同步…' : autoSaved ? `已同步到雲端 ${autoSaved}` : '每次點選都會自動同步到雲端', button: null, saving: cloud.pushing, onSave: () => void saveDraft() }
     : localOk ? { tone: 'ok', status: '進度存在這台裝置；關掉再打開這頁可以接續', button: '儲存', saving: cloud.pushing, onSave: () => void saveDraft() }
       : { tone: 'failed', status: '這台裝置的儲存空間已滿，進度沒有存起來：先別關掉這頁', button: '儲存', saving: cloud.pushing, onSave: () => void saveDraft() }
   const complete = async () => {

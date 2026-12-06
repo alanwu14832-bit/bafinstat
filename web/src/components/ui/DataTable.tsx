@@ -124,7 +124,7 @@ export function DataTable<Row extends object>({
                   // hint is focusable itself
                   onKeyDown={sortable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSort(col.key) } } : undefined}
                   tabIndex={sortable && !hintFor(col.header) ? 0 : undefined}
-                  title={sortable ? '點擊（或按 Enter）排序' : undefined}
+                  title={sortable ? '點一下（或按 Enter）排序' : undefined}
                 >
                   <span className={cx('inline-flex items-center gap-1', align === 'right' && 'flex-row-reverse')}>
                     <StatHint label={col.header}>{col.header}</StatHint>

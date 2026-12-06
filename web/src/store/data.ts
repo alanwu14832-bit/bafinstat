@@ -143,7 +143,7 @@ const storedDemo = readJSON<boolean>(DEMO_KEY)
 // First visit with only the seed game and no cloud: show the demo overlay so the dashboard is explorable.
 const initialDemo = cloudConfigured ? (storedDemo ?? false) : (storedDemo ?? initialBase.games.length < 3)
 
-const denied = (cloud: DataState['cloud']) => new Error(cloud.user ? '你的帳號不在紀錄員名單，無法寫入' : '請先登入才能修改雲端資料')
+const denied = (cloud: DataState['cloud']) => new Error(cloud.user ? '你的帳號不在紀錄員名單，不能修改資料' : '請先登入才能修改雲端資料')
 /** Turn the cloud's missing columns into warnings the save UIs already show. 結束時間／對方投手 only when what was saved
  *  had them: toGameRow always sends end_time (null when blank), so the old schema drops it on every save. */
 const droppedWarnings = (dropped: string[], saved: Parameters<typeof recordFieldWarnings>[1], gameId = ''): GameWarning[] => [
@@ -315,7 +315,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   deleteGame: async (id) => {
     const { cloud, base } = get()
     if (cloud.configured) {
-      if (!cloud.user || !cloud.isEditor) throw new Error(cloud.user ? '你的帳號不在紀錄員名單，無法寫入' : '請先登入才能修改雲端資料')
+      if (!cloud.user || !cloud.isEditor) throw new Error(cloud.user ? '你的帳號不在紀錄員名單，不能修改資料' : '請先登入才能修改雲端資料')
       set({ cloud: { ...cloud, pushing: true, error: null } })
       try { await deleteCloudGame(id); await get().loadCloud() }
       catch (e) { set({ cloud: { ...get().cloud, pushing: false, error: e instanceof Error ? e.message : String(e) } }); throw e }

@@ -365,7 +365,7 @@ export function parseLegacyGame(wb: XLSX.WorkBook, filename?: string): RawGame {
   const found = legacyDate(sm, filename)
   const date = found?.date ?? ''
   const warnings: string[] = []
-  if (!found) warnings.push('「當日比賽統計」S2 的日期無法辨識，請在下方填入日期（比賽ID 會自動帶入）')
+  if (!found) warnings.push('「當日比賽統計」S2 的日期讀不出來，請在下方填入日期（比賽ID 會自動帶入）')
   else if (found.from !== 'S2') warnings.push(`S2 沒有可辨識的日期，改用${found.from === '檔名' ? '檔名' : `儲存格 ${found.from}`}的日期 ${date}，請確認`)
   const teams = [3, 4].map((r) => ({ name: str(cellv(sm, `D${r}`)), ha: str(cellv(sm, `C${r}`)), line: 'EFGHIJKL'.split('').map((c) => cellv(sm, `${c}${r}`)) })).filter((t) => t.name)
   let us = teams.find((t) => t.name === TEAM_NAME); let opp = teams.find((t) => t.name !== TEAM_NAME)

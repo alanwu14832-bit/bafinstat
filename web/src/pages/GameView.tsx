@@ -98,7 +98,7 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
               </li>
             ))}
           </ul>
-        ) : <p className="text-[12px] text-muted">打席沒有棒次，無法推定先發</p>)}
+        ) : <p className="text-[12px] text-muted">打席沒有棒次，推不出先發</p>)}
         {group('替補上場', entered, a.subs.length ? (
           <ul className="flex flex-col">
             {subRows.map((r, i) => (
@@ -175,8 +175,8 @@ const BOX_VIEWS = [{ value: 'table' as const, label: '成績表' }, { value: 'gr
 /** Model note under the chart: what it was built from, and when to read it with care. */
 function winNotes(trainGames: number, trainPas: number, rules: string, approxHalves: number, halves: number): string[] {
   const out = [trainGames
-    ? `模型依本隊 ${trainGames} 場比賽（雙方共 ${trainPas} 個打席）建立，假設兩隊實力相當；${rules}。`
-    : `模型還沒有本隊有壘上紀錄的比賽可以用，目前全用業餘比賽的預設值，假設兩隊實力相當；${rules}。`]
+    ? `模型依我隊 ${trainGames} 場比賽（雙方共 ${trainPas} 個打席）建立，假設兩隊實力相當；${rules}。`
+    : `模型還沒有我隊有壘上紀錄的比賽可以用，目前全用業餘比賽的預設值，假設兩隊實力相當；${rules}。`]
   if (approxHalves) out.push(`這場有 ${approxHalves} 個半局沒有完整的壘上紀錄，那幾段依打擊結果推估。`)
   if (halves < 60) out.push('比賽還不多，模型大多用預設值，數字僅供參考。')
   return out
