@@ -541,7 +541,7 @@ export function normalizeDataset(input: Dataset, place: AuditPlace = 'page'): { 
       fielding.push(...d.lines)
       gameLines = d.lines
       warn('沒有守備紀錄，已依打席守位與對方失誤落點推定失誤')
-      if (d.unknownErrors) warn(`${d.unknownErrors} 次我隊失誤沒記落點（或那個守位找不到人），算進球隊失誤，但無法歸屬到個人`)
+      if (d.unknownErrors) warn(`${d.unknownErrors} 次我隊失誤沒記落點（或那個守位找不到人），算進球隊失誤，但算不到個人身上`)
     }
     // putouts / assists: when nobody recorded any, credit them from the opponent's plate appearances
     if (gameLines.length && pit.length && gameLines.every((f) => !f.po && !f.a)) {

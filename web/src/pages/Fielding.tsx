@@ -102,7 +102,7 @@ export function FieldingPage() {
         <StatTile label="捕手阻殺率" to={catchers.length ? '#catchers' : '?sort=csPct#stats'} value={totals.sb + totals.cs ? (totals.cs / (totals.sb + totals.cs)) * 100 : 0} format="pct" note={`${totals.cs} 阻殺 / ${totals.sb} 被盜`} />
       </StatGroup>
       <Card id="stats" title="守備成績" subtitle="點球員開啟個人檔案；標「推定」的球員，有比賽沒填守備紀錄，刺殺／助殺／阻殺等由打席紀錄推算" flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}</span>}>
-        <DataTable columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} onRowClick={openPlayer} dense maxHeight={480} emptyTitle="尚無守備紀錄" emptyDescription="在總表的『守備紀錄』填入每場守備數據後匯入。" />
+        <DataTable columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} onRowClick={openPlayer} dense maxHeight={480} emptyTitle="還沒有守備紀錄" emptyDescription="在總表的『守備紀錄』填入每場守備數據後匯入。" />
       </Card>
       <div id="errors" className="scroll-mt-28 grid grid-cols-1 gap-4 md:gap-5">
         <PositionFieldCard stats={posStats} onPlayer={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} gameLabel={(id) => gameLabelOf.get(id) ?? id} />

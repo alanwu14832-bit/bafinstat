@@ -44,7 +44,7 @@ describe('autosave while recording (cloud mode)', { timeout: 20_000 }, () => {
 
     // a ball: the plate appearance goes on, the progress is synced, the rows are not rewritten
     fireEvent.click(screen.getByRole('button', { name: /^壞球/ }))
-    expect(screen.getByText('尚未同步…')).toBeInTheDocument()
+    expect(screen.getByText('還沒同步…')).toBeInTheDocument()
     await wait(1300)
     expect(drafts.at(-1)?.pitches).toEqual(['B'])
     expect(saveGame).toHaveBeenCalledTimes(1)

@@ -51,7 +51,7 @@ export function PctSwitch() {
  * slices, four infield and the mound, coloured by how many balls went there, one figure a slice; with the hits given the card
  * switches between 全部／安打／出局.
  */
-export function SprayChart({ counts, secondary, unit = '球', emptyText = '尚無場內球資料', action, ...card }: SprayChartProps) {
+export function SprayChart({ counts, secondary, unit = '球', emptyText = '還沒有場內球資料', action, ...card }: SprayChartProps) {
   const reduced = usePrefersReducedMotion()
   const pct = useUiStore((s) => s.sprayPct)
   const [kind, setKind] = useState<Kind>('all')

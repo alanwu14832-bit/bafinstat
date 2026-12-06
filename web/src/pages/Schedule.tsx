@@ -138,7 +138,7 @@ export function ScheduleSection() {
           : <EmptyState compact title="沒有排定的比賽" description={canEdit ? '按右上角「新增賽程」。' : '等紀錄員排上賽程。'} />}
       </Card>
       {missed.length > 0 && (
-        <Card title="日期已過、還沒記錄" subtitle="打完了就去「紀錄比賽」補記，或標記為取消" flush>
+        <Card title="日期已過、還沒紀錄" subtitle="打完了就去「紀錄比賽」補記，或標記為取消" flush>
           <ul className="divide-y divide-[var(--border)]">{missed.map((g) => <Row key={g.id} g={g} tone="past" />)}</ul>
         </Card>
       )}

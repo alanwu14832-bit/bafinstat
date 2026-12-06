@@ -44,7 +44,7 @@ describe('parseAnyDate accepts whatever a scorer types', () => {
     delete sm['S2']
     const raw = parseLegacyGame(wb)
     expect(raw.date).toBe(''); expect(raw.game_id).toBe('')
-    expect(raw.warnings?.some((w) => w.includes('日期無法辨識'))).toBe(true)
+    expect(raw.warnings?.some((w) => w.includes('日期讀不出來'))).toBe(true)
     expect(() => legacyToDataset(raw, { id: '', tournament: '友誼賽' })).toThrow()
     const ds = legacyToDataset(raw, { id: '', tournament: '友誼賽', date: '2025-12-22' })
     expect(ds.games[0]).toMatchObject({ id: 'G20251222-01', date: '2025-12-22' })

@@ -18,7 +18,7 @@ import type { RecordState } from '../record/model'
 import { forgetLiveGame, LIVE_STALE_MS, liveDraftsOf, liveGameIds, setLiveGameIds, setSuspendedGameIds, subscribeLiveGameIds, type LiveDraft } from '../data/liveGames'
 
 export const LIVE_POLL_MS = 30_000
-export const DRAFTS_MISSING = '雲端尚未建立 record_drafts 表，無法顯示即時比分'
+export const DRAFTS_MISSING = '雲端還沒建立 record_drafts 表，所以看不到即時比分'
 
 export interface LiveGames {
   /** the games in progress (unfinished, no practice, updated in the last 12 hours), the latest first, with their full

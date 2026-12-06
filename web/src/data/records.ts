@@ -251,8 +251,8 @@ export function teamRecords(h: HistoryIndex, opts: { today?: string } = {}): { g
     make('team-margin', '最大勝分差', '贏球的比賽', '分', rows.filter((r) => r.s.result === 'W').map((r) => base(r, r.s.runsUs - r.s.runsOpp))),
     make('team-inning', '單局最多得分', '單局至少 3 分才列入', '分', innings),
     make('team-sb', '最多盜壘', '單場盜壘成功', '次', rows.filter((r) => r.ex.sb >= 1).map((r) => base(r, r.ex.sb))),
-    make('team-k', '投手群最多三振', '單場我方投手三振', '次', rows.filter((r) => r.ex.k >= 1).map((r) => base(r, r.ex.k))),
-    make('team-fewestHits', '最少被安打', `只算我方投滿 ${inningsPerGame} 局的比賽（提前結束、再見輸球不算）`, '支', rows.filter((r) => r.ex.outs >= 3 * inningsPerGame).map((r) => base(r, r.s.hitsOpp)), true),
+    make('team-k', '投手群最多三振', '單場我隊投手三振', '次', rows.filter((r) => r.ex.k >= 1).map((r) => base(r, r.ex.k))),
+    make('team-fewestHits', '最少被安打', `只算我隊投滿 ${inningsPerGame} 局的比賽（提前結束、再見輸球不算）`, '支', rows.filter((r) => r.ex.outs >= 3 * inningsPerGame).map((r) => base(r, r.s.hitsOpp)), true),
     make('team-comeback', '最大逆轉勝', '贏球前最多落後幾分（至少 2 分）', '分', rows.map((r) => base(r, largestComeback(r.s))).filter((r) => r.v >= 2)),
   ]
 

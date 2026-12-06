@@ -58,7 +58,7 @@ export function overviewFindings({ summaries, summary }: OverviewInput): Finding
   if (summary.games >= 3) {
     const us = summary.runsByInningUs.reduce((m, v, i, arr) => (v > arr[m] ? i : m), 0)
     const u = summary.runsByInningUs[us]
-    if (u >= 3 && summary.rs > 0) out.push({ tag: '局數', name: '得分最多', figure: `第 ${us + 1} 局`, facts: [b(`${u} 分`), t('・佔全季得分 '), b(`${share(u, summary.rs)}%`)] })
+    if (u >= 3 && summary.rs > 0) out.push({ tag: '局數', name: '得分最多', figure: `第 ${us + 1} 局`, facts: [b(`${u} 分`), t('・占全季得分 '), b(`${share(u, summary.rs)}%`)] })
   }
   return out
 }

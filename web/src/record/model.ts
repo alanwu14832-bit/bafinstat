@@ -70,7 +70,7 @@ export interface RecordState {
   pitches: string[]
   /** 球速 (km/h) of the pitches of the plate appearance in progress, by place (null: not measured); goes on the row at commitPA */
   speeds?: Array<number | null>
-  /** 記錄球速: ask for each pitch's speed — our pitcher's (`us`), theirs (`opp`) */
+  /** 紀錄球速: ask for each pitch's speed — our pitcher's (`us`), theirs (`opp`) */
   speedOn?: { us?: boolean; opp?: boolean }
   /** (we field) pitchers who threw the first pitches of the plate appearance in progress and left before it ended: their
    *  counts, in order (the rest of `pitches` is `pitcher`'s); goes on the row at commitPA (PitchingPA.priorPitchers) */

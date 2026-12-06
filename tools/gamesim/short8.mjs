@@ -37,7 +37,7 @@ if (OUT) await p.screenshot({ path: `${OUT}/short8-setup.png`, fullPage: true })
 await main.getByLabel('打序人數', { exact: true }).selectOption('8')
 await p.getByRole('button', { name: '開始紀錄' }).click(); await p.waitForTimeout(400)
 const d0 = await draft()
-check(d0?.lineup?.length === 8 && d0?.oppSlots === 10, `開賽：我方 ${d0?.lineup?.length} 棒、對方 ${d0?.oppSlots} 棒`)
+check(d0?.lineup?.length === 8 && d0?.oppSlots === 10, `開賽：我隊 ${d0?.lineup?.length} 棒、對方 ${d0?.oppSlots} 棒`)
 check(d0?.reentry === true && d0?.freeReentry === true, '開賽：自由替換')
 
 // strike everyone out: 4 innings = 12 of ours and 12 of theirs
@@ -50,7 +50,7 @@ const answer = async () => {
 const k = async () => { for (let i = 0; i < 3; i++) { await answer(); await main.getByRole('button', { name: /^揮空/ }).first().click(); await p.waitForTimeout(50) } await main.getByRole('button', { name: /^送出/ }).click(); await p.waitForTimeout(200) }
 for (let i = 0; i < 24; i++) await k()
 const d = await draft()
-check(JSON.stringify(d.batting.map((x) => x.order)) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4]), `我方棒次 ${d.batting.map((x) => x.order).join(',')}`)
+check(JSON.stringify(d.batting.map((x) => x.order)) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4]), `我隊棒次 ${d.batting.map((x) => x.order).join(',')}`)
 check(JSON.stringify(d.pitching.map((x) => x.oppOrder)) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2]), `對方棒次 ${d.pitching.map((x) => x.oppOrder).join(',')}`)
 if (OUT) await p.screenshot({ path: `${OUT}/short8-live.png` })
 console.log('page errors:', errs)

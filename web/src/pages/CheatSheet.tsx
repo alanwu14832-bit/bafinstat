@@ -71,7 +71,7 @@ export function CheatSheetPage() {
         <Block n={6} title="強度：強／中／弱（選填）">
           {CONTACT_HELP.map(([k, v]) => <Term key={k} k={k}>{v}</Term>)}
           <p>{CONTACT_RULE}</p>
-          {share.n > 0 && <p className="text-ink">本隊目前記錄：強 {pct(share.強)}・中 {pct(share.中)}・弱 {pct(share.弱)}（{share.n} 個有記強度的擊球）{share.中 > 0.8 ? '：大多記成中了' : ''}</p>}
+          {share.n > 0 && <p className="text-ink">我隊目前紀錄：強 {pct(share.強)}・中 {pct(share.中)}・弱 {pct(share.弱)}（{share.n} 個有記強度的擊球）{share.中 > 0.8 ? '：大多記成中了' : ''}</p>}
         </Block>
         <Block n={7} title="跑者面板（點計分條上的壘包）">
           <p>{RUNNER_EVENTS.map((e) => e.label).join('・')}</p>

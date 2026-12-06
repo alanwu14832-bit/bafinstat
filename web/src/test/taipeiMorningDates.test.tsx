@@ -56,7 +56,7 @@ describe('賽程 on a Taiwan morning', () => {
     expect(within(rowOf('今天對手')).getByText('今天')).toBeInTheDocument()
     expect(within(rowOf('明天對手')).getByText('明天')).toBeInTheDocument()
     expect(within(upcoming).queryByText('vs 昨日未記')).toBeNull()
-    const missed = screen.getByText('日期已過、還沒記錄', { selector: 'h2' }).closest('section')!
+    const missed = screen.getByText('日期已過、還沒紀錄', { selector: 'h2' }).closest('section')!
     expect(within(missed).getByText('vs 昨日未記')).toBeInTheDocument()
   })
 

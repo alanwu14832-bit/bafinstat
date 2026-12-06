@@ -129,7 +129,7 @@ export function ImportPage() {
         actions={<Button icon={<FileSpreadsheet />} href={TEMPLATE_URL} download>下載總表範本</Button>} />
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 md:gap-5 items-start">
         <Card className="xl:col-span-3" title="上傳檔案" subtitle="總表、單場模板，或以前的單場紀錄表（舊格式）都可以；不同格式會算出一樣的數據">
-          <div role="button" tabIndex={0} data-press="none" aria-label="拖曳檔案到此處或點選上傳" onClick={() => inputRef.current?.click()} onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
+          <div role="button" tabIndex={0} data-press="none" aria-label="把檔案拖到這裡，或點一下上傳" onClick={() => inputRef.current?.click()} onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setDragging(true) }} onDragEnter={(e) => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}
             className={cx('group flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-dashed px-6 py-10 text-center cursor-pointer',
               'transition-[background-color,border-color,scale] duration-[var(--dur-base)] ease-[var(--ease-out)] motion-reduce:transition-colors active:scale-[0.99] motion-reduce:active:scale-100',
@@ -189,7 +189,7 @@ export function ImportPage() {
               <Field label="用球數提醒（黃）"><Input type="number" min={1} value={params.pitchWarn} onChange={(e) => setParams({ pitchWarn: Number(e.target.value) || 80 })} className="tnum" /></Field>
               <Field label="用球數上限（紅）"><Input type="number" min={1} value={params.pitchMax} onChange={(e) => setParams({ pitchMax: Number(e.target.value) || 100 })} className="tnum" /></Field>
             </div>
-            <Checkbox className="mt-3" checked={params.fipAuto} onChange={(v) => setParams({ fipAuto: v })} label="FIP 常數由本隊資料自動推算（全隊 FIP＝全隊防禦率）" />
+            <Checkbox className="mt-3" checked={params.fipAuto} onChange={(v) => setParams({ fipAuto: v })} label="FIP 常數由我隊資料自動推算（全隊 FIP＝全隊防禦率）" />
             <p className="text-xs text-muted mt-3 leading-relaxed">FIP 與防禦率一樣以每場 {params.inningsPerGame} 局換算。wOBA 權重採 FanGraphs 2025 線性權重（wBB {params.wBB}、w1B {params.w1B}、wHR {params.wHR}）。</p>
           </Card>
         </div>

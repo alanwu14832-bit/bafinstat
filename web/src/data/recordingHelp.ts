@@ -14,12 +14,12 @@ export const RESULT_HELP: Array<[string, string]> = [
 
 /** 強／中／弱: how hard the ball left the bat. */
 export const CONTACT_HELP: Array<[string, string]> = [
-  ['強', '球離棒又快又直、聲音扎實——穿過內野的平飛球、內野手來不及動的強勁滾地球、讓外野手往後退很多的深遠飛球。'],
+  ['強', '球離棒又快又直、聲音扎實：穿過內野的平飛球、內野手來不及動的強勁滾地球、讓外野手往後退很多的深遠飛球。'],
   ['中', '一般的擊球，守備員正常移動就能處理。'],
-  ['弱', '沒打好——打到球棒前端或根部、軟弱滾地、觸擊、高高的內野飛球、運氣好落地的小飛球。'],
+  ['弱', '沒打好：打到球棒前端或根部、軟弱滾地、觸擊、高高的內野飛球、運氣好落地的小飛球。'],
 ]
 /** The rule of thumb under the three. */
-export const CONTACT_RULE = '只看球離開球棒時有多強，不看結果：被接殺的強勁平飛仍是強，德州安打是弱。不確定時選中，但真的很強、很軟的球要記出來——全記中的話 Hard%、優質打席就沒有意義。'
+export const CONTACT_RULE = '只看球離開球棒時有多強，不看結果：被接殺的強勁平飛仍是強，德州安打是弱。不確定時選中，但真的很強、很軟的球要記出來。全記中的話 Hard%、優質打席就沒有意義。'
 
 /** 落點 and 軌跡 are required for every batted ball (紀錄比賽 will not send it without them); 強度 stays optional. */
 export const BALL_RULE = '打進場內的球（三振、保送、故四、觸身、妨礙以外）一定要選落點和軌跡，才按得下「送出」；滾地、飛球類的出局會自動帶入軌跡，安打和失誤要自己點。強度選填。'

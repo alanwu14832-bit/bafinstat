@@ -37,7 +37,7 @@ export function CloudPanel() {
   const status = cloud.status === 'ready' ? '已連線' : cloud.status === 'loading' ? '載入中' : cloud.status === 'error' ? '連線失敗' : '關閉'
 
   return (
-    <Card title="雲端資料庫" subtitle={cloud.lastSync ? `最後同步 ${new Date(cloud.lastSync).toLocaleString('zh-TW')}` : '尚未同步'}
+    <Card title="雲端資料庫" subtitle={cloud.lastSync ? `最後同步 ${new Date(cloud.lastSync).toLocaleString('zh-TW')}` : '還沒同步'}
       action={<Badge variant={cloud.status === 'ready' ? 'good' : cloud.status === 'error' ? 'critical' : 'neutral'}>{status}</Badge>}>
       <div className="flex flex-col gap-3 text-[13px]">
         {cloud.error && <div className="text-critical-text">{cloud.error}</div>}

@@ -1,8 +1,8 @@
 # NTU BaFiN Stats — 台大工管財金系棒數據平台
 
-從「一場一張的單場紀錄表」升級成「全時期資料庫 + 篩選總表 + 網站儀表板」。
+原本每場比賽記一張 Excel 紀錄表。現在所有比賽存進同一個資料庫，可以用總表篩選，也可以在網站上看。
 
-| 交付 | 位置 | 說明 |
+| 內容 | 位置 | 說明 |
 |---|---|---|
 | **Excel 總表** | `data/BAFIN_棒球數據總表.xlsx` | 總表（杯賽／日期／守位／對手／主客／勝敗 篩選）、三張紀錄表、單場模板、數據字典；已轉入 2025-10-10 vs 群風 |
 | **網站儀表板** | `web/` | React 儀表板：總覽、打擊、投球、守備、球員、比賽、資料匯入、數據字典；可上傳總表 |
@@ -32,7 +32,7 @@ npm run dev        # http://localhost:5173
 npm test           # 統計引擎測試（以 10/10 比賽驗證）
 npm run build      # 產出 dist/
 ```
-到「資料匯入」上傳整個總表（或一份填好的單場模板檔）即可；資料只存在瀏覽器 localStorage。
+到「資料匯入」上傳整個總表（或一份填好的單場模板檔）就可以；資料只存在瀏覽器 localStorage。
 
 ### 匯入過去的單場紀錄表（舊格式）
 ```bash
@@ -51,8 +51,8 @@ python3 tools/build_workbook.py            # 需要 openpyxl
 依 `docs/SUPABASE_SETUP.md` 建立 Supabase 專案、執行 `supabase/schema.sql`，再把 `VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY` 設成 GitHub Actions Variables（本機用 `web/.env.local`）。未設定時網站為本地模式。
 
 ## 部署
-- **Vercel**（建議）：依 `docs/VERCEL_SETUP.md`，Root Directory 設 `web`，加兩個 Supabase 環境變數即可。
-- **GitHub Pages**：`main` push 後由 `.github/workflows/deploy.yml` 建置發佈（Settings → Pages → Source 選 GitHub Actions）。
+- **Vercel**（建議）：依 `docs/VERCEL_SETUP.md`，Root Directory 設 `web`，加兩個 Supabase 環境變數就好。
+- **GitHub Pages**：`main` push 後由 `.github/workflows/deploy.yml` 建置發布（Settings → Pages → Source 選 GitHub Actions）。
 
 ## 目錄
 ```
