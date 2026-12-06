@@ -297,6 +297,9 @@ A database change needs a migration in both repos, and the user must run it in b
   pages/Overview.tsx; `teamStories` keeps its own sentence) since the squares and the 最近一場 pill already give the last game;
   the desktop sidebar's menu scrolls inside the sidebar (`min-h-0 overflow-y-auto`) — the 紀錄員／管理者 menu on a screen
   under ~830 px tall used to squash the brand and push 收合側邊欄 off the bottom.
+  球員 loads `RosterEditor` lazily (it reads Excel: data/rosterImport → xlsx, 160 KB gzipped, used to come with the page for
+  every reader). Measured after (emulated 4G, 4× CPU, 系隊 總覽 on a phone): first paint did not move (3.9 s) — it waits for the
+  entry bundle (index 211 KB + common 106 KB gzipped), not the fonts; splitting that is the next step if speed matters.
   Not done: DataTable's clickable rows are still `tr` + tabIndex (a real link needs an href from every caller).
   The visits are in the 系隊 repo's `.unslop-anything/visits/`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
