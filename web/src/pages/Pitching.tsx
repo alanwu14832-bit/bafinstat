@@ -213,7 +213,7 @@ export function PitchingPage() {
       </StatGroup>
       <div id="workload" className="scroll-mt-28 grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-5">
         <WorkloadCard rows={workload} onPick={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} onSeason={(from, to) => setFilters({ from, to })} />
-        <DumbbellCard id="fip" title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少，場數少時僅供參考；點一列看那位投手`}
+        <DumbbellCard id="fip" title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少`}
           rows={dumbbell} aLabel="防禦率" bLabel="FIP" lo={dumbbellScale.lo} hi={dumbbellScale.hi} ticks={dumbbellScale.ticks} format={(v) => v.toFixed(2)} onPick={(name) => openPlayer({ name })} emptyText="還沒有投手投滿 3 局" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 md:gap-5">
@@ -221,7 +221,7 @@ export function PitchingPage() {
         <AvailabilityCard available={board.available} resting={board.resting} idle={board.idle} today={today} />
       </div>
       <LeaderStrip id="leaders" leaders={leaders} numbers={numbers} rule={`防禦率、WHIP：${college ? '規定投球局' : '隊內'} IP ≥ ${minIP}`} caption={college ? `・規定投球局：防禦率、WHIP 需 IP ≥ ${minIP}（大專規程 1 局 × ${s.summary.games} 場）；防禦率同數比投球局數多、再比被安打少` : `・依上方篩選；防禦率、WHIP 需 IP ≥ ${minIP}`} />
-      <Card id="stats" title="投手成績" subtitle={`點投手開啟個人檔案；IP < ${minIP} 標${college ? '還差幾局' : '「未達門檻」'}，不列入領先者與圖表${gapNote}${view === 'advanced' ? `。${winNote}；投手的 RE24 正值＝比一般情況少失分` : view === 'batted' ? '。每個比率只算有記那一項的擊球，小字是 分子/分母；GB＋LD＋FB＋PU＝100%（PU 是內野飛球），Pull／Center／Oppo 用對方打者左右打加落點；BABIP 不含全壘打與觸擊' : ''}`} flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}{printButton}{qualSelect}<Checkbox label="只看達門檻" checked={qualifiedOnly} onChange={setQualifiedOnly} /></span>}>
+      <Card id="stats" title="投手成績" subtitle={`IP < ${minIP} 標${college ? '還差幾局' : '「未達門檻」'}，不列入領先者與圖表${gapNote}${view === 'advanced' ? `。${winNote}；投手的 RE24 正值＝比一般情況少失分` : view === 'batted' ? '。每個比率只算有記那一項的擊球，小字是 分子/分母；GB＋LD＋FB＋PU＝100%（PU 是內野飛球），Pull／Center／Oppo 用對方打者左右打加落點；BABIP 不含全壘打與觸擊' : ''}`} flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}{printButton}{qualSelect}<Checkbox label="只看達門檻" checked={qualifiedOnly} onChange={setQualifiedOnly} /></span>}>
         {/* the column set sits right on the table it changes (on a phone the table is screens below the page title) */}
         <div className="px-5 py-3 border-b border-border"><Tabs size="sm" aria-label="欄位組" value={view} onChange={setView} items={[{ value: 'basic', label: '基本' }, { value: 'advanced', label: '進階' }, { value: 'process', label: '過程指標' }, { value: 'batted', label: '擊球剖面' }]} /></div>
         <DataTable columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'batted' ? 'bip' : 'outs', dir: 'desc' }} highlightKey={hl} onRowClick={openPlayer} dense maxHeight={480} />

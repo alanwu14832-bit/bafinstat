@@ -207,7 +207,7 @@ export function BattingPage() {
         <StatTile label="每場得分" to="/games?view=results" value={s.summary.runsPerGame ?? 0} display={s.summary.runsPerGame === null ? undefined : s.summary.runsPerGame.toFixed(1)} note={bigGames ? `${bigGames} 場得分 10 分以上` : `${s.summary.rs} 分・${s.summary.games} 場`} />
       </StatGroup>
       <div id="ranks" className="scroll-mt-28 flex flex-col gap-4 md:gap-5">
-        <DotRankCard title="每個人的 OPS" subtitle={`${chartNote}，打席多的在上面；虛線是全隊平均；藍點是 OPS 低於 .650；點一列看那位球員`} rows={opsDots} avg={s.team.ops} avgLabel={`全隊 ${f3(s.team.ops)}`} lo={opsScale.lo} hi={opsScale.hi} ticks={opsScale.ticks}
+        <DotRankCard title="每個人的 OPS" subtitle={`${chartNote}，打席多的在上面；虛線是全隊平均；藍點是 OPS 低於 .650`} rows={opsDots} avg={s.team.ops} avgLabel={`全隊 ${f3(s.team.ops)}`} lo={opsScale.lo} hi={opsScale.hi} ticks={opsScale.ticks}
           format={(v) => f3(v)} valueHeader="OPS" nHeader="打席" onPick={(name) => openPlayer({ name })} emptyText="還沒有打者打滿 5 個打席" />
         <RankGrid metrics={rankMetrics} onPick={(name) => openPlayer({ name })} />
       </div>
@@ -227,7 +227,7 @@ export function BattingPage() {
         <BarChartCard title="強擊率 Hard Hit%" subtitle={`強勁擊球 ÷ 有記強度的擊球，由高到低（有記強度的擊球 ≥ 3 的打者，前 12 名）${teamHard === null ? '' : `；全隊 ${(teamHard * 100).toFixed(1)}%`}`}
           data={hardHit} onBarClick={openPlayer} series={[{ key: 'hard', label: '強擊率' }]} layout="horizontal" showLabels categoryWidth={64}
           formatValue={(v) => `${v.toFixed(1)}%`} nameFor={(_k, d) => `強擊率（強 ${d.n}）`} />
-        <BarChartCard title="選球紀律" subtitle={`三振率 K% 與保送率 BB%，打席多的在上面（${chartNote}，前 12 名）；名字下面是打席數，點長條看那位球員`} emptyText="還沒有打者打滿 5 個打席" data={discipline} onBarClick={openPlayer} series={[{ key: 'K%', label: 'K%', color: 'var(--series-2)' }, { key: 'BB%', label: 'BB%', color: 'var(--series-1)' }]} layout="horizontal" showLabels xSubKey="pa" categoryWidth={64} formatValue={(v) => `${v.toFixed(1)}%`} />
+        <BarChartCard title="選球紀律" subtitle={`三振率 K% 與保送率 BB%，打席多的在上面（${chartNote}，前 12 名）；名字下面是打席數`} emptyText="還沒有打者打滿 5 個打席" data={discipline} onBarClick={openPlayer} series={[{ key: 'K%', label: 'K%', color: 'var(--series-2)' }, { key: 'BB%', label: 'BB%', color: 'var(--series-1)' }]} layout="horizontal" showLabels xSubKey="pa" categoryWidth={64} formatValue={(v) => `${v.toFixed(1)}%`} />
       </div>
       </Section>
     </>

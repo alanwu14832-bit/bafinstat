@@ -517,7 +517,7 @@ export function PlayersPage() {
 
   return (
     <>
-      <PageHeader scoped title="球員" description={`${roster.length} 位球員。分打擊、投球、生涯三頁：打擊、投球依上方篩選計算，生涯是所有比賽、不受篩選影響；百分位是隊內排名（PA ≥ ${PCT_POOL_MIN.bat} 的打者、面對 ${PCT_POOL_MIN.pit} 位以上打者的投手）。`} />
+      <PageHeader scoped title="球員" description={`${roster.length} 位球員。生涯不受篩選影響；百分位是隊內排名（PA ≥ ${PCT_POOL_MIN.bat} 的打者、面對 ${PCT_POOL_MIN.pit} 位以上打者的投手）。`} />
       <SectionNav items={[{ id: 'p-card', label: '球員' }, { id: 'p-numbers', label: '數據' }, { id: 'p-pct', label: '百分位' }, { id: 'p-trend', label: '走勢' }, { id: 'p-splits', label: '拆分' }, { id: 'p-log', label: '逐場' }]} />
       <DemoBanner />
 
@@ -649,7 +649,7 @@ export function PlayersPage() {
             </StatGroup>
             </Section>
           {compare && cmpPlayer && (
-            <Card title={`${player.name} vs ${cmpPlayer.name}`} subtitle="打擊・同一篩選範圍；較佳的一方以強調色標示，出賽／打席數只標「較多」（率的門檻 PA ≥ 1）" flush
+            <Card title={`${player.name} vs ${cmpPlayer.name}`} subtitle="打擊・同一篩選範圍；強調色＝較佳" flush
               action={<><Button variant="ghost" size="sm" icon={<Download />} onClick={() => shareCompare('batting')} title="把這張比較表存成 PNG 圖片">存成圖片</Button><Button variant="ghost" size="sm" icon={<X />} onClick={() => setCompare('')}>關閉比較</Button></>}>
               <CompareTable a={bat} b={cmpBat} pa={pit} pb={cmpPit} names={[player.name, cmpPlayer.name]} only="batting" />
             </Card>
@@ -657,11 +657,11 @@ export function PlayersPage() {
           {multi && <CompareGrid kind="batting" players={comparePlayers('batting')} rows={compareTableRows('batting')} onPick={(n) => choose(n, selected)}
             scope={scopeText(filters, s.games)} poolNote={comparePoolNote('batting')} footer={`${TEAM_NAME} 數據平台・底色是隊內百分位（紅好藍差），白框＝這一列最佳`} />}
           <div id="p-pct" className="scroll-mt-28 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-            {bat && bat.pa < batFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（${bat.pa} 打席）`} description={`打滿 ${batFloor} 個打席後，會出現隊內百分位、擊球剖面和情境拆分`} /></Card> : pctView === 'bars' ? (
+            {bat && bat.pa < batFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（${bat.pa} 打席）`} description={`滿 ${batFloor} 個打席後顯示`} /></Card> : pctView === 'bars' ? (
               <PercentileCard title="隊內百分位" rows={batPct} poolNote={batPoolNote} footnote={PCT_FOOTNOTE} toggle={pctToggle}
                 action={<Button variant="ghost" size="sm" icon={<Download />} onClick={() => sharePercentile('batting')} title="把隊內百分位存成 PNG 圖片">存成圖片</Button>} />
             ) : <RadarCard title="隊內百分位" data={radar} reference={50}
-              subtitle={`${compare ? `與 ${compare} 比較；` : multi ? '多人比較看下方表格；' : ''}越外圈越好，虛線 = 隊內中位（PR 50）；參照 ${pool.length} 位打者、${s.summary.games} 場，描述這段期間的表現，不代表穩定能力`}
+              subtitle={`${compare ? `與 ${compare} 比較；` : multi ? '多人比較看下方表格；' : ''}越外圈越好，虛線 = 隊內中位（PR 50）；參照 ${pool.length} 位打者、${s.summary.games} 場`}
               action={<>{pctToggle}{!compare && (
                 <Select size="sm" label="比較" aria-label="雷達圖比較對象" value={basis?.value ?? ''} onChange={(e) => setBasisPick(e.target.value as Basis)}
                   options={bases.map((b) => ({ value: b.value, label: b.line ? b.label : `${b.label}・${b.why}`, disabled: !b.line }))} />
@@ -674,7 +674,7 @@ export function PlayersPage() {
           <PaGridCard id="p-pas" games={paGames} cells={paCells} onGame={(id) => openGame({ id })} />
           {bat.pa >= batFloor && <Section id="p-splits">
           {bat.bip > 0 && <BattedBallTable kind="bat" rows={[{ name: player.name, line: bat }, { name: '全隊', line: s.team }]} />}
-          <SplitsCard side="bat" only="hand" title="對左投・對右投" subtitle="這位打者面對左投、右投的成績；打席不到 10 個的列變淡。" rows={splitBat} who={player.name} perPlayer />
+          <SplitsCard side="bat" only="hand" title="對左投・對右投" subtitle="打席不到 10 個的列變淡" rows={splitBat} who={player.name} perPlayer />
           <SplitsCard side="bat" rows={splitBat} who={player.name} perPlayer />
           </Section>}
           <Card id="p-log" title="逐場紀錄" subtitle="點欄位標題排序" flush>
@@ -705,7 +705,7 @@ export function PlayersPage() {
             </Section>
           {pit.bip > 0 && <BattedBallTable kind="pit" rows={[{ name: player.name, line: pit }, { name: '全隊投手', line: s.teamPitch }]} />}
           {compare && cmpPlayer && (
-            <Card title={`${player.name} vs ${cmpPlayer.name}`} subtitle="投球・同一篩選範圍；較佳的一方以深色標示" flush
+            <Card title={`${player.name} vs ${cmpPlayer.name}`} subtitle="投球・同一篩選範圍；深色＝較佳" flush
               action={<><Button variant="ghost" size="sm" icon={<Download />} onClick={() => shareCompare('pitching')} title="把這張比較表存成 PNG 圖片">存成圖片</Button><Button variant="ghost" size="sm" icon={<X />} onClick={() => setCompare('')}>關閉比較</Button></>}>
               <CompareTable a={bat} b={cmpBat} pa={pit} pb={cmpPit} names={[player.name, cmpPlayer.name]} only="pitching" />
             </Card>
@@ -713,9 +713,9 @@ export function PlayersPage() {
           {multi && <CompareGrid kind="pitching" players={comparePlayers('pitching')} rows={compareTableRows('pitching')} onPick={(n) => choose(n, selected)}
             scope={scopeText(filters, s.games)} poolNote={comparePoolNote('pitching')} footer={`${TEAM_NAME} 數據平台・底色是隊內百分位（紅好藍差），白框＝這一列最佳`} />}
           <div id="p-pct" className="scroll-mt-28 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-            {pit.bf < pitFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（面對 ${pit.bf} 名打者）`} description={`面對滿 ${pitFloor} 名打者後，會出現隊內百分位和情境拆分`} /></Card> : <PercentileCard title="隊內百分位" rows={pitPct} poolNote={pitPoolNote} footnote={PCT_FOOTNOTE}
+            {pit.bf < pitFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（面對 ${pit.bf} 名打者）`} description={`面對滿 ${pitFloor} 名打者後顯示`} /></Card> : <PercentileCard title="隊內百分位" rows={pitPct} poolNote={pitPoolNote} footnote={PCT_FOOTNOTE}
               action={<Button variant="ghost" size="sm" icon={<Download />} onClick={() => sharePercentile('pitching')} title="把隊內百分位存成 PNG 圖片">存成圖片</Button>} />}
-            <SprayChart title="被擊球落點" subtitle="面對的打者打到哪裡；右上角可以只看安打或出局" counts={pitchSpray.all} secondary={pitchSpray.hits} />
+            <SprayChart title="被擊球落點" subtitle="面對的打者打到哪裡" counts={pitchSpray.all} secondary={pitchSpray.hits} />
           </div>
           <Section id="p-trend">
           {pitchTrend.length > 1 ? <LineChartCard title="ERA / WHIP 累積走勢" subtitle={pitchTrendBreaks ? '每季從頭累計，虛線是換季；點一下看那一場' : '賽季至今；點一下看那一場'} onPointClick={openGame} data={pitchTrend} breaks={pitchTrendBreaks} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => f2(v)} yWidth={44} />
@@ -723,7 +723,7 @@ export function PlayersPage() {
           {speed && <SpeedCard summary={speed} games={speedGames} onGame={openGame} />}
           </Section>
           {pit.bf >= pitFloor && <Section id="p-splits">
-          <SplitsCard side="pit" only="bats" title="對左打・對右打" subtitle="這位投手面對左打者、右打者的成績（被打擊率、被OPS 越低越好）；打席不到 10 個的列變淡。" rows={splitPit} who={player.name} />
+          <SplitsCard side="pit" only="bats" title="對左打・對右打" subtitle="被打擊率、被OPS 越低越好；打席不到 10 個的列變淡" rows={splitPit} who={player.name} />
           <SplitsCard side="pit" rows={splitPit} who={player.name} title="情境拆分（面對的打者）" />
           </Section>}
           <Card id="p-log" title="逐場投球" subtitle="點一列看那一場" flush>

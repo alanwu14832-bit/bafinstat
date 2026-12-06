@@ -28,7 +28,7 @@ export function ReachCard({ data, onPlayer, id, className }: { data: ReachSummar
   const rest = data.byBatter.slice(5)
   return (
     <Card id={id} title="怎麼上壘的" className={className}
-      subtitle="上壘率照規則不算失誤上壘（ROE）；「算進失誤」＝（安打＋保送＋觸身＋失誤上壘）÷ 上壘率的分母。對手非自責分：照規則 9.16 把每個半局當作沒有失誤和捕逸重演一次，沒在三出局前回來的分。">
+      subtitle="上壘率不算失誤上壘（ROE）；「算進失誤」＝（安打＋保送＋觸身＋失誤上壘）÷ 上壘率的分母。對手非自責分依規則 9.16。">
       {data.times === 0 ? <EmptyState title="還沒有上壘" /> : (
         <div className="figure-body flex flex-col gap-3">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

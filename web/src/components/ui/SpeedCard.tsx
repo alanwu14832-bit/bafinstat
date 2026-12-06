@@ -32,7 +32,7 @@ export function SpeedCard({ summary, games, onGame }: { summary: SpeedSummary; g
   const trend = games.filter((g) => perGame.has(g.id)).map((g) => ({ id: g.id, name: shortDate(g.date), 最快: perGame.get(g.id)!.max, 均速: perGame.get(g.id)!.avg }))
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-      <Card title="球速" subtitle={`單位公里／小時；沒有記球種，均速是所有測到的球一起平均（直球、變化球混在一起）。測到 ${summary.n} 球，共投 ${summary.pitches} 球。`}>
+      <Card title="球速" subtitle={`公里／小時；均速不分球種。測到 ${summary.n} 球，共投 ${summary.pitches} 球。`}>
         <div className="grid grid-cols-3 gap-2">
           <Figure label="最快" value={summary.max} note={<button type="button" className="underline decoration-dotted underline-offset-2 hover:text-ink cursor-pointer" onClick={() => onGame({ id: summary.maxGameId })}>{label(summary.maxGameId)}</button>} />
           <Figure label="均速" value={one(summary.avg)} note={`${summary.n} 球平均`} />
@@ -55,8 +55,8 @@ export function SpeedCard({ summary, games, onGame }: { summary: SpeedSummary; g
         </table>
       </Card>
       {trend.length > 1
-        ? <LineChartCard title="每場球速" subtitle="每一場的最快與均速（公里／小時）；點一下看那一場" onPointClick={onGame} data={trend} series={[{ key: '最快', label: '最快' }, { key: '均速', label: '均速' }]} formatValue={(v) => String(Math.round(v * 10) / 10)} yDomain={['auto', 'auto']} yWidth={40} />
-        : <Card title="每場球速"><p className="text-[13px] text-muted">有兩場以上測到球速後，這裡會畫出每一場的最快和均速。</p></Card>}
+        ? <LineChartCard title="每場球速" subtitle="每一場的最快與均速（公里／小時）" onPointClick={onGame} data={trend} series={[{ key: '最快', label: '最快' }, { key: '均速', label: '均速' }]} formatValue={(v) => String(Math.round(v * 10) / 10)} yDomain={['auto', 'auto']} yWidth={40} />
+        : <Card title="每場球速"><p className="text-[13px] text-muted">兩場以上測到球速後顯示</p></Card>}
     </div>
   )
 }

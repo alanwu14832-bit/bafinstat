@@ -8,7 +8,7 @@ export function AvailabilityCard({ available, resting, idle, today, id, classNam
   const rows = [...resting.map((s) => ({ s, ok: false })), ...available.map((s) => ({ s, ok: true }))]
   const last = (s: RestStatus) => { const d = s.days[s.days.length - 1]; return d ? `上次 ${md(d.date)}・${d.pitches} 球` : '近期沒投' }
   return (
-    <Card id={id} title="誰可以投" className={className} subtitle={`${md(today)} 這天依「投手休息表」的規則算；只是建議，網站不會擋任何換投`} action={<Link to="/pitching/rest" className="text-[13px] text-accent-text hover:underline">投手休息表 →</Link>}>
+    <Card id={id} title="誰可以投" className={className} subtitle={`${md(today)} 依「投手休息表」的規則；只是建議`} action={<Link to="/pitching/rest" className="text-[13px] text-accent-text hover:underline">投手休息表 →</Link>}>
       {rows.length === 0 && idle.length === 0 ? <EmptyState title="近期沒有投球紀錄" /> : rows.length === 0 ? (
         <div className="flex flex-col gap-1"><span className="text-[13px] text-muted">近期沒有投球紀錄</span><span className="text-[14px] text-ink" >可以上場：{idle.join('、')}</span></div>
       ) : (

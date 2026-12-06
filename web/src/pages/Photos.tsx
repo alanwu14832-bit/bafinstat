@@ -105,7 +105,7 @@ export function PhotosPage() {
 
   return (
     <>
-      <PageHeader title="相簿" description="每場比賽與活動的照片與影片連結。照片放在攝影師的 Google Drive，點進去就能看、單張或整個資料夾下載；比賽影片點了會在新分頁打開。"
+      <PageHeader title="相簿" description="每場比賽與活動的照片與影片連結。"
         actions={canEdit ? <Button variant="primary" size="sm" icon={<Plus />} onClick={() => { setPreset(undefined); setEditing('new') }}>新增相簿連結</Button> : undefined} />
       {!supported && <div role="status" className="rounded-[var(--radius-sm)] bg-surface-2 px-3 py-2.5 text-[13px] text-ink-2">{ALBUMS_SETUP_NOTE}</div>}
       {error && <div role="alert" className="rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--critical)_10%,var(--surface))] px-3 py-2.5 text-[13px] text-critical-text">{error}</div>}

@@ -70,7 +70,7 @@ export function PitcherRestPage() {
   const canPitch = board.available.length + board.idle.length
   return (
     <>
-      <PageHeader title="投手休息表" description="依 MLB Pitch Smart 19–22 歲的建議（不是聯盟規定）：每位投手最近出賽的用球數、要休幾天、最早哪天可以再投。不受上方篩選影響。" />
+      <PageHeader title="投手休息表" description="依 MLB Pitch Smart 19–22 歲的建議（不是聯盟規定）；不受上方篩選影響。" />
       <Card bodyClassName="p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
           <Field label="看哪一天" className="sm:w-[280px]"><Select value={pick} onChange={(e) => setPick(e.target.value)} options={options} className="w-full" /></Field>
@@ -92,7 +92,7 @@ export function PitcherRestPage() {
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[13px] text-ink">
           {rulesText(rules).map((l) => <li key={l}>{l}</li>)}
         </ul>
-        <p className="text-[12px] text-muted mt-3 leading-relaxed">用球數是紀錄的每一球加總；打席還沒結束就換局（例如盜壘出局結束半局）的那幾球沒有算進去。雙重賽同一天的用球數會加在一起。</p>
+        <p className="text-[12px] text-muted mt-3 leading-relaxed">沒打完的打席不計球數；同一天的比賽合計。</p>
       </Card>
     </>
   )

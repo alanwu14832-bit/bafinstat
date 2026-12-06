@@ -10,7 +10,7 @@ export function SprayFilterCard({ rows, title = '落點分佈', className }: { r
   const [hand, setHand] = useState<Hand>('all')
   const counts = useMemo(() => sprayCounts(rows.filter((p) => isPA(p) && (hand === 'all' || p.oppHand === hand))), [rows, hand])
   return (
-    <SprayChart className={className} title={title} subtitle="場內球落點；可以只看安打或出局、只看對左投或右投的球（沒記投手慣用手的打席，選左投或右投時不列入）"
+    <SprayChart className={className} title={title} subtitle="場內球落點；沒記投手慣用手的打席，選左投或右投時不列入"
       action={<Seg label="對哪種投手" value={hand} onChange={setHand} options={[{ value: 'all', text: '都看' }, { value: 'L', text: '左投' }, { value: 'R', text: '右投' }]} />}
       counts={counts.all} secondary={counts.hits} />
   )

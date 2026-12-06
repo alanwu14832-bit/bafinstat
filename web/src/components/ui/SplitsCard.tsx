@@ -88,7 +88,7 @@ export function SplitsCard({ side, rows, title, subtitle, who, action, id, perPl
   const noHand = !!only && table.rows[0].line.pa === 0
   const groupLabel = SPLIT_GROUP_LABEL[group](side)
   const note = (() => {
-    if (group === 'count') return `經過＝打席中出現過這個球數，看整個打席的結果；結束＝最後一球在這個球數投。顏色越深對我們越有利，打席不到 10 個不上色，大字是${side === 'pit' ? '被' : ''}OPS。點一格看完整數字。球數由逐球紀錄推算：界外球在兩好球前算一個好球，兩好球後不加。記成『好球（S）』的球當作沒揮。沒記逐球的打席不列入（這段期間有 ${table.missing} 個）。`
+    if (group === 'count') return `經過＝打席中出現過這個球數，看整個打席的結果；結束＝最後一球在這個球數投。顏色越深對我們越有利，打席不到 10 個不上色，大字是${side === 'pit' ? '被' : ''}OPS。球數由逐球紀錄推算：界外球在兩好球前算一個好球，兩好球後不加。記成『好球（S）』的球當作沒揮。沒記逐球的打席不列入（這段期間有 ${table.missing} 個）。`
     if (group === 'situation') {
       const parts = [table.missingOuts ? `沒記出局 ${table.missingOuts} 個` : '', table.missingBases ? `沒記壘上 ${table.missingBases} 個` : ''].filter(Boolean)
       return parts.length ? `${parts.join('、')}打席不列入` : ''
@@ -102,8 +102,8 @@ export function SplitsCard({ side, rows, title, subtitle, who, action, id, perPl
   })()
   const csv = () => downloadCsv(`情境拆分-${groupLabel}.csv`, full, view, [`對象：${who}`, scopeText(filters, s.games), `樣本少（打席 < ${SPLIT_MIN_PA}）僅供參考`, `來源：${window.location.href}`])
   const sub = subtitle ?? (side === 'bat'
-    ? '依上方篩選。每一列是這個情境下的打席；打席不到 10 個的列變淡，樣本少僅供參考。'
-    : '依上方篩選。面對的打者在各情境的表現（被打擊率、被 OPS 越低越好）；打席不到 10 個的列變淡。')
+    ? '打席不到 10 個的列變淡。'
+    : '被打擊率、被 OPS 越低越好；打席不到 10 個的列變淡。')
   return (
     <Card id={id} title={title ?? '情境拆分'} subtitle={note ? `${sub} ${note}` : sub} flush
       action={<span className="flex items-center gap-2 flex-wrap justify-end">{action}{tableView.toggle}<Button size="sm" variant="ghost" icon={<Download />} title="把目前分頁的表下載成 CSV，可用 Excel 開" onClick={csv} disabled={!any}>CSV</Button></span>}>
