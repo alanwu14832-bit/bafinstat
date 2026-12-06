@@ -546,7 +546,7 @@ export function PlayersPage() {
             </button>
           </div>
           {player && (headline.length > 0 || bat || pit || fld) && (
-            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+            <div className={cx('flex flex-col gap-4', !photo && 'md:flex-row md:items-end md:justify-between')}>
               {headline.length > 0 && (
                 <dl className="flex gap-6 md:gap-9">
                   {headline.map((h) => (

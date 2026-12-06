@@ -20,3 +20,10 @@ try {
   if (!m) return
   l.replace(base + 'v/' + m[1] + '/?/' + m[2].replace(/&/g, '~and~') + (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') + l.hash)
 })(window.location, document.currentScript)
+// 4) The web fonts' list (index.html, media="print" so it never holds back the first paint): use it once it has arrived.
+;(function (link) {
+  if (!link) return
+  var on = function () { link.media = 'all' }
+  link.addEventListener('load', on)
+  if (link.sheet) on()
+})(document.querySelector('link[data-fonts]'))

@@ -35,8 +35,10 @@ function Bar({ r }: { r: PctRow }) {
   return (
     <li className="grid grid-cols-[84px_minmax(0,1fr)_52px] items-center gap-2 h-9" data-testid="pct-row">
       <span className="min-w-0 leading-[14px]">
-        <span className="block text-[12px] text-ink truncate">{r.name}</span>
-        <span className="block text-[10px] text-muted truncate figure"><StatHint label={r.label}>{r.label}</StatHint></span>
+        <span className="block text-[12px] text-ink truncate">{r.label !== r.name ? r.name : <StatHint label={r.label}>{r.name}</StatHint>}</span>
+        {r.label !== r.name
+          ? <span className="block text-[11px] text-muted truncate figure"><StatHint label={r.label}>{r.label}</StatHint></span>
+          : null}
       </span>
       <span className="relative h-6 flex items-center">
         <span aria-hidden className="absolute inset-x-0 h-1.5 rounded-full bg-surface-3" />

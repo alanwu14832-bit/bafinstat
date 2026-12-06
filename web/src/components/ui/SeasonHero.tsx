@@ -135,7 +135,7 @@ export function SeasonHero({ summary, summaries, stories, next, title }: { summa
   const [photo, setPhoto] = useState(!!HERO.photo)
   return (
     <section aria-label="球季概況" className={cx('relative overflow-hidden rounded-[var(--radius)]', HERO_SECTION)}>
-      <div ref={stage} data-hero={photo ? 'photo' : 'drawn'} className={cx('relative isolate flex flex-col justify-end', HERO_INK, photo ? 'min-h-[400px] sm:min-h-[380px] lg:min-h-[420px]' : HERO_STAGE_DRAWN)}>
+      <div ref={stage} data-hero={photo ? 'photo' : 'drawn'} className={cx('relative isolate flex flex-col justify-end', HERO_INK, photo ? 'min-h-[min(400px,42svh)] sm:min-h-[380px] lg:min-h-[420px]' : HERO_STAGE_DRAWN)}>
         <HeroPlanes photo={photo ? <HeroPhoto onError={() => setPhoto(false)} /> : undefined} />
         <div className={cx('relative p-5 md:p-8 lg:p-9 flex flex-col gap-3 md:gap-4', photo && '[text-shadow:0_1px_14px_rgba(0,0,0,0.5)]')}>
           <Reveal y={10} className="min-w-0">

@@ -12,11 +12,10 @@ import { AreaChartCard } from '../components/charts/AreaChartCard'
 import { LineChartCard } from '../components/charts/LineChartCard'
 import { GameDiffCard } from '../components/charts/GameDiffCard'
 import { VersusCard, type VersusRow } from '../components/charts/VersusCard'
-import { FindingTiles } from '../components/ui/FindingTiles'
 import { overviewFindings } from '../data/findings'
 import { SprayChart } from '../components/charts/SprayChart'
 import { useStats } from '../hooks/useStats'
-import { sprayCounts, teamBatting } from '../data/stats'
+import { sprayCounts, teamBatting, finishedSummaries } from '../data/stats'
 import { f2, f3, pct, pct0, signedInt } from '../lib/fmt'
 import { TEAM_NAME } from '../data/seed'
 import { useDataStore } from '../store/data'
@@ -26,7 +25,7 @@ import { MembersTeaser } from '../components/layout/Gate'
 import { cx } from '../lib/format'
 import { localDate } from '../lib/dates'
 import { GameCard, gameStar } from '../components/ui/GameCard'
-import { teamStories } from '../data/stories'
+import { teamStories, type Story } from '../data/stories'
 import { scheduledGames } from '../data/schedule'
 import { TEAM } from '../config/team'
 import { useHistory } from '../hooks/useHistory'
@@ -51,7 +50,7 @@ function SummaryHead({ title, lead, to, toLabel = '完整數據 →' }: { title:
         <h2 className="text-[20px] md:text-[24px] text-ink leading-tight tracking-[-0.01em]">{title}</h2>
         {lead && <p className="text-[13px] text-muted mt-1 tnum">{lead}</p>}
       </div>
-      {to && <Button variant="ghost" size="sm" to={to}>{toLabel}</Button>}
+      {to && <Button variant="ghost" size="sm" to={to} aria-label={`${title}：${toLabel.replace(' →', '')}`}>{toLabel}</Button>}
     </Reveal>
   )
 }
@@ -65,7 +64,8 @@ export function OverviewPage() {
   const tournamentFilter = pageFilters.tournament
   const params = s.params
   const history = useHistory()
-  const stories = useMemo(() => teamStories({ dataset: s.dataset, summaries, batting: s.batting, pitching: s.pitching, params, history }), [s.dataset, summaries, s.batting, s.pitching, params, history])
+  // 本季看點 is the page's one row of highlights (2026-12-06): the 近 5 場 story is left to the win/loss squares above it
+  const stories = useMemo(() => teamStories({ dataset: s.dataset, summaries, batting: s.batting, pitching: s.pitching, params, history }, 5).filter((x) => x.id !== 'last5').slice(0, 4), [s.dataset, summaries, s.batting, s.pitching, params, history])
   // 逐季戰績: the filtered games, one row per season
   const seasonRows = useMemo(() => teamSeasons(summaries, s.batting, s.pitching, s.dataset, params), [summaries, s.batting, s.pitching, s.dataset, params])
   const setFilters = useDataStore((st) => st.setFilters)
@@ -107,8 +107,21 @@ export function OverviewPage() {
     return { total, chances: po + total, perGame: summaries.length ? total / summaries.length : 0, fpct: po + total > 0 ? po / (po + total) : null }
   }, [summaries, s.fielders])
   const recentGames = useMemo(() => [...summaries].reverse().slice(0, 4), [summaries])
-  // 本季重點 and 我隊和對手 (數據呈現改版 A, 2026-12-02)
-  const findings = useMemo(() => overviewFindings({ summaries, summary, teamPitch, errors: errors.total }), [summaries, summary, teamPitch, errors.total])
+  // 我隊和對手 (數據呈現改版 A, 2026-12-02). 本季重點 was folded into 本季看點 (2026-12-06, the user's pick: one fact, one place):
+  // its 近況 is the squares, its 每場得分 the tile below; the inning we score most in is the one fact nothing else
+  // on the page says, so it joins the row when there is room
+  const highlights = useMemo<Story[]>(() => {
+    const inning = overviewFindings({ summaries, summary, teamPitch, errors: errors.total }).find((f) => f.tag === '局數')
+    // the squares and the 最近一場 pill above already give the last game: the streak card says what the streak's games add up to
+    const done = finishedSummaries(summaries)
+    const row = stories.map((x) => {
+      const n = Number(x.figure)
+      if (x.id !== 'streak' || !(n >= 2) || done.length < n) return x
+      const run = done.slice(-n)
+      return { ...x, text: `${n} 場 ${run.reduce((a, g) => a + g.runsUs, 0)} 得・${run.reduce((a, g) => a + g.runsOpp, 0)} 失` }
+    })
+    return inning && row.length < 4 ? [...row, { id: 'inning', kicker: '得分最多的局', figure: inning.figure, tone: 'neutral', text: inning.facts.map((x) => x.t).join('') }] : row
+  }, [stories, summaries, summary, teamPitch, errors.total])
   const versus = useMemo<VersusRow[]>(() => {
     const n = summaries.length, errOpp = summaries.reduce((a, g) => a + g.errorsOpp, 0)
     const f1 = (v: number) => v.toFixed(1)
@@ -136,7 +149,7 @@ export function OverviewPage() {
         <div className="min-w-0">
           <h3 className="text-[16px] text-ink leading-6">近期比賽</h3>
         </div>
-        <Button variant="ghost" size="sm" to="/games?view=results">全部比賽 →</Button>
+        <Button variant="ghost" size="sm" to="/games?view=results" aria-label="近期比賽：全部比賽">全部比賽 →</Button>
       </div>
       <div className={cx('grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-5', wide && 'xl:grid-cols-4')}>
         {recentGames.map((g, i) => (
@@ -150,7 +163,7 @@ export function OverviewPage() {
   if (level < 1) return (
     <>
       {/* the opening carries the page's title (the team's name); what the numbers cover and the active filters follow it */}
-      <SeasonHero summary={summary} summaries={summaries} stories={stories} next={next} title={heroTitle} />
+      <SeasonHero summary={summary} summaries={summaries} stories={highlights} next={next} title={heroTitle} />
       <FilterChips />
       <DemoBanner />
       {recent(true)}
@@ -160,10 +173,9 @@ export function OverviewPage() {
 
   return (
     <>
-      <SeasonHero summary={summary} summaries={summaries} stories={stories} next={next} title={heroTitle} />
+      <SeasonHero summary={summary} summaries={summaries} stories={highlights} next={next} title={heroTitle} />
       <FilterChips />
       <DemoBanner />
-      <FindingTiles title="本季重點" items={findings} />
       {/* the team's numbers in two labelled groups (打擊 / 投球與守備), each with a way into the full tables */}
       <SummaryHead title="打擊摘要" lead={`${summary.rs} 分・${team.h} 支安打・${team.bb} 次保送`} to="/batting" />
       <StatGroup columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">

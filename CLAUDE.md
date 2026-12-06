@@ -281,6 +281,24 @@ A database change needs a migration in both repos, and the user must run it in b
   a legend, a threshold, a formula, what is left out — with no 「點一下看…」 line and no restating of the title. The win-probability
   caveat (「描述這場發生了什麼，不代表預測能力」) stays: `winProb.test.tsx` asks for it. The screens people operate (紀錄比賽, 修改資料,
   先發陣容, 資料匯入, 帳號管理) and 使用指南 keep their instructions.
+- 一件事一個地方＋鍵盤與第一眼 (2026-12-06, an unslop-anything review of 總覽 and 球員, the user: 「treat，Ask first 三項都做」; all three sites):
+  總覽 has one row of highlights, 本季看點 in the opening (`highlights` in pages/Overview.tsx: `teamStories` without `last5` — the
+  win/loss squares already say it — plus 得分最多的局 from `overviewFindings` when there is room); the 本季重點 `FindingTiles` is gone
+  from 總覽 (the other pages keep theirs). The opening photo on a phone is `min(400px, 42svh)` tall. A `FindingTiles` tag is plain
+  text, not a pill. `StatHint` shows the focus ring; on a `StatTile` that is a link the label is no tab stop of its own
+  (`tab={false}`) and the link's keyboard focus opens the hint (`show`). The web fonts' stylesheet does not hold back the first
+  paint (index.html `media="print" data-fonts`, set to `all` by public/boot.js once loaded: no inline handler, the CSP).
+  `usePrefetchPages` (App.tsx) leaves the staff pages (`STAFF_PAGES`) to 紀錄員／管理者 and prefetches nothing for a reader with
+  Save-Data on. `GameDiffCard` columns share the card's width and the band under the zero line is only as tall as the worst loss.
+  A 球員 card with a photo keeps the 打者／投手／守備 chips under the three numbers. `PercentileBars` prints a code line only when it
+  differs from the name. `TeamLogo` asks for `public/mark-s.png` (128 px) before the 512 px mark (a new mark needs a new small
+  copy). 近況 writes ties (「4 勝 0 敗 1 和」). 總覽's two 完整數據 / 全部比賽 links name their section in the aria-label.
+  From the fresh look at the result: the 連勝中 card on 總覽 says what the streak adds up to (「2 場 18 得・9 失」, written in
+  pages/Overview.tsx; `teamStories` keeps its own sentence) since the squares and the 最近一場 pill already give the last game;
+  the desktop sidebar's menu scrolls inside the sidebar (`min-h-0 overflow-y-auto`) — the 紀錄員／管理者 menu on a screen
+  under ~830 px tall used to squash the brand and push 收合側邊欄 off the bottom.
+  Not done: DataTable's clickable rows are still `tr` + tabIndex (a real link needs an href from every caller).
+  The visits are in the 系隊 repo's `.unslop-anything/visits/`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
