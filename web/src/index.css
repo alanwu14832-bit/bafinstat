@@ -244,6 +244,12 @@
   .recharts-wrapper :focus {
     outline: none;
   }
+  /* The keyboard still gets one: Tab stops on the chart itself (recharts' arrow-key layer). */
+  .recharts-surface:focus-visible,
+  .recharts-wrapper:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ink) 55%, transparent);
+    outline-offset: 2px;
+  }
 }
 
 /* 宋體 renders light on screens, so the serif mode runs one weight step heavier across the board.
