@@ -320,6 +320,8 @@ A database change needs a migration in both repos, and the user must run it in b
   first visit reads in the device's fonts until then), `usePrefetchPages` (2 s and an idle moment after content; 15 s at the
   latest) and the tab icon (`%TEAM_MARK_S%` = mark-s.png for the default mark). Also: `main` clips sideways overflow under md —
   總覽's 近期比賽 slides in from the side (`Reveal x`) and made the phone page scroll 12 px sideways. `src/test/firstView.test.tsx`.
+  (4) 總覽's opening photo (the largest thing on the first screen; the 系隊 has one, 211 KB on a phone) starts with the app on
+  the front page (`heroAhead` in main.tsx) instead of when SeasonHero has been drawn.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
