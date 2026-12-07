@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Card } from './Card'
-import { LineChartCard } from '../charts/LineChartCard'
+import { LineChartCard } from '../charts/lazy'
 import type { SpeedSummary } from '../../data/speeds'
 import { zhInning } from '../../data/broadcast'
 

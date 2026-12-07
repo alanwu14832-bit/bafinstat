@@ -67,7 +67,7 @@ export function AppShell({ children, filters }: AppShellProps) {
       <MobileDrawer />
       <div className="min-w-0 flex flex-col">
         {filters === undefined ? <TopBar /> : <TopBar>{filters}</TopBar>}
-        <main id="main" tabIndex={-1} className="flex-1 min-w-0 focus:outline-none">
+        <main id="main" tabIndex={-1} className="flex-1 min-w-0 focus:outline-none max-md:overflow-x-clip">
           {ARCHIVE && (
             <div role="status" className="print:hidden max-w-[var(--content-max)] mx-auto px-4 md:px-10 pt-4 -mb-2">
               <div className="flex items-center gap-2 flex-wrap rounded-[12px] bg-[color-mix(in_srgb,var(--warning)_14%,var(--surface))] px-3 py-2 text-[13px] text-ink">

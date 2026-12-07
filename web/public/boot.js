@@ -20,10 +20,26 @@ try {
   if (!m) return
   l.replace(base + 'v/' + m[1] + '/?/' + m[2].replace(/&/g, '~and~') + (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') + l.hash)
 })(window.location, document.currentScript)
-// 4) The web fonts' list (index.html, media="print" so it never holds back the first paint): use it once it has arrived.
-;(function (link) {
-  if (!link) return
-  var on = function () { link.media = 'all' }
-  link.addEventListener('load', on)
-  if (link.sheet) on()
-})(document.querySelector('link[data-fonts]'))
+// 4) The web fonts. Their list is 270 KB over the wire (中文 in two families, a rule per slice), and on a slow phone it
+//    was downloading beside the app itself. A device that fetched it within the day (the mark below) asks at once: it
+//    comes from the browser's cache. Otherwise it is asked for once the first page has its content (the app says so:
+//    `bafin:content`, lib/contentShown.ts), or 8 s after the page loaded; until then the text is in the device's fonts.
+;(function (meta) {
+  if (!meta || !meta.content) return
+  var KEY = 'bafin.fonts.at', asked = false
+  var ask = function () {
+    if (asked) return
+    asked = true
+    var link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = meta.content
+    link.setAttribute('data-fonts', '')
+    link.onload = function () { try { localStorage.setItem(KEY, String(Date.now())) } catch (e) {} }
+    document.head.appendChild(link)
+  }
+  var at = 0
+  try { at = Number(localStorage.getItem(KEY)) || 0 } catch (e) {}
+  if (at && Date.now() - at < 20 * 3600 * 1000) return ask()
+  window.addEventListener('bafin:content', ask)
+  window.addEventListener('load', function () { setTimeout(ask, 8000) })
+})(document.querySelector('meta[name="bafin-fonts"]'))

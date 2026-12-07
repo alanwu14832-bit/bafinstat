@@ -48,9 +48,12 @@ function teamSite(): Plugin {
       .replaceAll('%TEAM_ORG%', escapeHtml(team.org))
       .replaceAll('%TEAM_SHORT%', escapeHtml(team.short))
       .replaceAll('%TEAM_MARK%', escapeHtml(assetUrl(team.mark, base)))
+      // the tab icon: the small copy of the default mark (public/mark-s.png, 128 px); a mark of the team's own as it is
+      .replaceAll('%TEAM_MARK_S%', escapeHtml(assetUrl(team.mark === 'mark.png' ? 'mark-s.png' : team.mark, base)))
       .replaceAll('%BASE%', escapeHtml(base))
       .replace('%SOCIAL_META%', socialMeta(team, base, { hasOgImage: hasOgImage() }))
-      .replace('</head>', `<style id="team-accent">${accentCss(team)}</style>\n  </head>`),
+      .replace('</head>', `<style id="team-accent">${accentCss(team)}</style>\n  </head>`)
+      .replace(/[\s\S]*/, (page) => (ctx.server ? page : appFirst(page, supabaseUrl))),
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (!req.url?.endsWith('/manifest.webmanifest')) return next()
@@ -62,6 +65,24 @@ function teamSite(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: manifest() })
     },
   }
+}
+
+/**
+ * The built page asks for the app first. Vite writes the app's own tags (its script, the files it needs at once, its
+ * stylesheet) at the end of <head>, after boot.js; on a slow phone they only started once boot.js had come and run
+ * (measured 2026-12-07: 0.5 s lost before the largest download began). They go in front of it, and the database's
+ * address is opened early (preconnect), so the first data request does not pay for the connection after the app runs.
+ */
+function appFirst(html: string, supabaseUrl: string | undefined): string {
+  const boot = html.match(/[ \t]*<script src="[^"]*boot\.js"><\/script>\n?/)
+  if (!boot) return html
+  const tags: string[] = []
+  const rest = html.replace(/[ \t]*<(?:script type="module" crossorigin src="[^"]+"><\/script|link rel="(?:modulepreload|stylesheet)" crossorigin href="[^"]+")>\n?/g, (tag) => { tags.push(tag.trim()); return '' })
+  let origin = ''
+  try { if (supabaseUrl) origin = new URL(supabaseUrl).origin } catch { /* not an address: no preconnect */ }
+  if (origin) tags.unshift(`<link rel="preconnect" href="${escapeHtml(origin)}" crossorigin />`)
+  if (!tags.length) return html
+  return rest.replace(boot[0], tags.map((t) => `    ${t}\n`).join('') + boot[0])
 }
 
 export default defineConfig({

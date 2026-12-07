@@ -13,15 +13,11 @@
     <!-- %TEAM_*% are filled from VITE_TEAM_* at build time (vite.config.ts) -->
     <title>%TEAM_SHORT% Stats — %TEAM_ORG%數據平台</title>
     %SOCIAL_META%
-    <link rel="icon" type="image/png" href="%TEAM_MARK%" />
+    <link rel="icon" type="image/png" href="%TEAM_MARK_S%" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;0,8..60,700;1,8..60,400&family=Noto+Serif+TC:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap"
-      rel="stylesheet"
-      media="print"
-      data-fonts
-    />
+    <!-- the web fonts' list: public/boot.js asks for it (at once on a device that has it, else once the page has its content) -->
+    <meta name="bafin-fonts" content="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;0,8..60,700;1,8..60,400&family=Noto+Serif+TC:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" />
     <script src="%BASE%boot.js"></script>
   </head>
   <body>

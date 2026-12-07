@@ -304,6 +304,22 @@ A database change needs a migration in both repos, and the user must run it in b
   entry bundle (index 211 KB + common 106 KB gzipped), not the fonts; splitting that is the next step if speed matters.
   Not done: DataTable's clickable rows are still `tr` + tabIndex (a real link needs an href from every caller).
   The visits are in the 系隊 repo's `.unslop-anything/visits/`.
+- 第一眼變快 (2026-12-07, the user: 「拆主程式讓第一眼變快」; all three sites). Measured first on the live 系隊 總覽 as a slow phone
+  (1.6 Mbps, 150 ms, 4× CPU): first paint 4.2 s, content 9.35 s. The entry bundle is mostly the framework (react-dom, framer-motion,
+  the router), so the gain was not in cutting it up but in what waited for what: the app's file only started after boot.js and
+  shared the line with the fonts' list (270 KB), the page then could not draw before recharts (`common`, 105 KB gzipped), and the
+  tab icon (the 100 KB mark) and the prefetch of the other pages downloaded beside it. Now:
+  (1) pages take their chart cards from `components/charts/lazy.tsx` (React.lazy; `ChartWait` holds the card's title and height
+  meanwhile, so nothing jumps): recharts is in no stats page's own files. **A chart card on a page is imported from there**, never
+  from `BarChartCard.tsx` … directly (the game page's `WinProbChart` still is).
+  (2) `appFirst` (vite.config.ts) writes the built page with the app's script and stylesheet ahead of boot.js and a preconnect to
+  Supabase. (3) `lib/contentShown.ts`: `<ContentShown>` (App.tsx, inside the pages' Suspense) calls `markContentShown` once the
+  page's file and the data are in (the cloud answered, or this device has a copy); it fires the `bafin:content` window event and
+  runs `whenContentShown` callbacks. Waiting for it: the web fonts' list (index.html `<meta name="bafin-fonts">`; public/boot.js
+  asks for it at once when `bafin.fonts.at` says this device fetched it within 20 h, else on the event or 8 s after load — a
+  first visit reads in the device's fonts until then), `usePrefetchPages` (2 s and an idle moment after content; 15 s at the
+  latest) and the tab icon (`%TEAM_MARK_S%` = mark-s.png for the default mark). Also: `main` clips sideways overflow under md —
+  總覽's 近期比賽 slides in from the side (`Reveal x`) and made the phone page scroll 12 px sideways. `src/test/firstView.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
