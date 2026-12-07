@@ -4,13 +4,10 @@ import './index.css'
 import { TEAM, teamAsset } from './config/team'
 import App from './App'
 import { whenContentShown } from './lib/contentShown'
-import { HERO } from './config/hero'
+import { fetchHeroAhead } from './config/hero'
 
-// 總覽's opening photo is the largest thing on its first screen, and the page only asked for it once it had been
-// drawn (measured on a slow phone, 2026-12-07: the photo arrived 2.5 s after the words). On the front page it starts
-// with the app instead; SeasonHero's <picture> then finds it already here (kept in `heroAhead` so it stays in memory).
-const heroAhead = HERO.photo && location.pathname === import.meta.env.BASE_URL ? new Image() : null
-if (heroAhead) heroAhead.src = HERO.mobile && window.matchMedia?.('(max-width: 639px)').matches ? HERO.mobile : HERO.photo
+// 總覽's opening photo starts with the app on the front page (config/hero.ts), not when the page has been drawn.
+if (location.pathname === import.meta.env.BASE_URL) fetchHeroAhead()
 
 // Use the team mark as the tab icon when it exists; otherwise keep the inline SVG baseball. Its small copy
 // (public/mark-s.png: the 512 px one is 100 KB), and only once the page has its content (lib/contentShown).

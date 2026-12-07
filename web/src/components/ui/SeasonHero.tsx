@@ -6,7 +6,7 @@ import { f3, signedInt } from '../../lib/fmt'
 import { RollingNumber } from '../motion/RollingNumber'
 import { Reveal } from '../motion/Reveal'
 import { HERO_INK, HERO_INK_SOFT, HERO_KICKER, HERO_RECORD, HERO_SCRIM, HERO_SECTION, HERO_STAGE_DRAWN, HERO_TITLE_DRAWN, HeroPlanes } from './HeroArt'
-import { HERO } from '../../config/hero'
+import { HERO, heroArrived } from '../../config/hero'
 import { TEAM } from '../../config/team'
 import { useDepthScroll } from '../../hooks/useDepthScroll'
 import type { Story } from '../../data/stories'
@@ -102,7 +102,8 @@ export function StoryRow({ stories, link = true, className }: { stories: Story[]
 
 /** The team photo plane: fades in once it has loaded over the drawn ground, and travels the least (it is the far wall). */
 function HeroPhoto({ onError }: { onError: () => void }) {
-  const [loaded, setLoaded] = useState(false)
+  // a photo that came ahead of the page (config/hero.ts) is shown at once: fading in what is already here only delays it
+  const [loaded, setLoaded] = useState(heroArrived)
   return (
     <>
       <picture>
