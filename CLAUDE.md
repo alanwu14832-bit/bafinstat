@@ -323,6 +323,9 @@ A database change needs a migration in both repos, and the user must run it in b
   (4) 總覽's opening photo (the largest thing on the first screen; the 系隊 has one, 211 KB on a phone) starts with the app on
   the front page (`fetchHeroAhead` in config/hero.ts, called by main.tsx) instead of when SeasonHero has been drawn, and a photo
   that is already here is shown at once (`heroArrived`; the 700 ms fade-in is for one still on its way).
+  Measured after on the live 系隊 總覽, same profile (five runs): first paint 2.3 s (was 4.2), largest paint 4.8 s (was 9.35;
+  one run in five still read 6.9 s, when the photo landed after the page). Left as it is: the entry bundle itself (276 KB over
+  the wire) and the game page's direct `WinProbChart` / `GameEditor`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
