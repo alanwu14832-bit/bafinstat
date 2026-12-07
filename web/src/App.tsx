@@ -6,6 +6,7 @@ import { PageErrorBoundary } from './components/layout/PageErrorBoundary'
 import { RequireCoach, RequireLevel } from './components/layout/Gate'
 import { ARCHIVE } from './config/archive'
 import { useDataStore } from './store/data'
+import { markContentShown, whenContentShown } from './lib/contentShown'
 
 // Each page is its own file to download (the charts, the Excel reader and the recording screen are big), so the first
 // page opens sooner. Shortly after the site opens the other pages are fetched in the background, so moving to another
@@ -53,9 +54,10 @@ const PrintPage = page(PAGES.print, 'PrintPage')
 const STAFF_PAGES: ReadonlySet<string> = new Set(['lineup', 'record', 'import', 'versions', 'accounts', 'cheatSheet', 'print'])
 
 /**
- * Fetch the other pages in the background once the first one has had its turn: every page for the people who record
- * (they lose the signal at the field), the reader pages for everyone else, and nothing ahead of time for a reader who
- * asked the browser to save data.
+ * Fetch the other pages in the background once the first one has shown its content (lib/contentShown: they used to
+ * start 1.5 s in, beside the page's own files and its data): every page for the people who record (they lose the
+ * signal at the field), the reader pages for everyone else, and nothing ahead of time for a reader who asked the
+ * browser to save data.
  */
 function usePrefetchPages() {
   const staff = useDataStore((s) => !s.cloud.configured || s.cloud.role === 'recorder' || s.cloud.role === 'admin')
@@ -64,9 +66,28 @@ function usePrefetchPages() {
     if (!staff && saver) return
     const all = () => { for (const [key, load] of Object.entries(PAGES)) if (staff || !STAFF_PAGES.has(key)) void load().catch(() => undefined) }
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
-    const t = window.setTimeout(() => (idle ? idle(all, { timeout: 4000 }) : all()), 1500)
-    return () => window.clearTimeout(t)
+    let t = 0, started = false
+    const go = () => { if (started) return; started = true; t = window.setTimeout(() => (idle ? idle(all, { timeout: 4000 }) : all()), 2000) }
+    const cancel = whenContentShown(go)
+    const late = window.setTimeout(go, 15000)   // a page that never gets its data still lets the others in
+    return () => { cancel(); window.clearTimeout(late); window.clearTimeout(t) }
   }, [staff])
+}
+
+/**
+ * Says when the first page has something to show (lib/contentShown). It sits inside the pages' Suspense, so it only
+ * mounts once the page's file has arrived; the data is in when the cloud has answered or this device has a copy.
+ */
+function ContentShown() {
+  const ready = useDataStore((s) => s.cloud.status !== 'loading' || s.base.games.length > 0)
+  useEffect(() => {
+    if (!ready) return
+    // two frames on: the page has been painted with what it has
+    let b = 0
+    const a = requestAnimationFrame(() => { b = requestAnimationFrame(markContentShown) })
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b) }
+  }, [ready])
+  return null
 }
 
 /** While a page's file arrives (only the first time, usually a blink): the shape of a page. */
@@ -126,6 +147,7 @@ function ShellRoutes() {
         <Route path="/accounts" element={<RequireLevel level={3} title="帳號管理"><AccountsPage /></RequireLevel>} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      <ContentShown />
       </Suspense>
       </PageErrorBoundary>
     </AppShell>

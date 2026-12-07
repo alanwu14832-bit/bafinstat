@@ -3,14 +3,18 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { TEAM, teamAsset } from './config/team'
 import App from './App'
+import { whenContentShown } from './lib/contentShown'
 
-// Use the team mark as the tab icon when it exists; otherwise keep the inline SVG baseball.
-const logo = new Image()
-logo.onload = () => {
-  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-  if (link) link.href = logo.src
-}
-logo.src = teamAsset(TEAM.mark)
+// Use the team mark as the tab icon when it exists; otherwise keep the inline SVG baseball. Its small copy
+// (public/mark-s.png: the 512 px one is 100 KB), and only once the page has its content (lib/contentShown).
+whenContentShown(() => {
+  const logo = new Image()
+  logo.onload = () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (link) link.href = logo.src
+  }
+  logo.src = teamAsset(TEAM.mark === 'mark.png' ? 'mark-s.png' : TEAM.mark)
+})
 
 // The practice reminders are gone; remove the service worker they needed from anyone who already has it.
 if ('serviceWorker' in navigator) {
