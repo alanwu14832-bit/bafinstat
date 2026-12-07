@@ -12,3 +12,17 @@ export const HERO = {
   mobile: found.mobile ? teamAsset(found.mobile) : '',
   focus: TEAM.heroFocus,
 }
+
+/**
+ * The opening photo ahead of the page (2026-12-07): it is the largest thing on 總覽's first screen, and the page only
+ * asked for it once it had been drawn (a slow phone got it 2.5 s after the words). main.tsx calls `fetchHeroAhead` on
+ * the front page as soon as the app runs; SeasonHero asks `heroArrived` and shows a photo that is already here at once
+ * (one that is still on its way fades in as before).
+ */
+let ahead: HTMLImageElement | null = null
+export function fetchHeroAhead() {
+  if (ahead || !HERO.photo || typeof Image === 'undefined') return
+  ahead = new Image()
+  ahead.src = HERO.mobile && window.matchMedia?.('(max-width: 639px)').matches ? HERO.mobile : HERO.photo
+}
+export const heroArrived = () => !!ahead && ahead.complete && ahead.naturalWidth > 0
