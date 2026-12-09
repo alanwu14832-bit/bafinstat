@@ -117,6 +117,22 @@ describe('帳號管理 with 邀請碼 and roles', () => {
     expect(screen.queryByRole('region', { name: '整批新增的邀請碼' })).toBeNull()
   })
 
+  it('排序: the list reorders and the order is kept on this device', async () => {
+    localStorage.removeItem('bafin.accounts.sort.v1')
+    const { unmount } = render(<EditorsPanel />)
+    await screen.findAllByText('已啟用')
+    const rows = () => screen.getAllByRole('listitem').map((li) => li.textContent ?? '').filter((t) => t.includes('@team.tw'))
+    expect(rows()[0]).toContain('me@team.tw')
+    fireEvent.change(screen.getByLabelText('帳號排序'), { target: { value: 'new' } })
+    expect(rows().at(-1)).toContain('me@team.tw')
+    expect(localStorage.getItem('bafin.accounts.sort.v1')).toBe('new')
+    unmount()
+    render(<EditorsPanel />)
+    await screen.findAllByText('已啟用')
+    expect((screen.getByLabelText('帳號排序') as HTMLSelectElement).value).toBe('new')
+    localStorage.removeItem('bafin.accounts.sort.v1')
+  })
+
   it('a recorder (not an admin) does not see the account list', () => {
     useDataStore.setState({ cloud: { ...useDataStore.getState().cloud, role: 'recorder' } })
     const { container } = render(<EditorsPanel />)

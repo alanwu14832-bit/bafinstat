@@ -23,6 +23,34 @@ export function editorState(e: Editor, now = new Date()): { label: string; tone:
   return { label: '未啟用（請重發邀請碼）', tone: 'warn' }
 }
 
+/** 帳號管理's orders (2026-12-09): 新增時間 either way, 身分 (管理者 first), 備註, email, 狀態 (the ones to chase first), 對應球員. */
+export type EditorSort = 'old' | 'new' | 'role' | 'note' | 'email' | 'state' | 'player'
+export const EDITOR_SORT_LABEL: Record<EditorSort, string> = {
+  old: '新增時間（舊到新）', new: '新增時間（新到舊）', role: '身分（管理者在前）', note: '備註', email: 'Email', state: '狀態（還沒啟用的在前）', player: '對應球員',
+}
+const ROLE_RANK: Record<string, number> = { admin: 0, recorder: 1, coach: 2, player: 3 }
+const zh = (a: string, b: string) => a.localeCompare(b, 'zh-Hant-TW', { numeric: true, sensitivity: 'base' })
+/** an empty text goes last, whichever way */
+const textOrder = (a: string, b: string) => (!a !== !b ? (a ? -1 : 1) : zh(a, b))
+const stateRank = (e: Editor, now: Date) => (e.user_id ? 2 : e.invite_expires && new Date(e.invite_expires) > now ? 1 : e.user_id === undefined ? 3 : 0)
+
+/** The account list in one of 帳號管理's orders (a new array; ties by email). `playerOf` names an account's player (對應球員). */
+export function sortEditors(list: readonly Editor[], by: EditorSort, opts: { playerOf?: (e: Editor) => string; now?: Date } = {}): Editor[] {
+  const now = opts.now ?? new Date()
+  const time = (e: Editor) => e.created_at ?? ''
+  const cmp: Record<EditorSort, (a: Editor, b: Editor) => number> = {
+    old: (a, b) => (time(a) < time(b) ? -1 : time(a) > time(b) ? 1 : 0),
+    new: (a, b) => (time(a) < time(b) ? 1 : time(a) > time(b) ? -1 : 0),
+    role: (a, b) => (ROLE_RANK[a.role ?? ''] ?? 9) - (ROLE_RANK[b.role ?? ''] ?? 9) || textOrder(a.note ?? '', b.note ?? ''),
+    note: (a, b) => textOrder((a.note ?? '').trim(), (b.note ?? '').trim()),
+    email: () => 0,
+    state: (a, b) => stateRank(a, now) - stateRank(b, now),
+    player: (a, b) => textOrder(opts.playerOf?.(a) ?? '', opts.playerOf?.(b) ?? ''),
+  }
+  return [...list].sort((a, b) => cmp[by](a, b) || a.email.localeCompare(b.email))
+}
+export const readEditorSort = (v: unknown): EditorSort => (typeof v === 'string' && v in EDITOR_SORT_LABEL ? v as EditorSort : 'old')
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** The email as stored (trimmed, lower-case), or an error message to show. */

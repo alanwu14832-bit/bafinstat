@@ -15,7 +15,7 @@ const headline = () => screen.getByLabelText('亮點文字（可以自己改）'
 
 describe('分享限時動態', () => {
   beforeAll(() => { HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext })
-  beforeEach(() => { localStorage.removeItem('bafin.story.style.v1'); useDataStore.setState({ base: SEED_DATASET, demo: false, filters: DEFAULT_FILTERS }) })
+  beforeEach(() => { localStorage.removeItem('bafin.story.style.v1'); localStorage.removeItem('bafin.story.picks.v1'); useDataStore.setState({ base: SEED_DATASET, demo: false, filters: DEFAULT_FILTERS }) })
   afterEach(() => cleanup())
 
   it('球員頁: his kinds of card, his games, and a sentence he can reword and put back', () => {
@@ -83,5 +83,22 @@ describe('分享限時動態', () => {
   it('says so when there is nothing to make a card from', () => {
     show({ player: '沒上過場的人' })
     expect(screen.getByText('這位球員還沒有可以做成卡片的紀錄。')).toBeInTheDocument()
+  })
+
+  it('the reader picks the numbers on the card, in order, kept for that kind of card', () => {
+    show({ player: hitter })
+    const dlg = screen.getByRole('dialog', { name: '分享限時動態' })
+    const group = within(dlg).getByRole('group', { name: /卡片上的數據/ })
+    const chip = (label: string) => within(group).getByRole('button', { name: new RegExp(`^${label} `) })
+    expect(chip('打數–安打')).toHaveAttribute('aria-pressed', 'true')
+    expect(chip('壘打數')).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(chip('壘打數'))
+    expect(chip('壘打數')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(chip('打數–安打'))
+    expect(chip('打數–安打')).toHaveAttribute('aria-pressed', 'false')
+    expect(JSON.parse(localStorage.getItem('bafin.story.picks.v1')!)['game-bat']).toContain('tb')
+    fireEvent.click(within(group).getByRole('button', { name: /還原/ }))
+    expect(chip('打數–安打')).toHaveAttribute('aria-pressed', 'true')
+    expect(chip('壘打數')).toHaveAttribute('aria-pressed', 'false')
   })
 })
