@@ -1,3 +1,4 @@
+import { TEAM } from '../config/team'
 import { cardFace, defaultOrder, moveLayer, readOrder, defaultFg, defaultStyle, fgRect, hitTest, layersFor, placeBox, photoFrame, readStyle, STORY_H, STORY_W, panView, photoRect, DEFAULT_VIEW, titleLines } from './storyImage'
 
 describe('限時動態的版面設定', () => {
@@ -16,7 +17,9 @@ describe('限時動態的版面設定', () => {
     expect(r.title).toBe('PLAYER OF THE GAME')
     expect(r.text.big).toEqual({ show: false, scale: 0.6, color: '#00ff00', dx: 40, dy: 0 })   // a block no longer has its own face
     expect(r.fonts).toEqual({ latin: '', cjk: '' })
-    expect(readStyle({ fonts: { latin: 'brush', cjk: 'comic' } }).fonts).toEqual({ latin: 'brush', cjk: '' })
+    // (the brush face comes with the poster templates: the sites without them read it as the layout's own)
+    expect(readStyle({ fonts: { latin: 'brush', cjk: 'comic' } }).fonts).toEqual({ latin: TEAM.storyPosters ? 'brush' : '', cjk: '' })
+    expect(readStyle({ layout: 'poster' }).layout).toBe(TEAM.storyPosters ? 'poster' : 'full')
     expect(r.text.headline).toEqual(d.text.headline)
   })
   it('places a block from its top-left corner and finds what is under a point', () => {

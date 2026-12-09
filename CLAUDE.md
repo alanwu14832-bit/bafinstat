@@ -333,6 +333,28 @@ A database change needs a migration in both repos, and the user must run it in b
 - 帳號管理排序 (2026-12-09, the user's ask; all three sites): a 「帳號排序」 dropdown over the list (`sortEditors` / `EDITOR_SORT_LABEL` in
   data/editors: 新增時間 either way — the default is oldest first, as the database returns it —, 身分 管理者 first, 備註 (empty last),
   Email, 狀態 (an expired code first, then waiting)), kept on the device (`bafin.accounts.sort.v1`). `src/data/editorSort.test.ts`.
+- 限動編輯器補完整 第一批 (2026-12-09, the user: 「功能希望可以越完整越好」, then 「18 項全部做」; all three sites). **One shared copy now**:
+  the 系隊's story code (lib/storyImage, storyFonts, storyAdjust, storyKit, storyExtras, data/storyCard, components/ui/StoryDialog
+  and components/ui/story/*, their tests) is the same file in all three repos — copy it, do not port by hand. The poster templates
+  and the brush face are `TEAM.storyPosters` (teamDefaults: 系隊 true, 校隊／霸龍 false: hidden, a stored poster look reads as 滿版,
+  storyFonts skips 王漢宗顏楷體 so the other sites' CSP is never hit). New: 復原／重做 (`lib/storyKit` History over {style, view},
+  a step once a change settles 450 ms or a drag ends; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y outside text fields), 對齊 (`snapBox`: a
+  dragged block snaps its edges / centre to the card's middle, the 72 px margins and, on 限動, IG's safe lines; a pink guide; Alt
+  moves freely), the arrow keys nudge (Shift ×10), Delete takes an added thing off, two fingers size and turn (fingers map →
+  `pinch`), Ctrl + scroll sizes (a native non-passive wheel listener, attached once the canvas mounts: `canvasEl`); 調色
+  (`lib/storyAdjust`: 亮度／對比／飽和／色溫／褪色 on the pixels — no ctx.filter, older Safari — cached per photo and look,
+  `FILTERS` 原圖／黑白／高對比／復古／暖色／冷色／淡雅／夜賽) for the background (`style.bgAdj`) and each front photo
+  (`fg.adj`); the background turns 90° and mirrors (`view.rot` / `view.flip`, `viewSize` for panning), a front photo turns
+  freely, mirrors and fades (`fg.rot` / `flip` / `opacity`); 沒有背景照片時的底 (`style.ground`: 跟著版型／純色／漸層／紋理 圓點
+  斜線 方格 菱格 縫線, `paintGround`); 加字貼紙 (`lib/storyExtras`, `style.extras` ≤ 16, on the 圖層 list as `x:<id>`):
+  文字方塊 (multi-line, 字級, 粗體, 對齊, 文字顏色／外框／底色塊, 陰影 — in the card's one font stack) and 貼紙 (隊徽, 比分牌,
+  日期, 標章 MVP／勝投／… in 色塊／圓章／外框, drawn 棒球 星星 皇冠 閃電 火焰 愛心), each sized, turned, faded, 置中, 複製;
+  尺寸 (`style.size`: 限動 9:16, 貼文 4:5, 正方形 1:1 — `sizeFrame`: the same 1080 × 1920 card seen through a window round the
+  readable band, drawn with one transform; full-bleed parts cover the window); 輸出 PNG／JPG (`bafin.story.format.v1`) and
+  複製圖片 (ClipboardItem with the blob's promise, so Safari allows it); 我的範本 (`bafin.story.looks.v1`, ≤ 20: save, 套用,
+  rename, delete; 範本碼 `STORY1.` + base64url JSON to paste in LINE, read back through readStyle). Panels: 內容, 版面 (尺寸,
+  版型, 配色, 底), 照片, 文字, 加字貼紙, 圖層, 範本. New things land in turn on open spots round the card (`SPOTS`).
+  `src/lib/storyEditor.test.ts`, `src/test/storyDialog.test.tsx`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

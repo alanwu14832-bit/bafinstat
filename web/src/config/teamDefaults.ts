@@ -64,6 +64,9 @@ export const TEAM_DEFAULTS = {
   /** VITE_TEAM_OPEN_PREGAME (1 / 0): 賽前近況 (the coaches' page before a game) open to everyone. 系隊 chose this on
    *  2026-12-01; with 0 it is for 教練、紀錄員、管理者 only (the 校隊's and 霸龍's setting). */
   openPregame: true,
+  /** 限時動態's poster templates (斜切海報／直排姓名／左欄數據, from the team's own PLAYER OF THE GAME posts) and their brush
+   *  face: the 系隊's own (true); the 校隊's and 霸龍's sites leave them out (the user's call, 2026-11-26). No VITE_ variable. */
+  storyPosters: true,
   /** VITE_TEAM_QUAL_RULE (team / college): the 排行門檻 a leaderboard opens with — 隊內 (PA ≥ 1) or 規定打席 (大專規程: PA ≥
    *  2.1 × 球隊場數, IP ≥ 1 × 場數; data/qualify.ts). The viewer can still switch. 規定打席 since 2026-11-27 (the user's call:
    *  總覽, 打擊, 投球 and 球員 had named different leaders — one with 3 at bats). */
@@ -125,6 +128,7 @@ export function resolveTeam(env: Record<string, string | boolean | undefined>): 
     accentInk: color('VITE_TEAM_ACCENT_INK', TEAM_DEFAULTS.accentInk),
     accentInkDark: color('VITE_TEAM_ACCENT_INK_DARK', TEAM_DEFAULTS.accentInkDark),
     pitchRest: TEAM_DEFAULTS.pitchRest,
+    storyPosters: TEAM_DEFAULTS.storyPosters,
     siteUrl: siteUrl(str('VITE_TEAM_SITE_URL', '')) ?? TEAM_DEFAULTS.siteUrl,
     openStats: open ? !['0', 'false', 'no', 'off'].includes(open.toLowerCase()) : TEAM_DEFAULTS.openStats,
     openPregame: openPregame ? !['0', 'false', 'no', 'off'].includes(openPregame.toLowerCase()) : TEAM_DEFAULTS.openPregame,

@@ -13,6 +13,8 @@ import type { StoryCard } from '../data/storyCard'
 import { BG, FIG, INK, SANS, text, wrap } from './shareImage'
 import { TEAM } from '../config/team'
 import { BRUSH_CJK, BRUSH_LATIN, CONDENSED, drawsAll, SERIF_CJK, SERIF_LATIN } from './storyFonts'
+import { NO_ADJUST, prepared, readAdjust, turnedSize, type Adjust } from './storyAdjust'
+import { drawExtra, readExtras, type Extra, type ExtraCtx } from './storyExtras'
 
 export const STORY_W = 1080, STORY_H = 1920
 /** what Instagram's own interface covers */
@@ -23,9 +25,12 @@ const PAD = 72
 /** 左欄數據: the coloured column's width */
 const COL_W = 400
 
-/** Where the reader put the photo: fx / fy = which part shows (0 = left / top edge, 1 = right / bottom), zoom ≥ 1. */
-export interface PhotoView { fx: number; fy: number; zoom: number }
-export const DEFAULT_VIEW: PhotoView = { fx: 0.5, fy: 0.3, zoom: 1 }
+/** Where the reader put the photo: fx / fy = which part shows (0 = left / top edge, 1 = right / bottom), zoom ≥ 1;
+ *  rot = quarter turns (0 / 90 / 180 / 270), flip = mirrored. */
+export interface PhotoView { fx: number; fy: number; zoom: number; rot?: number; flip?: boolean }
+export const DEFAULT_VIEW: PhotoView = { fx: 0.5, fy: 0.3, zoom: 1, rot: 0, flip: false }
+/** The background photo's size once turned (photoRect and panView take this). */
+export const viewSize = (pw: number, ph: number, view: PhotoView) => turnedSize(pw, ph, view.rot ?? 0)
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d)
 
@@ -42,6 +47,23 @@ export function panView(view: PhotoView, dx: number, dy: number, pw: number, ph:
   return { ...view, fx: sx > 0.5 ? clamp(view.fx - dx / sx, 0, 1) : view.fx, fy: sy > 0.5 ? clamp(view.fy - dy / sy, 0, 1) : view.fy }
 }
 
+// ---------------------------------------------------------------- sizes
+
+/** 限動 9:16 (the card as designed), IG 貼文 4:5 and 正方形 1:1: the same card, seen through a shorter window round the part
+ *  that must be read (from just over the header to just under the footer), scaled down to 1080 wide. */
+export type StorySize = 'story' | 'post' | 'square'
+export const SIZES: StorySize[] = ['story', 'post', 'square']
+export const SIZE_LABEL: Record<StorySize, string> = { story: '限動 9:16', post: '貼文 4:5', square: '正方形 1:1' }
+export interface SizeFrame { size: StorySize; out: { w: number; h: number }; view: Box; k: number }
+/** the card's readable band and a margin round it */
+const READ_TOP = SAFE_TOP - 56, READ_H = STORY_H - SAFE_TOP - SAFE_BOTTOM + 112
+export function sizeFrame(size: StorySize = 'story'): SizeFrame {
+  if (size === 'story') return { size, out: { w: STORY_W, h: STORY_H }, view: { x: 0, y: 0, w: STORY_W, h: STORY_H }, k: 1 }
+  const out = size === 'post' ? { w: 1080, h: 1350 } : { w: 1080, h: 1080 }
+  const h = READ_H, w = (h * out.w) / out.h
+  return { size, out, view: { x: (STORY_W - w) / 2, y: READ_TOP, w, h }, k: out.h / h }
+}
+
 // ---------------------------------------------------------------- the reader's style
 
 export type StoryLayout = 'full' | 'split' | 'plain' | 'poster' | 'vertical' | 'column'
@@ -49,13 +71,17 @@ export const LAYOUT_LABEL: Record<StoryLayout, string> = { full: '滿版照片',
 export const DATA_LAYOUTS: StoryLayout[] = ['full', 'split', 'plain']
 export const TEMPLATE_LAYOUTS: StoryLayout[] = ['poster', 'vertical', 'column']
 export const isTemplate = (l: StoryLayout) => TEMPLATE_LAYOUTS.includes(l)
+/** The poster templates (and their brush face) are the 系隊's (teamDefaults storyPosters): the other sites never offer them. */
+export const postersOn = () => TEAM.storyPosters === true
 export interface Box { x: number; y: number; w: number; h: number }
-/** Where the background photo goes in each layout (純數據 has none; 左欄數據 frames it on the right). */
-export function photoFrame(layout: StoryLayout): Box | null {
+/** Where the background photo goes in each layout (純數據 has none; 左欄數據 frames it on the right); the full-bleed ones
+ *  fill what the size shows. */
+export function photoFrame(layout: StoryLayout, size: StorySize = 'story'): Box | null {
+  const v = sizeFrame(size).view
   if (layout === 'plain') return null
-  if (layout === 'split') return { x: 0, y: 0, w: STORY_W, h: PHOTO_H }
+  if (layout === 'split') return { x: v.x, y: 0, w: v.w, h: PHOTO_H }
   if (layout === 'column') return { x: COL_W + 28, y: SAFE_TOP + 24, w: STORY_W - COL_W - 28 - 40, h: 1000 }
-  return { x: 0, y: 0, w: STORY_W, h: STORY_H }
+  return v
 }
 /** How a layout treats the background photo when it is picked (the reader can change both afterwards). */
 export function layoutLook(l: StoryLayout): { dim: number; blur: number } {
@@ -85,8 +111,15 @@ const CJK: Record<Exclude<CjkFont, ''>, string> = { sans: '"PingFang TC", "Noto 
 
 /** One block of text: shown or not, its size (× the designed size), colour ('' = the layout's own), typeface ('' = its own), and how far it was moved. */
 export interface TextStyle { show: boolean; scale: number; color: string; dx: number; dy: number }
-/** A front photo: its centre on the card, its size (1 = a little over half the card's height), a white frame, a shadow. */
-export interface FgStyle { cx: number; cy: number; scale: number; frame: boolean; shadow: boolean }
+/** A front photo: its centre on the card, its size (1 = a little over half the card's height), a white frame, a shadow,
+ *  its turn (degrees), mirror, opacity and colour. */
+export interface FgStyle { cx: number; cy: number; scale: number; frame: boolean; shadow: boolean; rot: number; flip: boolean; opacity: number; adj: Adjust }
+/** 沒有背景照片時的底: the layout's own, one colour, a gradient (c1 → c2 at `angle`°) or a texture of c2 over c1. */
+export type GroundKind = 'auto' | 'solid' | 'gradient' | 'texture'
+export type Texture = 'dots' | 'stripes' | 'grid' | 'diamond' | 'seams'
+export interface Ground { kind: GroundKind; c1: string; c2: string; angle: number; texture: Texture }
+export const GROUND_LABEL: Record<GroundKind, string> = { auto: '跟著版型', solid: '純色', gradient: '漸層', texture: '紋理' }
+export const TEXTURE_LABEL: Record<Texture, string> = { dots: '圓點', stripes: '斜線', grid: '方格', diamond: '菱格', seams: '縫線' }
 export const FG_COUNT = 3
 export interface StoryStyle {
   layout: StoryLayout
@@ -100,9 +133,17 @@ export interface StoryStyle {
   title: string
   /** the card's two faces (one for 英文數字, one for 中文) */
   fonts: { latin: LatinFont; cjk: CjkFont }
-  /** 圖層: the front photos and the blocks of text, bottom first (the background is always under them) */
+  /** 圖層: the front photos, the blocks of text and the added things, bottom first (the background is always under them) */
   order: StoryTarget[]
   text: Record<LayerKey, TextStyle>
+  /** 9:16 / 4:5 / 1:1 */
+  size: StorySize
+  /** the background photo's colour */
+  bgAdj: Adjust
+  /** the ground when there is no background photo */
+  ground: Ground
+  /** 文字方塊 and 貼紙 the reader added */
+  extras: Extra[]
 }
 export const SCALE_MIN = 0.6, SCALE_MAX = 1.8
 export const FG_SCALE_MIN = 0.3, FG_SCALE_MAX = 2.2
@@ -122,14 +163,16 @@ export function defaultFg(layout: StoryLayout, i: number): FgStyle {
     data: [[700, 860, 1], [320, 1000, 0.7], [520, 900, 0.8]],
   }
   const [cx, cy, scale] = at[isTemplate(layout) ? (layout as 'poster' | 'vertical' | 'column') : 'data'][clamp(i, 0, FG_COUNT - 1)]
-  return { cx, cy, scale, frame: false, shadow: true }
+  return { cx, cy, scale, frame: false, shadow: true, rot: 0, flip: false, opacity: 1, adj: { ...NO_ADJUST } }
 }
+export const defaultGround = (): Ground => ({ kind: 'auto', c1: BG, c2: teamAccent(), angle: 160, texture: 'dots' })
 
 export function defaultStyle(): StoryStyle {
   return {
     layout: 'full', accent: teamAccent(), ink: INK, shade: BG, dim: 0, blur: 0,
     fgs: Array.from({ length: FG_COUNT }, (_, i) => defaultFg('full', i)), title: DEFAULT_TITLE, fonts: { latin: '', cjk: '' }, order: defaultOrder(),
     text: Object.fromEntries(LAYERS.map((l) => [l.key, plainText()])) as Record<LayerKey, TextStyle>,
+    size: 'story', bgAdj: { ...NO_ADJUST }, ground: defaultGround(), extras: [],
   }
 }
 
@@ -154,19 +197,39 @@ export function readStyle(raw: unknown): StoryStyle {
   if (!raw || typeof raw !== 'object') return d
   const r = raw as Partial<Record<keyof StoryStyle | 'fg', unknown>>
   const col = (v: unknown, def: string) => (typeof v === 'string' && HEX.test(v) ? v : def)
-  const layout = LAYOUTS.includes(r.layout as StoryLayout) ? (r.layout as StoryLayout) : d.layout
+  const layout = LAYOUTS.includes(r.layout as StoryLayout) && (postersOn() || !isTemplate(r.layout as StoryLayout)) ? (r.layout as StoryLayout) : d.layout
   const rawFgs = Array.isArray(r.fgs) ? r.fgs : r.fg && typeof r.fg === 'object' ? [r.fg] : []
   const tx = (r.text ?? {}) as Partial<Record<LayerKey, Partial<Record<keyof TextStyle, unknown>>>>
+  const extras = readExtras(r.extras)
   return {
     layout, accent: col(r.accent, d.accent), ink: col(r.ink, d.ink), shade: col(r.shade, d.shade),
     dim: num(r.dim, 0, 0.8, 0), blur: num(r.blur, 0, 20, 0),
     fgs: Array.from({ length: FG_COUNT }, (_, i) => {
       const def = defaultFg(layout, i), f = (rawFgs[i] ?? {}) as Partial<Record<keyof FgStyle, unknown>>
-      return { cx: num(f.cx, -STORY_W, STORY_W * 2, def.cx), cy: num(f.cy, -STORY_H, STORY_H * 2, def.cy), scale: num(f.scale, FG_SCALE_MIN, FG_SCALE_MAX, def.scale), frame: f.frame === true, shadow: f.shadow !== false }
+      return {
+        cx: num(f.cx, -STORY_W, STORY_W * 2, def.cx), cy: num(f.cy, -STORY_H, STORY_H * 2, def.cy), scale: num(f.scale, FG_SCALE_MIN, FG_SCALE_MAX, def.scale), frame: f.frame === true, shadow: f.shadow !== false,
+        rot: num(f.rot, -180, 180, 0), flip: f.flip === true, opacity: num(f.opacity, 0.1, 1, 1), adj: readAdjust(f.adj),
+      }
     }),
     title: typeof r.title === 'string' ? r.title.slice(0, TITLE_MAX) : d.title,
-    fonts: (() => { const f = (r.fonts ?? {}) as { latin?: unknown; cjk?: unknown }; return { latin: LATIN_KEYS.includes(f.latin as LatinFont) ? (f.latin as LatinFont) : '', cjk: CJK_KEYS.includes(f.cjk as CjkFont) ? (f.cjk as CjkFont) : '' } })(),
-    order: readOrder(r.order),
+    fonts: (() => {
+      const f = (r.fonts ?? {}) as { latin?: unknown; cjk?: unknown }
+      const latin = LATIN_KEYS.includes(f.latin as LatinFont) && (postersOn() || f.latin !== 'brush') ? (f.latin as LatinFont) : ''
+      const cjk = CJK_KEYS.includes(f.cjk as CjkFont) && (postersOn() || f.cjk !== 'brush') ? (f.cjk as CjkFont) : ''
+      return { latin, cjk }
+    })(),
+    order: readOrder(r.order, extras.map(extraTarget)),
+    size: SIZES.includes(r.size as StorySize) ? (r.size as StorySize) : 'story',
+    bgAdj: readAdjust(r.bgAdj),
+    ground: (() => {
+      const gr = (r.ground ?? {}) as Partial<Record<keyof Ground, unknown>>, dg = defaultGround()
+      return {
+        kind: (Object.keys(GROUND_LABEL) as GroundKind[]).includes(gr.kind as GroundKind) ? (gr.kind as GroundKind) : 'auto',
+        c1: col(gr.c1, dg.c1), c2: col(gr.c2, dg.c2), angle: num(gr.angle, 0, 360, dg.angle),
+        texture: (Object.keys(TEXTURE_LABEL) as Texture[]).includes(gr.texture as Texture) ? (gr.texture as Texture) : 'dots',
+      }
+    })(),
+    extras,
     text: Object.fromEntries(LAYERS.map(({ key }) => {
       const t = tx[key] ?? {}
       return [key, { show: t.show !== false, scale: num(t.scale, SCALE_MIN, SCALE_MAX, 1), color: typeof t.color === 'string' && HEX.test(t.color) ? t.color : '', dx: num(t.dx, -STORY_W, STORY_W, 0), dy: num(t.dy, -STORY_H, STORY_H, 0) }]
@@ -210,7 +273,11 @@ export function cardFace(st: StoryStyle, card: StoryCard): { stack: string; lati
 // ---------------------------------------------------------------- where things are
 
 export type FgTarget = 'fg0' | 'fg1' | 'fg2'
-export type StoryTarget = LayerKey | FgTarget
+/** an added 文字方塊／貼紙 on the 圖層 list */
+export type ExtraTarget = `x:${string}`
+export type StoryTarget = LayerKey | FgTarget | ExtraTarget
+export const extraTarget = (e: Pick<Extra, 'id'>) => `x:${e.id}` as ExtraTarget
+export const extraId = (t: StoryTarget | null): string | null => (t && t.startsWith('x:') ? t.slice(2) : null)
 export type StoryBoxes = Partial<Record<StoryTarget, Box>>
 export const fgTarget = (i: number) => `fg${i}` as FgTarget
 export const fgIndex = (t: StoryTarget | null): number => (t && /^fg[0-2]$/.test(t) ? Number(t[2]) : -1)
@@ -219,9 +286,9 @@ export const fgIndex = (t: StoryTarget | null): number => (t && /^fg[0-2]$/.test
 export function defaultOrder(): StoryTarget[] {
   return [...Array.from({ length: FG_COUNT }, (_, i) => fgTarget(i)), ...LAYERS.map((l) => l.key)]
 }
-/** A stored order: the known layers it names, in its order, then any it lacks at the top. */
-export function readOrder(raw: unknown): StoryTarget[] {
-  const all = defaultOrder()
+/** A stored order: the known layers (and added things, `extras`) it names, in its order, then any it lacks at the top. */
+export function readOrder(raw: unknown, extras: StoryTarget[] = []): StoryTarget[] {
+  const all = [...defaultOrder(), ...extras]
   const got = Array.isArray(raw) ? raw.filter((x, i, a): x is StoryTarget => all.includes(x as StoryTarget) && a.indexOf(x) === i) : []
   return [...got, ...all.filter((x) => !got.includes(x))]
 }
@@ -247,14 +314,15 @@ export function placeBox(natural: Box, t: TextStyle): Box {
   return { x: natural.x + t.dx, y: natural.y + t.dy, w: natural.w * s, h: natural.h * s }
 }
 /** A front photo's rectangle: its height follows the size, its width the photo's own shape. */
-export function fgRect(pw: number, ph: number, fg: FgStyle): Box {
+export function fgRect(pw: number, ph: number, fg: Pick<FgStyle, 'cx' | 'cy' | 'scale'> & Partial<FgStyle>): Box {
   const h = STORY_H * 0.56 * clamp(fg.scale, FG_SCALE_MIN, FG_SCALE_MAX), w = (h * pw) / Math.max(1, ph)
   return { x: fg.cx - w / 2, y: fg.cy - h / 2, w, h }
 }
 const inside = (b: Box | undefined, x: number, y: number, pad = 12) => !!b && x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad
 /** What is under a point of the card: the topmost block of text, else the topmost front photo, else nothing (the background). */
 export function hitTest(boxes: StoryBoxes, x: number, y: number, order: StoryTarget[] = defaultOrder()): StoryTarget | null {
-  for (const id of [...readOrder(order)].reverse()) if (inside(boxes[id], x, y, fgIndex(id) >= 0 ? 0 : 12)) return id
+  const added = (Object.keys(boxes) as StoryTarget[]).filter((k) => k.startsWith('x:'))
+  for (const id of [...readOrder(order, added)].reverse()) if (inside(boxes[id], x, y, fgIndex(id) >= 0 ? 0 : 12)) return id
   return null
 }
 
@@ -268,8 +336,10 @@ export interface StoryDraw {
   fgs?: Array<Photo | null>
   mark?: Photo | null
   style?: StoryStyle
-  /** editing only: a frame round the picked block (never in the shared image) */
-  guides?: boolean; selected?: StoryTarget | null
+  /** editing only: a frame round the picked block and the lines it snapped to (never in the shared image) */
+  guides?: boolean; selected?: StoryTarget | null; snap?: { x: number | null; y: number | null }
+  /** batch 2's charts for 數據圖形 stickers (lib/storyGraphics.ts) */
+  graphic?: ExtraCtx['graphic']
 }
 /** A #rrggbb colour at an opacity (anything else is returned as it is). */
 const alpha = (hex: string, a: number) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})` }
@@ -332,13 +402,49 @@ export function wall(w: number, h: number, base: string): HTMLCanvasElement | nu
   return c
 }
 
-/** Draws `card` on `c` (sized to 1080 × 1920 here). Returns where each block landed, or null where there is no canvas. */
+/** 沒有背景照片時的底 into `b`: one colour, a gradient or a texture (c2 faint over c1). */
+export function paintGround(g: CanvasRenderingContext2D, b: Box, gr: Ground) {
+  if (gr.kind === 'gradient') {
+    const a = ((gr.angle - 90) * Math.PI) / 180, cx = b.x + b.w / 2, cy = b.y + b.h / 2
+    const half = (Math.abs(Math.cos(a)) * b.w + Math.abs(Math.sin(a)) * b.h) / 2
+    const lg = g.createLinearGradient(cx - Math.cos(a) * half, cy - Math.sin(a) * half, cx + Math.cos(a) * half, cy + Math.sin(a) * half)
+    lg.addColorStop(0, gr.c1); lg.addColorStop(1, gr.c2); g.fillStyle = lg; g.fillRect(b.x, b.y, b.w, b.h)
+    return
+  }
+  g.fillStyle = gr.c1; g.fillRect(b.x, b.y, b.w, b.h)
+  if (gr.kind !== 'texture') return
+  g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip()
+  g.fillStyle = alpha(gr.c2, 0.22); g.strokeStyle = alpha(gr.c2, 0.22)
+  const x0 = Math.floor(b.x / 60) * 60, y0 = Math.floor(b.y / 60) * 60, x1 = b.x + b.w, y1 = b.y + b.h
+  if (gr.texture === 'dots') { for (let y = y0; y < y1; y += 36) for (let x = x0 + ((y / 36) % 2 ? 18 : 0); x < x1; x += 36) { g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill() } }
+  else if (gr.texture === 'stripes') { g.lineWidth = 12; for (let x = x0 - b.h; x < x1 + b.h; x += 44) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x + (y1 - y0), y1); g.stroke() } }
+  else if (gr.texture === 'grid') { g.lineWidth = 2; for (let x = x0; x < x1; x += 60) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke() } for (let y = y0; y < y1; y += 60) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke() } }
+  else if (gr.texture === 'diamond') { g.lineWidth = 3; for (let x = x0 - b.h; x < x1 + b.h; x += 72) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x + (y1 - y0), y1); g.stroke(); g.beginPath(); g.moveTo(x, y1); g.lineTo(x + (y1 - y0), y0); g.stroke() } }
+  else {
+    // 縫線: rows of a ball's red stitches
+    g.lineWidth = 4; g.lineCap = 'round'
+    for (let y = y0; y < y1; y += 120) for (let x = x0; x < x1; x += 34) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y + 12); g.moveTo(x, y + 30); g.lineTo(x + 14, y + 18); g.stroke() }
+  }
+  g.restore()
+}
+
+/** Draws `card` on `c`, sized as the style's size says (1080 × 1920 for 限動). Returns where each block landed (in the
+ *  card's own 1080 × 1920 coordinates), or null where there is no canvas. */
 export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw = {}): StoryBoxes | null {
-  c.width = STORY_W; c.height = STORY_H
+  const st = opts.style ?? defaultStyle()
+  const fr = sizeFrame(st.size)
+  c.width = fr.out.w; c.height = fr.out.h
   const g = c.getContext('2d')
   if (!g) return null
-  const st = opts.style ?? defaultStyle()
+  // the card is drawn in its own 1080 × 1920 coordinates, seen through the size's window
+  g.setTransform(fr.k, 0, 0, fr.k, -fr.view.x * fr.k, -fr.view.y * fr.k)
   const W = STORY_W, H = STORY_H, acc = st.accent, shade = st.shade, light = isLight(shade)
+  // what full-bleed things cover: the card, and the window where it is wider than the card
+  const L = Math.min(0, fr.view.x), T = Math.min(0, fr.view.y), R = Math.max(W, fr.view.x + fr.view.w), B = Math.max(H, fr.view.y + fr.view.h)
+  const cover: Box = { x: L, y: T, w: R - L, h: B - T }
+  const ground = st.ground.kind !== 'auto' ? st.ground : null
+  const view = opts.view ?? DEFAULT_VIEW
+  const bg = opts.photo ? prepared(opts.photo, st.bgAdj, { rot: view.rot ?? 0, flip: !!view.flip }) : null
   const template = isTemplate(st.layout)
   // the 數據卡 photo layouts need a photo; the templates draw their own ground without one
   const layout: StoryLayout = template || (opts.photo && st.layout !== 'plain') ? st.layout : 'plain'
@@ -347,14 +453,14 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
   // one stack for every word on the card; the name's weight: the brush has one, the others go heavy
   const face = cardFace(st, card), F = face.stack, heavy = face.cjk === 'brush' ? 400 : 900
   const latinW = face.latin === 'brush' || face.latin === 'condensed' ? 400 : 700
-  g.fillStyle = shade; g.fillRect(0, 0, W, H)
-  const dotsFrom = (top: number) => { g.fillStyle = light ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.035)'; for (let y = top + 2; y < H; y += 8) for (let x = 2; x < W; x += 8) g.fillRect(x, y, 2, 2) }
+  g.fillStyle = shade; g.fillRect(L, T, R - L, B - T)
+  const dotsFrom = (top: number) => { g.fillStyle = light ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.035)'; for (let y = top + 2; y < B; y += 8) for (let x = Math.floor(L / 8) * 8 + 2; x < R; x += 8) g.fillRect(x, y, 2, 2) }
   /** the background photo into its frame, softened and darkened as the reader set */
   const background = (f: Box) => {
-    if (!opts.photo) return false
-    const r = photoRect(opts.photo.width, opts.photo.height, opts.view ?? DEFAULT_VIEW, f.h, f.w)
+    if (!bg) return false
+    const r = photoRect(bg.width, bg.height, view, f.h, f.w)
     g.save(); g.beginPath(); g.rect(f.x, f.y, f.w, f.h); g.clip()
-    drawSoft(g, opts.photo, { x: f.x + r.x, y: f.y + r.y, w: r.w, h: r.h }, st.blur)
+    drawSoft(g, bg, { x: f.x + r.x, y: f.y + r.y, w: r.w, h: r.h }, st.blur)
     if (st.dim > 0) { g.fillStyle = alpha(template ? '#000000' : shade, st.dim); g.fillRect(f.x, f.y, f.w, f.h) }
     g.restore()
     return true
@@ -365,16 +471,21 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
   const fronts = () => fgs.forEach((p, i) => queue.push({ id: fgTarget(i), run: () => {
     if (!p) return
     const f = st.fgs[i] ?? defaultFg(layout, i)
+    const img = prepared(p, f.adj ?? NO_ADJUST, { rot: 0, flip: false }, 2000)
     const r = fgRect(p.width, p.height, f)
-    boxes[fgTarget(i)] = r
+    const a = ((f.rot ?? 0) * Math.PI) / 180
+    const bw = Math.abs(Math.cos(a)) * r.w + Math.abs(Math.sin(a)) * r.h, bh = Math.abs(Math.sin(a)) * r.w + Math.abs(Math.cos(a)) * r.h
+    boxes[fgTarget(i)] = a ? { x: f.cx - bw / 2, y: f.cy - bh / 2, w: bw, h: bh } : r
     g.save()
+    g.globalAlpha = clamp(f.opacity ?? 1, 0.1, 1)
+    g.translate(f.cx, f.cy); if (a) g.rotate(a); if (f.flip) g.scale(-1, 1); g.translate(-f.cx, -f.cy)
     if (f.shadow) { g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = 48; g.shadowOffsetY = 18 }
     if (f.frame) {
       const b = Math.max(10, Math.round(r.w * 0.025))
       g.fillStyle = '#ffffff'; chip(g, r.x - b, r.y - b, r.w + b * 2, r.h + b * 2, 22); g.fill()
       g.shadowColor = 'transparent'
-      g.save(); chip(g, r.x, r.y, r.w, r.h, 14); g.clip(); g.drawImage(p, r.x, r.y, r.w, r.h); g.restore()
-    } else g.drawImage(p, r.x, r.y, r.w, r.h)
+      g.save(); chip(g, r.x, r.y, r.w, r.h, 14); g.clip(); g.drawImage(img, r.x, r.y, r.w, r.h); g.restore()
+    } else g.drawImage(img, r.x, r.y, r.w, r.h)
     g.restore()
   } }))
   /** a block of text: drawn at its designed place, then sized from its top-left corner and moved */
@@ -418,13 +529,14 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
 
   if (layout === 'poster') {
     // ---- 斜切海報: the darkened photo, a slanted concrete wall on the right, the cut-out across the edge
-    if (!background({ x: 0, y: 0, w: W, h: H })) {
-      const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, alpha(shade, 1)); gr.addColorStop(1, '#2a2a2a'); g.fillStyle = gr; g.fillRect(0, 0, W, H)
+    if (!background(photoFrame('poster', st.size)!)) {
+      if (ground) paintGround(g, cover, ground)
+      else { const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, alpha(shade, 1)); gr.addColorStop(1, '#2a2a2a'); g.fillStyle = gr; g.fillRect(L, T, R - L, B - T) }
     }
     const top = W * 0.83, foot = W * 0.4
-    g.save(); g.beginPath(); g.moveTo(top, 0); g.lineTo(W, 0); g.lineTo(W, H); g.lineTo(foot, H); g.closePath()
+    g.save(); g.beginPath(); g.moveTo(top, 0); g.lineTo(R, 0); g.lineTo(R, H); g.lineTo(foot, H); g.closePath()
     g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 40; g.fillStyle = '#e6e2da'; g.fill()
-    g.shadowColor = 'transparent'; g.clip(); const t = wall(W, H, '#e6e2da'); if (t) g.drawImage(t, 0, 0)
+    g.shadowColor = 'transparent'; g.clip(); const t = wall(Math.ceil(R - L), H, '#e6e2da'); if (t) g.drawImage(t, L, 0)
     g.restore()
     fronts()
     titleBlock(PAD - 8, SAFE_TOP + 4, 236, W * 0.72, '#f6f1e6', latinW, false, true)
@@ -440,11 +552,12 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
     logo(PAD + 96, bottom - 108, 138, true)
   } else if (layout === 'vertical') {
     // ---- 直排姓名: a blurred photo, a pale slanted panel, the serif title, the name down the panel
-    if (background({ x: 0, y: 0, w: W, h: H })) { g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(0, 0, W, H) }
-    else { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#cfccc5'); gr.addColorStop(1, '#a9a59d'); g.fillStyle = gr; g.fillRect(0, 0, W, H) }
+    if (background(photoFrame('vertical', st.size)!)) { g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(L, T, R - L, B - T) }
+    else if (ground) paintGround(g, cover, ground)
+    else { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#cfccc5'); gr.addColorStop(1, '#a9a59d'); g.fillStyle = gr; g.fillRect(L, T, R - L, B - T) }
     const top = W * 0.8, foot = W * 0.57
-    g.save(); g.beginPath(); g.moveTo(top, 0); g.lineTo(W, 0); g.lineTo(W, H); g.lineTo(foot, H); g.closePath()
-    g.fillStyle = '#f2f0eb'; g.fill(); g.clip(); const t = wall(W, H, '#f2f0eb'); if (t) { g.globalAlpha = 0.55; g.drawImage(t, 0, 0) }
+    g.save(); g.beginPath(); g.moveTo(top, 0); g.lineTo(R, 0); g.lineTo(R, H); g.lineTo(foot, H); g.closePath()
+    g.fillStyle = '#f2f0eb'; g.fill(); g.clip(); const t = wall(Math.ceil(R - L), H, '#f2f0eb'); if (t) { g.globalAlpha = 0.55; g.drawImage(t, L, 0) }
     g.restore()
     fronts()
     titleBlock(PAD - 10, SAFE_TOP + 4, 200, W * 0.66, '#2b2b2b', latinW, false, false)
@@ -463,22 +576,23 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
     }
   } else if (layout === 'column') {
     // ---- 左欄數據: a coloured column with the title and the numbers stacked, the photo framed on the right, a name plate
-    g.fillStyle = shade; g.fillRect(COL_W, 0, W - COL_W, H)
+    if (ground && !bg) paintGround(g, { x: COL_W, y: T, w: R - COL_W, h: B - T }, ground)
+    else { g.fillStyle = shade; g.fillRect(COL_W, T, R - COL_W, B - T) }
     const f = photoFrame('column')!
     if (!background(f)) { g.fillStyle = alpha(INK, 0.08); g.fillRect(f.x, f.y, f.w, f.h) }
     g.save(); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 3
     const k = 34, x0 = f.x + 18, y0 = f.y + 18, x1 = f.x + f.w - 18, y1 = f.y + f.h - 18
     g.beginPath(); g.moveTo(x0 + k, y0); g.lineTo(x1, y0); g.lineTo(x1, y1 - k); g.lineTo(x1 - k, y1); g.lineTo(x0, y1); g.lineTo(x0, y0 + k); g.closePath(); g.stroke(); g.restore()
-    g.fillStyle = '#fbf6ea'; g.fillRect(COL_W, 1300, W - COL_W, H - 1300)
-    g.fillStyle = acc; g.fillRect(0, 0, COL_W, H)
-    if (opts.photo) {
-      const r = photoRect(opts.photo.width, opts.photo.height, opts.view ?? DEFAULT_VIEW, H, COL_W)
-      g.save(); g.beginPath(); g.rect(0, 0, COL_W, H); g.clip(); g.globalAlpha = 0.2; g.drawImage(opts.photo, r.x, r.y, r.w, r.h); g.restore()
-      g.fillStyle = alpha(acc, 0.35); g.fillRect(0, 0, COL_W, H)
+    g.fillStyle = '#fbf6ea'; g.fillRect(COL_W, 1300, R - COL_W, B - 1300)
+    g.fillStyle = acc; g.fillRect(L, T, COL_W - L, B - T)
+    if (bg) {
+      const r = photoRect(bg.width, bg.height, view, H, COL_W)
+      g.save(); g.beginPath(); g.rect(L, T, COL_W - L, B - T); g.clip(); g.globalAlpha = 0.2; g.drawImage(bg, r.x, r.y, r.w, r.h); g.restore()
+      g.fillStyle = alpha(acc, 0.35); g.fillRect(L, T, COL_W - L, B - T)
     }
     const glow = g.createRadialGradient(COL_W + 40, SAFE_TOP - 60, 0, COL_W + 40, SAFE_TOP - 60, 420)
     glow.addColorStop(0, 'rgba(255,236,170,0.7)'); glow.addColorStop(0.35, 'rgba(255,214,120,0.22)'); glow.addColorStop(1, 'rgba(255,214,120,0)')
-    g.fillStyle = glow; g.fillRect(0, 0, W, SAFE_TOP + 400)
+    g.fillStyle = glow; g.fillRect(L, 0, R - L, SAFE_TOP + 400)
     fronts()
     titleBlock(36, SAFE_TOP + 4, 132, COL_W - 64, '#ffffff', latinW, true, true)
     const stats = card.stats.slice(0, 4)
@@ -506,25 +620,27 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
   } else {
     // ---- the 數據卡: the background as the reader chose
     if (layout !== 'plain') {
-      const f = photoFrame(layout)!
+      const f = photoFrame(layout, st.size)!
       background(f)
       const top = g.createLinearGradient(0, 0, 0, 520); top.addColorStop(0, alpha(shade, 0.72)); top.addColorStop(0.55, alpha(shade, 0.4)); top.addColorStop(1, alpha(shade, 0))
-      g.fillStyle = top; g.fillRect(0, 0, W, 520)
+      g.fillStyle = top; g.fillRect(L, 0, R - L, 520)
       if (layout === 'split') {
         const fade = g.createLinearGradient(0, 660, 0, PHOTO_H); fade.addColorStop(0, alpha(shade, 0)); fade.addColorStop(0.62, alpha(shade, 0.82)); fade.addColorStop(1, shade)
-        g.fillStyle = fade; g.fillRect(0, 660, W, PHOTO_H - 660 + 2)
+        g.fillStyle = fade; g.fillRect(L, 660, R - L, PHOTO_H - 660 + 2)
         dotsFrom(PHOTO_H)
       } else {
         // 滿版: the photo runs to the bottom and darkens under the numbers
         const fade = g.createLinearGradient(0, 640, 0, H); fade.addColorStop(0, alpha(shade, 0)); fade.addColorStop(0.3, alpha(shade, 0.6)); fade.addColorStop(0.55, alpha(shade, 0.86)); fade.addColorStop(1, alpha(shade, 0.94))
-        g.fillStyle = fade; g.fillRect(0, 640, W, H - 640)
+        g.fillStyle = fade; g.fillRect(L, 640, R - L, B - 640)
       }
+    } else if (ground) {
+      paintGround(g, cover, ground)
     } else {
       dotsFrom(0)
       const glow = g.createRadialGradient(W / 2, 520, 0, W / 2, 520, 760)
       glow.addColorStop(0, alpha(acc, 0.26)); glow.addColorStop(1, alpha(acc, 0))
-      g.fillStyle = glow; g.fillRect(0, 0, W, 1300)
-      if (!fgs.some(Boolean)) {
+      g.fillStyle = glow; g.fillRect(L, 0, R - L, 1300)
+      if (!fgs.some(Boolean) && !ground) {
         // no photo at all: the jersey number (or the family name) fills the frame
         const big = card.number ?? card.name.slice(0, 1)
         g.save(); g.globalAlpha = 0.2
@@ -633,8 +749,12 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
     })
   }
 
+  // ---- what the reader added (文字方塊, 貼紙, 數據圖形), in the same queue
+  const exCtx: ExtraCtx = { card, mark: opts.mark, font: F, latinW, accent: acc, ink: st.ink, shade, graphic: opts.graphic }
+  for (const e of st.extras) queue.push({ id: extraTarget(e), run: () => { const b = drawExtra(g, e, exCtx); if (b) boxes[extraTarget(e)] = b } })
+
   // ---- the layers, bottom first
-  const rank = new Map(readOrder(st.order).map((id, i) => [id, i]))
+  const rank = new Map(readOrder(st.order, st.extras.map(extraTarget)).map((id, i) => [id, i]))
   queue.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)).forEach((q) => q.run())
 
   // ---- editing aid (the shared image is drawn without it): a frame round the picked block
@@ -642,15 +762,34 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
     g.save()
     const sel = opts.selected ? boxes[opts.selected] : undefined
     if (sel) {
-      g.setLineDash([18, 10]); g.lineWidth = 5; g.strokeStyle = acc
+      g.setLineDash([18, 10]); g.lineWidth = 5 / fr.k; g.strokeStyle = acc
       g.strokeRect(sel.x - 12, sel.y - 12, sel.w + 24, sel.h + 24)
     }
+    // the lines a dragged block snapped to
+    g.setLineDash([]); g.lineWidth = 3 / fr.k; g.strokeStyle = '#ff3d8b'
+    if (opts.snap?.x != null) { g.beginPath(); g.moveTo(opts.snap.x, T); g.lineTo(opts.snap.x, B); g.stroke() }
+    if (opts.snap?.y != null) { g.beginPath(); g.moveTo(L, opts.snap.y); g.lineTo(R, opts.snap.y); g.stroke() }
     g.restore()
   }
   return boxes
 }
 
-export const canvasBlob = (c: HTMLCanvasElement): Promise<Blob | null> => new Promise((done) => { try { c.toBlob((b) => done(b), 'image/png') } catch { done(null) } })
+/** 存成 PNG (sharp, larger) or JPG (smaller; IG re-saves as JPG anyway). */
+export type ImageFormat = 'png' | 'jpg'
+export const FORMAT_TYPE: Record<ImageFormat, string> = { png: 'image/png', jpg: 'image/jpeg' }
+export const canvasBlob = (c: HTMLCanvasElement, format: ImageFormat = 'png'): Promise<Blob | null> =>
+  new Promise((done) => { try { c.toBlob((b) => done(b), FORMAT_TYPE[format], format === 'jpg' ? 0.92 : undefined) } catch { done(null) } })
+/** Whether this browser can put an image on the clipboard. */
+export const canCopyImage = () => typeof ClipboardItem !== 'undefined' && typeof navigator !== 'undefined' && typeof navigator.clipboard?.write === 'function'
+/** Puts the image on the clipboard (always PNG: the clipboard takes no JPG). The blob may still be on its way: Safari
+ *  needs the write to start inside the tap. */
+export async function copyImage(blob: Promise<Blob | null>): Promise<boolean> {
+  try {
+    const png = blob.then((b) => { if (!b) throw new Error('no image'); return b })
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+    return true
+  } catch { return false }
+}
 
 /** Whether this device's share sheet takes an image file (phones: yes; most desktop browsers: no). */
 export function canShareFile(): boolean {
@@ -661,8 +800,9 @@ export function canShareFile(): boolean {
 }
 
 /** Opens the share sheet with the image (Instagram → 限時動態 is in it). 'cancelled' when the reader closed it. */
-export async function shareBlob(blob: Blob, name: string): Promise<'shared' | 'cancelled' | 'failed'> {
-  try { await navigator.share({ files: [new File([blob], name, { type: 'image/png' })] }); return 'shared' }
+export async function shareBlob(blob: Blob | Blob[], name: string | string[]): Promise<'shared' | 'cancelled' | 'failed'> {
+  const blobs = Array.isArray(blob) ? blob : [blob], names = Array.isArray(name) ? name : [name]
+  try { await navigator.share({ files: blobs.map((b, i) => new File([b], names[i] ?? names[0], { type: b.type || 'image/png' })) }); return 'shared' }
   catch (e) { return (e as { name?: string })?.name === 'AbortError' ? 'cancelled' : 'failed' }
 }
 
