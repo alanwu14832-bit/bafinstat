@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { batHeadline, batStats, pitStats, statLine, gameBatCard, gamePitCard, pitHeadline, seasonBatCard, seasonPitCard, storyCard, storyFileName, storyGames, storyPlayers, type StorySource } from './storyCard'
+import { applyPicks, PICK_MAX, batHeadline, batStats, pitStats, statLine, gameBatCard, gamePitCard, pitHeadline, seasonBatCard, seasonPitCard, storyCard, storyFileName, storyGames, storyPlayers, type StorySource } from './storyCard'
 import { SEED_DATASET } from './seed'
 import { battingLines, pitchingLines, summarizeGame } from './stats'
 import { DEFAULT_PARAMS } from './types'
@@ -119,5 +119,35 @@ describe('海報模板的數據行', () => {
     const c = gameBatCard(src, g.id, name)!
     expect(c.stats[0].label).toBe('H-AB')
     expect(c.statLine).toBe(statLine(c.stats))
+  })
+})
+
+describe('限時動態: the reader picks the numbers (2026-12-09)', () => {
+  it('every card offers a pool, and by default shows the site\'s numbers', () => {
+    for (const c of [gameBatCard(src, game.id, hitter.name)!, gamePitCard(src, game.id, pitcher.name)!, seasonBatCard(src, hitter.name)!, seasonPitCard(src, pitcher.name)!]) {
+      expect(c.pool.length).toBeGreaterThan(c.big.length + c.small.length - 1)
+      expect(c.picks.map((k) => c.pool.find((p) => p.key === k)!.label)).toEqual([...c.big, ...c.small].map((b) => b.label))
+      expect(applyPicks(c, null)).toBe(c)
+      expect(applyPicks(c, ['nope'])).toBe(c)
+    }
+  })
+  it('the picks in order: three in large type, the rest under them, at most seven', () => {
+    const c = gameBatCard(src, game.id, hitter.name)!
+    const p = applyPicks(c, ['rbi', 'hab', 'bb', 'tb'])
+    expect(p.big.map((b) => b.label)).toEqual(['打點', '打數–安打', '保送'])
+    expect(p.small).toEqual([{ label: '壘打數', value: String(hitter.tb) }])
+    expect(p.picks).toEqual(['rbi', 'hab', 'bb', 'tb'])
+    expect(applyPicks(c, c.pool.map((x) => x.key)).picks).toHaveLength(PICK_MAX)
+    expect(applyPicks(c, ['hr', 'hr', 'missing', 'r']).picks).toEqual(['hr', 'r'])
+  })
+  it('the poster numbers follow the picks: 安打-打數 first, a game\'s 0 left out', () => {
+    const c = gameBatCard(src, game.id, hitter.name)!
+    const p = applyPicks(c, ['rbi', 'hab'])
+    expect(p.stats[0]).toEqual({ label: 'H-AB', value: `${hitter.h}-${hitter.ab}` })
+    expect(p.stats.every((x) => x.label === 'H-AB' || x.value !== '0')).toBe(true)
+    expect(p.statLine.startsWith(`${hitter.h}-${hitter.ab}`)).toBe(true)
+    const s = applyPicks(seasonPitCard(src, pitcher.name)!, ['k', 'whip'])
+    expect(s.stats.map((x) => x.label)).toEqual(['K', 'WHIP'])
+    expect(s.statLine).toBe(`${s.stats[0].value} K  ${s.stats[1].value} WHIP`)
   })
 })

@@ -326,6 +326,13 @@ A database change needs a migration in both repos, and the user must run it in b
   Measured after on the live 系隊 總覽, same profile (five runs): first paint 2.3 s (was 4.2), largest paint 4.8 s (was 9.35;
   one run in five still read 6.9 s, when the photo landed after the page). Left as it is: the entry bundle itself (276 KB over
   the wire) and the game page's direct `WinProbChart` / `GameEditor`.
+- 限動自己選數據 (2026-12-09, the user: 「限動那邊希望數據種類可以讓球員自己選」; all three sites): each card carries `pool` (every number it may
+  show: `StoryPick` = key, label, value and a scorebook `code`) and `picks` (the keys shown, by default the site's big + small);
+  `applyPicks(card, keys)` puts them in the order picked, three in large type and up to four (`PICK_MAX` 7) under them; the poster templates' `stats` / `statLine` follow the picks (安打-打數 first, a game's 0 left out).
+  StoryDialog → 內容 → 「卡片上的數據」 chips, numbered in order, 還原; kept per kind of card on the device (`bafin.story.picks.v1`).
+- 帳號管理排序 (2026-12-09, the user's ask; all three sites): a 「帳號排序」 dropdown over the list (`sortEditors` / `EDITOR_SORT_LABEL` in
+  data/editors: 新增時間 either way — the default is oldest first, as the database returns it —, 身分 管理者 first, 備註 (empty last),
+  Email, 狀態 (an expired code first, then waiting)), kept on the device (`bafin.accounts.sort.v1`). `src/data/editorSort.test.ts`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

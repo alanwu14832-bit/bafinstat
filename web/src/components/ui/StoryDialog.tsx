@@ -9,7 +9,7 @@ import { useAccess } from '../../hooks/useAccess'
 import { TEAM, teamAsset } from '../../config/team'
 import { TEAM_NAME } from '../../data/seed'
 import { opponentLabel } from '../../data/intrasquad'
-import { STORY_KIND_LABEL, storyCard, storyFileName, storyGames, storyPlayers, type StoryKind, type StorySource } from '../../data/storyCard'
+import { applyPicks, PICK_MAX, STORY_KIND_LABEL, storyCard, storyFileName, storyGames, storyPlayers, type StoryKind, type StorySource } from '../../data/storyCard'
 import {
   canShareFile, canvasBlob, DATA_LAYOUTS, DEFAULT_TITLE, DEFAULT_VIEW, defaultFg, defaultStyle, downloadBlob, drawStory, FG_COUNT, FG_SCALE_MAX, FG_SCALE_MIN,
   cardFace, CJK_LABEL, fgIndex, fgTarget, hitTest, LATIN_LABEL, LAYERS, moveLayer, readOrder, defaultOrder, isTemplate, layersFor, LAYOUT_LABEL, layoutLook, loadImage, loadPhoto, palettes, panView, photoFrame, readStyle,
@@ -26,6 +26,17 @@ const HEADLINE_MAX = 44
 /** the reader's look for the card, kept on this device (never the photos) */
 const STYLE_KEY = 'bafin.story.style.v1'
 const STAT_MAX = 40
+/** the numbers the reader put on each kind of card (keys in the order picked), kept on this device */
+const PICKS_KEY = 'bafin.story.picks.v1'
+type Picks = Partial<Record<StoryKind, string[]>>
+function loadPicks(): Picks {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as unknown
+    const out: Picks = {}
+    if (raw && typeof raw === 'object') for (const k of KINDS) { const v = (raw as Record<string, unknown>)[k]; if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string').slice(0, PICK_MAX) }
+    return out
+  } catch { return {} }
+}
 type Photo = Awaited<ReturnType<typeof loadPhoto>>
 /** a front-photo slot: the picked photo, its cut-out (自動去背) with the mask it was cut by, and whether the cut-out is used */
 type Front = { photo: Photo; cut: HTMLCanvasElement | null; mask: HTMLCanvasElement | null; useCut: boolean }
@@ -70,9 +81,22 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
   const id = `${kind}|${name}|${gid ?? ''}`
   const [custom, setCustom] = useState<{ id: string; text: string } | null>(null)
   const headline = custom?.id === id ? custom.text : base?.headline ?? ''
+  // the numbers on the card: the reader's picks for this kind of card, else the site's
+  const [picks, setPicks] = useState<Picks>(loadPicks)
+  useEffect(() => { try { localStorage.setItem(PICKS_KEY, JSON.stringify(picks)) } catch { /* private mode: kept while the dialog is open */ } }, [picks])
+  const picked = useMemo(() => (base && kind ? applyPicks(base, picks[kind]) : base), [base, kind, picks])
   const [customLine, setCustomLine] = useState<{ id: string; text: string } | null>(null)
-  const line = customLine?.id === id ? customLine.text : base?.statLine ?? ''
-  const card = useMemo(() => (base ? { ...base, headline, statLine: line } : null), [base, headline, line])
+  const line = customLine?.id === id ? customLine.text : picked?.statLine ?? ''
+  const card = useMemo(() => (picked ? { ...picked, headline, statLine: line } : null), [picked, headline, line])
+  const togglePick = (key: string) => {
+    if (!kind || !picked) return
+    const now = picked.picks
+    const next = now.includes(key) ? now.filter((k) => k !== key) : now.length < PICK_MAX ? [...now, key] : now
+    if (!next.length || next === now) return
+    setPicks((p) => ({ ...p, [kind]: next }))
+    setCustomLine(null)
+  }
+  const ownPicks = !!(kind && picks[kind] && base && picked && picked.picks.join() !== base.picks.join())
 
   const [style, setStyle] = useState<StoryStyle>(loadStyle)
   const [photo, setPhoto] = useState<Photo | null>(null)
@@ -242,6 +266,29 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
                   {players.length > 1 && <Select label="球員" aria-label="球員" value={name} onChange={(e) => setName(e.target.value)} options={players.map((n) => ({ value: n, label: n }))} />}
                   {kinds.length > 1 && <Tabs aria-label="卡片種類" size="sm" items={kinds.map((k) => ({ value: k, label: STORY_KIND_LABEL[k] }))} value={kind} onChange={setKind} />}
                   {list.length > 1 && <Select label="比賽" aria-label="比賽" value={gid ?? ''} onChange={(e) => setGame(e.target.value)} options={list.map((g) => ({ value: g.id, label: `${g.date.slice(5).replace('-', '/')} vs ${opponentLabel(g)}` }))} />}
+                  {picked && picked.pool.length > 0 && (
+                    <div className="flex flex-col gap-1.5" role="group" aria-labelledby="story-picks">
+                      <div className="flex items-center justify-between gap-2">
+                        <span id="story-picks" className="text-[12px] text-muted">卡片上的數據（照點的順序：前 3 項大字，其餘最多 4 項小字）</span>
+                        {ownPicks && <button type="button" onClick={() => { if (kind) setPicks((p) => { const n = { ...p }; delete n[kind]; return n }); setCustomLine(null) }} className="inline-flex items-center gap-1 text-[12px] text-ink-2 hover:text-ink cursor-pointer shrink-0"><RotateCcw className="size-3" />還原</button>}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {picked.pool.map((p) => {
+                          const at = picked.picks.indexOf(p.key)
+                          const full = at < 0 && picked.picks.length >= PICK_MAX
+                          return (
+                            <button key={p.key} type="button" aria-pressed={at >= 0} disabled={full || (at >= 0 && picked.picks.length === 1)} onClick={() => togglePick(p.key)}
+                              aria-label={`${p.label} ${p.value}${at >= 0 ? `，第 ${at + 1} 項${at < 3 ? '（大字）' : ''}` : ''}`}
+                              className={cx('h-9 pl-2 pr-3 rounded-full border text-[13px] inline-flex items-center gap-1.5 cursor-pointer pointer-fine:h-8 disabled:cursor-not-allowed',
+                                at >= 0 ? 'bg-ink text-bg border-ink' : 'border-border-strong text-ink-2 hover:text-ink disabled:opacity-40')}>
+                              <span className={cx('figure inline-grid place-items-center size-5 rounded-full text-[11px] font-bold', at >= 0 ? (at < 3 ? 'bg-bg text-ink' : 'border border-bg/60') : 'border border-border-strong text-transparent')} aria-hidden>{at >= 0 ? at + 1 : ''}</span>
+                              {p.label}<span className={cx('figure tnum', at >= 0 ? 'text-bg/75' : 'text-muted')}>{p.value}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor="story-headline" className="text-[12px] text-muted">亮點文字（可以自己改）</label>
@@ -265,7 +312,7 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
                     <div className="flex flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <label htmlFor="story-statline" className="text-[12px] text-muted">數據行（可以自己改）</label>
-                        {customLine?.id === id && customLine.text !== base?.statLine && <button type="button" onClick={() => setCustomLine(null)} className="inline-flex items-center gap-1 text-[12px] text-ink-2 hover:text-ink cursor-pointer"><RotateCcw className="size-3" />還原</button>}
+                        {customLine?.id === id && customLine.text !== picked?.statLine && <button type="button" onClick={() => setCustomLine(null)} className="inline-flex items-center gap-1 text-[12px] text-ink-2 hover:text-ink cursor-pointer"><RotateCcw className="size-3" />還原</button>}
                       </div>
                       <input id="story-statline" maxLength={STAT_MAX} value={line} onChange={(e) => setCustomLine({ id, text: e.target.value })}
                         className="w-full h-10 rounded-[10px] bg-surface-3/60 border border-transparent px-3 text-[14px] text-ink tnum focus:bg-surface focus:border-[color-mix(in_srgb,var(--ink)_30%,transparent)] focus:outline-none" />
