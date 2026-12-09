@@ -355,6 +355,18 @@ A database change needs a migration in both repos, and the user must run it in b
   rename, delete; 範本碼 `STORY1.` + base64url JSON to paste in LINE, read back through readStyle). Panels: 內容, 版面 (尺寸,
   版型, 配色, 底), 照片, 文字, 加字貼紙, 圖層, 範本. New things land in turn on open spots round the card (`SPOTS`).
   `src/lib/storyEditor.test.ts`, `src/test/storyDialog.test.tsx`.
+- 限動編輯器補完整 第二批 (2026-12-09, the same ask; all three sites, the same shared files): 數據圖形 — `card.charts` (data/storyCard:
+  `pa` 本場打席 chips from `paChip` (hit／HR／walk／K／on by error／out), `spray` 落點圖 by `ZONE_OF` slice, `innings` 逐局用球數,
+  `strikes` 好壞球比例, `line` 逐局比分 from summarizeGame, away on top, an inning not batted null) drawn by `lib/storyGraphics`
+  (`storyGraphic`, each centred at (0, 0) on a dark plate; `graphicsFor(card)` = the ones with records; `graphicSize` so a new chart
+  starts centred and scaled to fit) as `graphic` extras; 一鍵全隊 (a game page's 「全隊每人一張」: the 全隊總結 and every player's
+  card of the game — 單場打擊, else 單場投球 — in the card's look and picks, no front photos, zipped by `lib/zip` (store-only,
+  CRC32, UTF-8 names; no package); 里程碑 (`milestones(src, name)`: over the career's games — not 隊內賽, not mirrored —, the
+  highest mark passed in a game: 安打 1／10／25／50／75／100 then every 50, 全壘打 1／5／10 then every 5, 打點, 盜壘, 出賽 50／100,
+  三振, 勝投, 救援; `milestoneCard` leads with 「生涯安打 100」, the career line under it, the milestone as the role and the
+  faint `backdrop`); 全隊總結 (`teamCard`: 得分, 安打, 全壘打 or 投手三振, 勝投, 打擊之星 — most bases, walks, RBIs, runs —, the
+  score as the backdrop; a game page only, no player picker). StoryKind gains 'milestone' (gid = the milestone's key) and 'team'.
+  `src/lib/zip.test.ts`, the 第二批 block in `src/data/storyCard.test.ts`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
