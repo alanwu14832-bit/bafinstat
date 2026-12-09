@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
-  ChevronDown, ChevronsDown, ChevronsUp, ChevronUp, ClipboardCopy, Crosshair, Download, FlipHorizontal2, ImagePlus, Redo2, RotateCcw, RotateCw, Share2, Trash2, Undo2, Wand2,
+  ChevronDown, ChevronsDown, ChevronsUp, ChevronUp, ClipboardCopy, Crosshair, Download, FileArchive, FlipHorizontal2, ImagePlus, Redo2, RotateCcw, RotateCw, Share2, Trash2, Undo2, Wand2,
 } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { Button } from './Button'
@@ -11,7 +11,7 @@ import { useAccess } from '../../hooks/useAccess'
 import { TEAM, teamAsset } from '../../config/team'
 import { TEAM_NAME } from '../../data/seed'
 import { opponentLabel } from '../../data/intrasquad'
-import { applyPicks, PICK_MAX, STORY_KIND_LABEL, storyCard, storyFileName, storyGames, storyPlayers, type StoryKind, type StorySource } from '../../data/storyCard'
+import { applyPicks, milestones, PICK_MAX, STORY_KIND_LABEL, storyCard, storyFileName, storyGames, storyPlayers, teamCard, type StoryKind, type StorySource } from '../../data/storyCard'
 import {
   canCopyImage, canShareFile, canvasBlob, copyImage, DATA_LAYOUTS, DEFAULT_TITLE, DEFAULT_VIEW, defaultFg, defaultGround, defaultStyle, downloadBlob, drawStory, extraId, extraTarget,
   FG_COUNT, FG_SCALE_MAX, FG_SCALE_MIN, cardFace, CJK_LABEL, fgIndex, fgTarget, GROUND_LABEL, hitTest, LATIN_LABEL, LAYERS, moveLayer, readOrder, defaultOrder, isTemplate,
@@ -21,8 +21,10 @@ import {
   type TextStyle, type Texture,
 } from '../../lib/storyImage'
 import { EXTRA_SCALE_MAX, EXTRA_SCALE_MIN, EXTRAS_MAX, newGraphic, newId, newSticker, newText, type Extra, type GraphicName, type StickerName } from '../../lib/storyExtras'
+import { zipFiles } from '../../lib/zip'
 import { checkpoint, LOOKS_MAX, lookCode, readLookCode, readLooks, redo, snapBox, startHistory, undo, type History, type SavedLook } from '../../lib/storyKit'
 import { loadStoryFonts } from '../../lib/storyFonts'
+import { graphicSize, graphicsFor } from '../../lib/storyGraphics'
 import { cx } from '../../lib/format'
 import { canCutout, cutWith, removeBackground, type CutoutProgress } from '../../lib/cutout'
 import { CutoutRefine } from './CutoutRefine'
@@ -31,7 +33,7 @@ import { AdjustControls } from './story/AdjustControls'
 import { ExtrasPanel, extraLabel, type GraphicOption } from './story/ExtrasPanel'
 import { LooksPanel } from './story/LooksPanel'
 
-const KINDS: StoryKind[] = ['game-bat', 'game-pit', 'season-bat', 'season-pit']
+const KINDS: StoryKind[] = ['game-bat', 'game-pit', 'season-bat', 'season-pit', 'milestone', 'team']
 const HEADLINE_MAX = 44
 /** the reader's look for the card, kept on this device (never the photos) */
 const STYLE_KEY = 'bafin.story.style.v1'
@@ -96,12 +98,19 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
   const [pickedName, setName] = useState('')
   const name = players.includes(pickedName) ? pickedName : players[0] ?? ''
   const games = useMemo(() => { const g = storyGames(s.full, name); return gameId ? { bat: g.bat.filter((x) => x.id === gameId), pit: g.pit.filter((x) => x.id === gameId) } : g }, [s.full, name, gameId])
-  const kinds = useMemo(() => KINDS.filter((k) => (k === 'game-bat' ? games.bat.length > 0 : k === 'game-pit' ? games.pit.length > 0 : !!storyCard(src, k, name))), [games, src, name])
+  // 里程碑 this player reached (in this game, on a game page) and the 全隊總結 of the game
+  const msList = useMemo(() => (open && name ? milestones(src, name).filter((m) => !gameId || m.gameId === gameId) : []), [open, src, name, gameId])
+  const teamOk = useMemo(() => !!gameId && !!teamCard(src, gameId), [src, gameId])
+  const kinds = useMemo(() => KINDS.filter((k) => (k === 'game-bat' ? games.bat.length > 0 : k === 'game-pit' ? games.pit.length > 0 : k === 'milestone' ? msList.length > 0 : k === 'team' ? teamOk : !!storyCard(src, k, name))), [games, src, name, msList, teamOk])
   const [pickedKind, setKind] = useState<StoryKind>('game-bat')
   const kind = kinds.includes(pickedKind) ? pickedKind : kinds[0]
   const list = kind === 'game-bat' ? games.bat : kind === 'game-pit' ? games.pit : []
   const [pickedGame, setGame] = useState('')
-  const gid = list.some((g) => g.id === pickedGame) ? pickedGame : list[0]?.id
+  const [pickedMs, setMs] = useState('')
+  const msKey = msList.some((m) => m.key === pickedMs) ? pickedMs : msList[0]?.key
+  const gid = kind === 'milestone' ? msKey : kind === 'team' ? gameId : list.some((g) => g.id === pickedGame) ? pickedGame : list[0]?.id
+  /** the day the card is about (the file name carries it) */
+  const cardDate = kind === 'milestone' ? msList.find((m) => m.key === msKey)?.date : kind === 'team' ? s.full.games.find((g) => g.id === gameId)?.date : list.find((g) => g.id === gid)?.date
   const base = useMemo(() => (kind && name ? storyCard(src, kind, name, gid) : null), [src, kind, name, gid])
   // the reader's own wording belongs to one card: another player, game or kind starts from the site's sentence again
   const id = `${kind}|${name}|${gid ?? ''}`
@@ -267,7 +276,7 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
     if (e) addExtra({ ...e, id: newId(), x: e.x + 40, y: e.y + 40 })
   }
   const stickers: StickerName[] = [...(mark ? ['logo' as const] : []), ...(card?.result ? ['score' as const] : []), 'date']
-  const graphics: GraphicOption[] = []
+  const graphics: GraphicOption[] = useMemo(() => graphicsFor(card), [card])
 
   // ---- the preview is the desk: tap to pick, drag to move (snapping to the middle and margins), two fingers to size and
   // turn, ctrl + scroll (a trackpad pinch) to size; dragging the empty card moves the background photo
@@ -394,7 +403,34 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
     const c = document.createElement('canvas')
     return drawStory(c, card, drawOpts) ? canvasBlob(c, f) : Promise.resolve(null)
   }
-  const fileName = () => card ? storyFileName(card, list.find((g) => g.id === gid)?.date).replace(/\.png$/, `${FILE_SUFFIX[style.size]}.${format}`) : 'story.png'
+  const fileName = () => card ? storyFileName(card, cardDate).replace(/\.png$/, `${FILE_SUFFIX[style.size]}.${format}`) : 'story.png'
+  /** 一鍵全隊 (a game page): every player's card of this game, and the 全隊總結, in the same look — one .zip. The front
+   *  photos are the player's own, so they are left off; the background photo, the colours and the added things stay. */
+  const allCards = async () => {
+    if (!gameId) return
+    setBusy(true); setNote('')
+    try {
+      const date = s.full.games.find((g) => g.id === gameId)?.date ?? ''
+      const jobs: Array<{ card: NonNullable<typeof card>; file: string }> = []
+      const team = teamCard(src, gameId)
+      if (team) jobs.push({ card: applyPicks(team, picks.team), file: `限動_賽後總結_${date}` })
+      for (const n of players) {
+        const k: StoryKind | null = storyCard(src, 'game-bat', n, gameId) ? 'game-bat' : storyCard(src, 'game-pit', n, gameId) ? 'game-pit' : null
+        const b = k ? storyCard(src, k, n, gameId) : null
+        if (k && b) jobs.push({ card: applyPicks(b, picks[k]), file: `限動_${n}_${date}` })
+      }
+      const files: Array<{ name: string; data: Uint8Array }> = []
+      for (const j of jobs) {
+        const c = document.createElement('canvas')
+        const blob = drawStory(c, j.card, { photo, view, fgs: [], mark, style }) ? await canvasBlob(c, format) : null
+        if (blob) files.push({ name: `${j.file}${FILE_SUFFIX[style.size]}.${format}`, data: new Uint8Array(await blob.arrayBuffer()) })
+        setNote(`做好 ${files.length} / ${jobs.length} 張…`)
+      }
+      if (!files.length) { setNote('這台裝置做不出圖片，換個瀏覽器試試。'); return }
+      downloadBlob(new Blob([zipFiles(files) as BlobPart], { type: 'application/zip' }), `限動_全隊_${date}.zip`)
+      setNote(`已下載 ${files.length} 張（打包成一個 .zip）。前景照片只在原本那張卡上，其他人的卡不會放。`)
+    } finally { setBusy(false) }
+  }
   const out = async (how: 'share' | 'download') => {
     if (!card) return
     setBusy(true); setNote('')
@@ -477,9 +513,13 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
 
               {panel === 'content' && (
                 <div className="flex flex-col gap-3.5">
-                  {players.length > 1 && <Select label="球員" aria-label="球員" value={name} onChange={(e) => setName(e.target.value)} options={players.map((n) => ({ value: n, label: n }))} />}
+                  {players.length > 1 && kind !== 'team' && <Select label="球員" aria-label="球員" value={name} onChange={(e) => setName(e.target.value)} options={players.map((n) => ({ value: n, label: n }))} />}
                   {kinds.length > 1 && <Tabs aria-label="卡片種類" size="sm" items={kinds.map((k) => ({ value: k, label: STORY_KIND_LABEL[k] }))} value={kind} onChange={setKind} />}
                   {list.length > 1 && <Select label="比賽" aria-label="比賽" value={gid ?? ''} onChange={(e) => setGame(e.target.value)} options={list.map((g) => ({ value: g.id, label: `${g.date.slice(5).replace('-', '/')} vs ${opponentLabel(g)}` }))} />}
+                  {kind === 'milestone' && msList.length > 1 && (
+                    <Select label="里程碑" aria-label="里程碑" value={msKey ?? ''} onChange={(e) => setMs(e.target.value)}
+                      options={msList.map((m) => { const g = s.full.games.find((x) => x.id === m.gameId); return { value: m.key, label: `${m.date.slice(5).replace('-', '/')}${g ? ` vs ${opponentLabel(g)}` : ''}：${m.label}` } })} />
+                  )}
                   {picked && picked.pool.length > 0 && (
                     <div className="flex flex-col gap-1.5" role="group" aria-labelledby="story-picks">
                       <div className="flex items-center justify-between gap-2">
@@ -693,7 +733,13 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
               {panel === 'extras' && (
                 <ExtrasPanel extras={style.extras} selected={extraId(selected)} onSelect={(x) => setSelected(x ? `x:${x}` : null)}
                   onAddText={() => addExtra(newText(nextAt()))} onAddSticker={(n, label) => addExtra(newSticker(n, nextAt(), label))}
-                  onAddGraphic={(n: GraphicName) => addExtra(newGraphic(n, nextAt()))}
+                  onAddGraphic={(n: GraphicName) => {
+                    // a chart starts in the middle, sized to fit the card's width
+                    const size = graphicSize(n, card?.charts), at = nextAt()
+                    const k = size ? Math.min(1, 920 / size.w, 1100 / size.h) : 1, half = size ? (size.h * k) / 2 + 24 : 0
+                    const y = clamp(at.y, fr.view.y + half, fr.view.y + fr.view.h - half)
+                    addExtra({ ...newGraphic(n, { x: STORY_W / 2, y }), scale: k })
+                  }}
                   onChange={setExtra} onRemove={removeExtra} onDuplicate={duplicateExtra}
                   onCentre={(x, axis) => setExtra(x, axis === 'x' ? { x: STORY_W / 2 } : { y: centre().y })}
                   stickers={stickers} graphics={graphics} colors={[style.accent, '#f2c14e', '#ff5a4e', '#7fb2ff']} ink={style.ink} />
@@ -739,6 +785,7 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
                 {shareable && <Button variant="primary" icon={<Share2 />} disabled={busy} onClick={() => void out('share')}>分享</Button>}
                 <Button variant={shareable ? 'outline' : 'primary'} icon={<Download />} disabled={busy} onClick={() => void out('download')}>下載圖片</Button>
                 {copyable && <Button variant="outline" icon={<ClipboardCopy />} disabled={busy} onClick={() => void copy()}>複製圖片</Button>}
+                {gameId && players.length > 1 && <Button variant="outline" icon={<FileArchive />} disabled={busy} onClick={() => void allCards()}>全隊每人一張</Button>}
                 <div className="inline-flex rounded-[8px] border border-border-strong overflow-hidden" role="group" aria-label="檔案格式">
                   {(['png', 'jpg'] as ImageFormat[]).map((f) => (
                     <button key={f} type="button" aria-pressed={format === f} onClick={() => setFormat(f)}

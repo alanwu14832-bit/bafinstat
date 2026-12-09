@@ -15,6 +15,7 @@ import { TEAM } from '../config/team'
 import { BRUSH_CJK, BRUSH_LATIN, CONDENSED, drawsAll, SERIF_CJK, SERIF_LATIN } from './storyFonts'
 import { NO_ADJUST, prepared, readAdjust, turnedSize, type Adjust } from './storyAdjust'
 import { drawExtra, readExtras, type Extra, type ExtraCtx } from './storyExtras'
+import { storyGraphic } from './storyGraphics'
 
 export const STORY_W = 1080, STORY_H = 1920
 /** what Instagram's own interface covers */
@@ -338,8 +339,6 @@ export interface StoryDraw {
   style?: StoryStyle
   /** editing only: a frame round the picked block and the lines it snapped to (never in the shared image) */
   guides?: boolean; selected?: StoryTarget | null; snap?: { x: number | null; y: number | null }
-  /** batch 2's charts for 數據圖形 stickers (lib/storyGraphics.ts) */
-  graphic?: ExtraCtx['graphic']
 }
 /** A #rrggbb colour at an opacity (anything else is returned as it is). */
 const alpha = (hex: string, a: number) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})` }
@@ -642,9 +641,9 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
       g.fillStyle = glow; g.fillRect(L, 0, R - L, 1300)
       if (!fgs.some(Boolean) && !ground) {
         // no photo at all: the jersey number (or the family name) fills the frame
-        const big = card.number ?? card.name.slice(0, 1)
+        const big = card.backdrop ?? card.number ?? card.name.slice(0, 1)
         g.save(); g.globalAlpha = 0.2
-        text(g, big, W / 2, 860, card.number ? 620 : 480, acc, { align: 'center', font: F, weight: 800, max: W - 120 })
+        text(g, big, W / 2, 860, card.backdrop || card.number ? 620 : 480, acc, { align: 'center', font: F, weight: 800, max: W - 120 })
         g.restore()
       }
     }
@@ -750,7 +749,10 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
   }
 
   // ---- what the reader added (文字方塊, 貼紙, 數據圖形), in the same queue
-  const exCtx: ExtraCtx = { card, mark: opts.mark, font: F, latinW, accent: acc, ink: st.ink, shade, graphic: opts.graphic }
+  const exCtx: ExtraCtx = {
+    card, mark: opts.mark, font: F, latinW, accent: acc, ink: st.ink, shade,
+    graphic: (gg, name, color, draw) => storyGraphic(gg, name, card.charts, { font: F, latinW, ink: st.ink, accent: acc }, color, draw),
+  }
   for (const e of st.extras) queue.push({ id: extraTarget(e), run: () => { const b = drawExtra(g, e, exCtx); if (b) boxes[extraTarget(e)] = b } })
 
   // ---- the layers, bottom first

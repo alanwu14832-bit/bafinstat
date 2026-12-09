@@ -151,3 +151,53 @@ describe('限時動態: the reader picks the numbers (2026-12-09)', () => {
     expect(s.statLine).toBe(`${s.stats[0].value} K  ${s.stats[1].value} WHIP`)
   })
 })
+
+describe('限時動態第二批 (2026-12-09): 里程碑, 全隊總結, 數據圖形', () => {
+  it('the marks worth a card: 1, 10, 25, 50, 75, 100 hits, then every 50; home runs 1, 5, 10, then every 5', async () => {
+    const { markPassed, milestoneLabel } = await import('./storyCard')
+    expect(markPassed('h', 0, 1)).toBe(1); expect(markPassed('h', 9, 12)).toBe(10); expect(markPassed('h', 2, 5)).toBe(0)
+    expect(markPassed('h', 99, 101)).toBe(100); expect(markPassed('h', 100, 151)).toBe(150); expect(markPassed('h', 140, 149)).toBe(0)
+    expect(markPassed('hr', 9, 11)).toBe(10); expect(markPassed('hr', 10, 15)).toBe(15); expect(markPassed('sb', 29, 41)).toBe(40)
+    expect(milestoneLabel('h', 1)).toBe('生涯首安'); expect(milestoneLabel('h', 100)).toBe('生涯第 100 支安打'); expect(milestoneLabel('w', 1)).toBe('生涯首勝')
+  })
+  it('a player\'s milestones, newest first, and the card that leads with one', async () => {
+    const { milestones, milestoneCard } = await import('./storyCard')
+    const who = SEED_DATASET.roster.map((p) => p.name).find((n) => milestones(src, n).length > 1)!
+    const ms = milestones(src, who)
+    expect(ms.length).toBeGreaterThan(1)
+    expect(ms[0].date >= ms[ms.length - 1].date).toBe(true)
+    expect(ms.some((m) => m.label === '生涯首安' || m.label === '生涯首場出賽' || m.label.startsWith('生涯'))).toBe(true)
+    const c = milestoneCard(src, ms[0].key, who)!
+    expect(c.kind).toBe('milestone')
+    expect(c.role).toBe(ms[0].label)
+    expect(c.big[0]).toEqual({ label: expect.stringMatching(/^生涯/), value: String(ms[0].n) })
+    expect(c.headline.startsWith(ms[0].label)).toBe(true)
+    expect(c.picks[0]).toBe('ms')
+    expect(milestoneCard(src, 'nope|h|1', who)).toBeNull()
+  })
+  it('全隊總結: the score, hits, who won and who hit best, and the line score with us marked', async () => {
+    const { teamCard } = await import('./storyCard')
+    const c = teamCard(src, game.id)!
+    const sum = summarizeGame(SEED_DATASET, game)
+    expect(c.kind).toBe('team')
+    expect(c.big[0]).toEqual({ label: '得分', value: String(sum.runsUs) })
+    expect(c.big[1]).toEqual({ label: '安打', value: String(sum.hitsUs) })
+    const line = c.charts!.line!
+    const us = line.away.us ? line.away : line.home
+    expect(us.r).toBe(sum.runsUs)
+    expect(us.runs.filter((v): v is number => v !== null).reduce((a, b) => a + b, 0)).toBe(sum.runsUs)
+    expect(c.pool.some((p) => p.key === 'star')).toBe(true)
+    expect(teamCard(src, 'no-such-game')).toBeNull()
+  })
+  it('the charts come with the cards: a chip per plate appearance, the field, the pitches each inning', async () => {
+    const { graphicsFor } = await import('../lib/storyGraphics')
+    const b = gameBatCard(src, game.id, hitter.name)!
+    expect(b.charts!.pa).toHaveLength(hitter.pa)
+    expect(b.charts!.pa!.filter((p) => p.tone === 'hit' || p.tone === 'hr')).toHaveLength(hitter.h)
+    expect(graphicsFor(b).map((g) => g.name)).toEqual(expect.arrayContaining(['pa', 'linescore']))
+    const p = gamePitCard(src, game.id, pitcher.name)!
+    if (p.charts?.innings) expect(p.charts.innings.reduce((a, x) => a + x.pitches, 0)).toBe(pitcher.pc)
+    expect(graphicsFor(p).map((g) => g.name)).toContain('linescore')
+    expect(graphicsFor(null)).toEqual([])
+  })
+})

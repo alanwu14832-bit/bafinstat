@@ -3,15 +3,31 @@
  * the one sentence under them (`headline`) is composed here too and the reader may reword it before sharing.
  * lib/storyImage.ts draws a card; components/ui/StoryDialog.tsx picks one.
  */
-import { battingLines, pitchingLines, resultText, summarizeGame, type BattingLine, type PitchingLine } from './stats'
-import { isPA, type Dataset, type Game, type StatParams } from './types'
-import { opponentLabel, isMirror } from './intrasquad'
+import { battingLines, pitchingLines, pitchTotals, resultText, summarizeGame, type BattingLine, type PitchingLine } from './stats'
+import { HIT_BASE_COUNT, isPA, type BattingPA, type Dataset, type Game, type StatParams } from './types'
+import { FIELD_ZONES, ZONE_OF, type FieldZone } from './pregame'
+import { opponentLabel, isIntra, isMirror } from './intrasquad'
 import { seasonLabel, seasonOfDate } from './seasons'
 import { f2, f3, pct0 } from '../lib/fmt'
 
-export type StoryKind = 'game-bat' | 'game-pit' | 'season-bat' | 'season-pit'
-export const STORY_KIND_LABEL: Record<StoryKind, string> = { 'game-bat': '單場打擊', 'game-pit': '單場投球', 'season-bat': '本季打擊', 'season-pit': '本季投球' }
+export type StoryKind = 'game-bat' | 'game-pit' | 'season-bat' | 'season-pit' | 'milestone' | 'team'
+export const STORY_KIND_LABEL: Record<StoryKind, string> = { 'game-bat': '單場打擊', 'game-pit': '單場投球', 'season-bat': '本季打擊', 'season-pit': '本季投球', milestone: '里程碑', team: '全隊總結' }
 export interface StoryStat { label: string; value: string }
+/** 數據圖形 (lib/storyGraphics.ts draws them as stickers): what the records say, worked out with the card. */
+export type PaTone = 'hr' | 'hit' | 'walk' | 'k' | 'reach' | 'out'
+export interface LineSide { name: string; runs: Array<number | null>; r: number; h: number; e: number; us: boolean }
+export interface StoryCharts {
+  /** 本場打席: each plate appearance in order, a short word and a tone */
+  pa?: Array<{ text: string; tone: PaTone; inning: number }>
+  /** 落點圖: batted balls (and hits) per slice of the field */
+  spray?: { title: string; n: Record<FieldZone, number>; h: Record<FieldZone, number>; total: number }
+  /** 逐局用球數: a pitcher's pitches (and strikes) each inning of the game */
+  innings?: Array<{ inning: number; pitches: number; strikes: number }>
+  /** 好壞球比例 */
+  strikes?: { strikes: number; balls: number }
+  /** 逐局比分: the line score, away on top */
+  line?: { innings: number; away: LineSide; home: LineSide }
+}
 /** One number the reader may put on the card: its name and value, and (for the poster templates) its scorebook code. */
 export interface StoryPick extends StoryStat { key: string; code: string; codeValue: string }
 export interface StoryCard {
@@ -44,6 +60,10 @@ export interface StoryCard {
   footer: string
   /** the site's address without https:// */
   site: string
+  /** 數據圖形 the card can carry */
+  charts?: StoryCharts
+  /** what the 純數據 card writes huge and faint behind it when there is no photo (else the jersey number / the first character) */
+  backdrop?: string
 }
 
 export interface StorySource {
@@ -88,6 +108,39 @@ function gameHead(src: StorySource, game: Game): Pick<StoryCard, 'team' | 'title
   }
 }
 const numberOf = (ds: Dataset, name: string) => ds.roster.find((p) => p.name === name)?.number || undefined
+
+const SHORT: Record<string, string> = { 場地二安: '二安', 全壘打: '全壘', 其他出局: '出局', 內滾: '滾地', 外飛: '飛球', 界外飛: '界飛' }
+const WALKS = new Set(['保送', '故四', '觸身'])
+const REACH = new Set(['失誤', '野選', '妨礙'])
+/** a result as two characters and how it reads (a hit, a walk, a strikeout, on by an error, an out) */
+export function paChip(result: string): { text: string; tone: PaTone } {
+  const tone: PaTone = result === '全壘打' ? 'hr' : HIT_BASE_COUNT[result] ? 'hit' : WALKS.has(result) ? 'walk' : result === '三振' ? 'k' : REACH.has(result) ? 'reach' : 'out'
+  return { text: SHORT[result] ?? result.slice(0, 2), tone }
+}
+/** batted balls with a 落點, by slice */
+function sprayOf(rows: Array<Pick<BattingPA, 'result' | 'loc'>>, title: string): StoryCharts['spray'] | undefined {
+  const n = Object.fromEntries(FIELD_ZONES.map((z) => [z, 0])) as Record<FieldZone, number>
+  const h = { ...n }
+  let total = 0
+  for (const p of rows) {
+    const z = p.loc ? ZONE_OF[p.loc] : undefined
+    if (!z || !isPA(p)) continue
+    n[z]++; total++
+    if (HIT_BASE_COUNT[p.result]) h[z]++
+  }
+  return total ? { title, n, h, total } : undefined
+}
+/** the game's line score: innings a side did not bat read null (the home side that did not need the last half) */
+function lineOf(src: StorySource, game: Game): StoryCharts['line'] {
+  const s = summarizeGame(src.full, game)
+  const n = Math.max(s.lineUs.length, s.lineOpp.length, game.innings ?? 0)
+  const side = (us: boolean): LineSide => {
+    const line = us ? s.lineUs : s.lineOpp, batted = new Set(us ? s.battedUs : s.battedOpp)
+    return { name: us ? src.team : opponentLabel(game), runs: Array.from({ length: n }, (_, i) => (batted.has(i + 1) ? line[i] ?? 0 : null)), r: us ? s.runsUs : s.runsOpp, h: us ? s.hitsUs : s.hitsOpp, e: us ? s.errorsUs : s.errorsOpp, us }
+  }
+  const us = side(true), them = side(false)
+  return game.homeAway === '主' ? { innings: n, away: them, home: us } : { innings: n, away: us, home: them }
+}
 
 /** The season's rows: the counted games of the season `date` falls in, up to and including that day. */
 function seasonRows(src: StorySource, date: string) {
@@ -160,7 +213,9 @@ export function gameBatCard(src: StorySource, gameId: string, name: string): Sto
     const sl = battingLines(src.counted, sr.batting, src.params).find((x) => x.name === name)
     if (sl && sl.pa) footer = seasonBatText(sr.season, sl)
   }
-  return { kind: 'game-bat', ...gameHead(src, game), name, number: numberOf(src.full, name), role, big, small: rest.slice(2, 6), ...withPool(pool, big, rest.slice(2, 6)), ...withStats(batStats(l)), headline: batHeadline(l), footer }
+  const mine = rows.filter((p) => p.batter === name && isPA(p))
+  const charts: StoryCharts = { pa: mine.map((p) => ({ ...paChip(p.result), inning: p.inning })), spray: sprayOf(mine, '本場落點'), line: lineOf(src, game) }
+  return { kind: 'game-bat', ...gameHead(src, game), name, number: numberOf(src.full, name), role, big, small: rest.slice(2, 6), ...withPool(pool, big, rest.slice(2, 6)), ...withStats(batStats(l)), headline: batHeadline(l), footer, charts }
 }
 
 /** 單場投球: null when he did not pitch in that game. */
@@ -187,7 +242,18 @@ export function gamePitCard(src: StorySource, gameId: string, name: string): Sto
     kind: 'game-pit', ...gameHead(src, game), name, number: numberOf(src.full, name), role,
     big, small, ...withPool(pool, big, small), ...withStats(pitStats(l)),
     ...(l.strikes + l.balls > 0 ? { bar: { strikes: l.strikes, balls: l.balls } } : {}), headline: pitHeadline(l), footer,
+    charts: {
+      innings: inningsOf(rows.filter((p) => p.pitcher === name)),
+      ...(l.strikes + l.balls > 0 ? { strikes: { strikes: l.strikes, balls: l.balls } } : {}), line: lineOf(src, game),
+    },
   }
+}
+/** a pitcher's pitches each inning (innings with no pitch recorded are left out) */
+function inningsOf(rows: Array<{ inning: number; pitches: string[] }>): StoryCharts['innings'] {
+  const by = new Map<number, { pitches: number; strikes: number }>()
+  for (const p of rows) { const t = pitchTotals(p.pitches), was = by.get(p.inning) ?? { pitches: 0, strikes: 0 }; by.set(p.inning, { pitches: was.pitches + t.pitches, strikes: was.strikes + t.strikes }) }
+  const out = [...by].filter(([, v]) => v.pitches > 0).sort((a, b) => a[0] - b[0]).map(([inning, v]) => ({ inning, ...v }))
+  return out.length ? out : undefined
 }
 
 /** The season a player's newest counted game is in, and that game's date; null when he has none. */
@@ -229,6 +295,7 @@ export function seasonBatCard(src: StorySource, name: string): StoryCard | null 
     ...seasonBatPicks(l),
     ...withStats([{ label: 'AVG', value: f3(l.avg) }, { label: 'HR', value: String(l.hr) }, { label: 'RBI', value: String(l.rbi) }, { label: 'OPS', value: f3(l.ops) }]),
     headline: `${l.g} 場 ${l.ab} 打數 ${l.h} 安打，${l.hr} 全壘打、${l.rbi} 打點`, footer: '',
+    charts: { spray: sprayOf(sr.batting.filter((p) => p.batter === name), `${seasonLabel(sr.season)}落點`) },
   }
 }
 
@@ -245,13 +312,130 @@ export function seasonPitCard(src: StorySource, name: string): StoryCard | null 
     ...withStats([{ label: 'ERA', value: f2(l.era) }, { label: 'IP', value: l.ipDisplay }, { label: 'K', value: String(l.k) }, { label: 'WHIP', value: f2(l.whip) }]),
     ...(l.strikes + l.balls > 0 ? { bar: { strikes: l.strikes, balls: l.balls } } : {}),
     headline: `${l.g} 場 ${l.ipDisplay} 局，${l.k} 三振、防禦率 ${f2(l.era)}`, footer: '',
+    ...(l.strikes + l.balls > 0 ? { charts: { strikes: { strikes: l.strikes, balls: l.balls } } } : {}),
   }
 }
 
-/** The card of a kind (a game kind needs `gameId`). */
+// ---------------------------------------------------------------- 里程碑
+
+/** what a milestone counts: a batter's 安打／全壘打／打點／盜壘／出賽, a pitcher's 三振／勝投／救援 */
+export type MilestoneWhat = 'h' | 'hr' | 'rbi' | 'sb' | 'g' | 'k' | 'w' | 'sv'
+export interface Milestone { key: string; gameId: string; date: string; what: MilestoneWhat; n: number; label: string; side: 'bat' | 'pit' }
+/** the marks worth a card, then every `then` after the last */
+const MARKS: Record<MilestoneWhat, { at: number[]; then: number }> = {
+  h: { at: [1, 10, 25, 50, 75, 100], then: 50 }, hr: { at: [1, 5, 10], then: 5 }, rbi: { at: [1, 10, 25, 50, 100], then: 50 }, sb: { at: [1, 10, 20, 30], then: 10 },
+  g: { at: [50, 100], then: 50 }, k: { at: [1, 10, 25, 50, 100], then: 50 }, w: { at: [1, 5, 10], then: 5 }, sv: { at: [1, 5, 10], then: 5 },
+}
+const WHAT_LABEL: Record<MilestoneWhat, string> = { h: '安打', hr: '全壘打', rbi: '打點', sb: '盜壘', g: '出賽', k: '三振', w: '勝投', sv: '救援成功' }
+const WHAT_CODE: Record<MilestoneWhat, string> = { h: 'H', hr: 'HR', rbi: 'RBI', sb: 'SB', g: 'G', k: 'K', w: 'W', sv: 'SV' }
+/** The highest mark passed going from `before` to `after` (0 when none). */
+export function markPassed(what: MilestoneWhat, before: number, after: number): number {
+  const m = MARKS[what]
+  let best = 0
+  for (const t of m.at) if (before < t && t <= after) best = t
+  const last = m.at[m.at.length - 1]
+  for (let t = last + m.then; t <= after; t += m.then) if (before < t) best = t
+  return best
+}
+/** 「生涯首安」「生涯第 100 支安打」「生涯首勝」… */
+export function milestoneLabel(what: MilestoneWhat, n: number): string {
+  if (n === 1) return ({ h: '生涯首安', hr: '生涯首轟', rbi: '生涯首個打點', sb: '生涯首次盜壘', g: '生涯首場出賽', k: '生涯首次三振打者', w: '生涯首勝', sv: '生涯首次救援成功' } as const)[what]
+  return ({ h: `生涯第 ${n} 支安打`, hr: `生涯第 ${n} 支全壘打`, rbi: `生涯第 ${n} 分打點`, sb: `生涯第 ${n} 次盜壘`, g: `生涯第 ${n} 場出賽`, k: `生涯第 ${n} 次三振`, w: `生涯第 ${n} 勝`, sv: `生涯第 ${n} 次救援成功` } as const)[what]
+}
+/** The career's games in order (not 隊內賽, not the mirrored side, played only). */
+function careerGames(src: StorySource): Game[] {
+  return src.full.games.filter((g) => !isMirror(g) && !isIntra(g) && g.status !== 'scheduled' && g.status !== 'cancelled')
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1))
+}
+/** Every milestone a player reached, newest first (one per count per game: the highest mark passed). */
+export function milestones(src: StorySource, name: string): Milestone[] {
+  const out: Milestone[] = []
+  const tot: Record<MilestoneWhat, number> = { h: 0, hr: 0, rbi: 0, sb: 0, g: 0, k: 0, w: 0, sv: 0 }
+  for (const game of careerGames(src)) {
+    const bat = src.full.batting.filter((p) => p.gameId === game.id)
+    const pit = src.full.pitching.filter((p) => p.gameId === game.id)
+    const b = bat.some((p) => p.batter === name || p.runner === name) ? battingLines(src.full, bat, src.params).find((x) => x.name === name) : undefined
+    const q = pit.some((p) => p.pitcher === name) ? pitchingLines(pit, [game], src.params).find((x) => x.name === name) : undefined
+    if (!b && !q) continue
+    const add: Partial<Record<MilestoneWhat, number>> = { g: 1, ...(b ? { h: b.h, hr: b.hr, rbi: b.rbi, sb: b.sb } : {}), ...(q ? { k: q.k, w: q.w, sv: q.sv } : {}) }
+    for (const what of Object.keys(add) as MilestoneWhat[]) {
+      const before = tot[what], after = before + (add[what] ?? 0)
+      tot[what] = after
+      const n = markPassed(what, before, after)
+      if (n) out.push({ key: `${game.id}|${what}|${n}`, gameId: game.id, date: game.date, what, n, label: milestoneLabel(what, n), side: what === 'k' || what === 'w' || what === 'sv' || (what === 'g' && !b) ? 'pit' : 'bat' })
+    }
+  }
+  return out.reverse()
+}
+/** 里程碑: the game's card with the milestone in front and the career numbers under it. */
+export function milestoneCard(src: StorySource, key: string, name: string): StoryCard | null {
+  const ms = milestones(src, name).find((m) => m.key === key)
+  if (!ms) return null
+  const game = src.full.games.find((g) => g.id === ms.gameId)
+  const base = ms.side === 'bat' ? gameBatCard(src, ms.gameId, name) : gamePitCard(src, ms.gameId, name)
+  if (!game || !base) return null
+  const ids = new Set(careerGames(src).filter((g) => g.date < game.date || (g.date === game.date && g.id <= game.id)).map((g) => g.id))
+  const lead = pk('ms', `生涯${WHAT_LABEL[ms.what]}`, ms.n, WHAT_CODE[ms.what])
+  let career: StoryPick[] = []
+  if (ms.side === 'bat') {
+    const l = battingLines(src.full, src.full.batting.filter((p) => ids.has(p.gameId)), src.params).find((x) => x.name === name)
+    if (l) career = [pk('ch', '生涯安打', l.h, 'H'), pk('chr', '生涯全壘打', l.hr, 'HR'), pk('crbi', '生涯打點', l.rbi, 'RBI'), pk('cavg', '生涯打擊率', f3(l.avg), 'AVG'), pk('cg', '生涯出賽', l.g, 'G')]
+  } else {
+    const games = src.full.games.filter((g) => ids.has(g.id))
+    const l = pitchingLines(src.full.pitching.filter((p) => ids.has(p.gameId)), games, src.params).find((x) => x.name === name)
+    if (l) career = [pk('ck', '生涯三振', l.k, 'K'), pk('cw', '生涯勝投', l.w, 'W'), pk('cip', '生涯局數', l.ipDisplay, 'IP'), pk('cera', '生涯防禦率', f2(l.era), 'ERA'), pk('cg', '生涯出賽', l.g, 'G')]
+  }
+  career = career.filter((c) => c.label !== lead.label)
+  const big = [lead, ...base.big.slice(0, 2)].map(({ label, value }) => ({ label, value }))
+  const small = career.slice(0, 4).map(({ label, value }) => ({ label, value }))
+  const pool = [lead, ...base.pool, ...career].filter((p, i, a) => a.findIndex((x) => x.key === p.key) === i)
+  return {
+    ...base, kind: 'milestone', role: ms.label, backdrop: String(ms.n), big, small, ...withPool(pool, big, small),
+    ...withStats([{ label: WHAT_CODE[ms.what], value: String(ms.n) }, ...base.stats.slice(0, 3)]),
+    headline: `${ms.label}：${base.headline}`,
+  }
+}
+
+// ---------------------------------------------------------------- 全隊賽後總結
+
+/** 全隊總結: the team's game — the score, hits, home runs, who won it and who hit best. */
+export function teamCard(src: StorySource, gameId: string): StoryCard | null {
+  const game = src.full.games.find((g) => g.id === gameId)
+  if (!game || game.status === 'scheduled' || game.status === 'cancelled') return null
+  const bat = src.full.batting.filter((p) => p.gameId === gameId), pit = src.full.pitching.filter((p) => p.gameId === gameId)
+  if (!bat.length && !pit.length) return null
+  const s = summarizeGame(src.full, game)
+  const bl = battingLines(src.full, bat, src.params), pl = pitchingLines(pit, [game], src.params)
+  const sum = (k: 'hr' | 'rbi' | 'sb' | 'bb' | 'hbp') => bl.reduce((a, l) => a + l[k], 0)
+  const k = pl.reduce((a, l) => a + l.k, 0)
+  const win = pl.find((l) => l.w) ?? (game.winningPitcher ? pl.find((l) => l.name === game.winningPitcher) : undefined)
+  const save = pl.find((l) => l.sv)
+  // 打擊之星: the most bases and runs driven in (a hit is worth its bases, a walk one)
+  const score = (l: BattingLine) => l.tb + l.bb + l.hbp + l.rbi * 1.2 + l.r * 0.5 + l.sb * 0.5
+  const star = [...bl].filter((l) => l.pa > 0).sort((a, b) => score(b) - score(a) || b.h - a.h)[0]
+  const pool = [
+    pk('runs', '得分', s.runsUs, 'R'), pk('hits', '安打', s.hitsUs, 'H'), pk('hr', '全壘打', sum('hr'), 'HR'), pk('rbi', '打點', sum('rbi'), 'RBI'),
+    pk('sb', '盜壘', sum('sb'), 'SB'), pk('bb', '四死球', sum('bb') + sum('hbp'), 'BB'), pk('k', '投手三振', k, 'K'), pk('err', '失誤', s.errorsUs, 'E'), pk('lob', '殘壘', s.lobUs, 'LOB'),
+    ...(win ? [pk('win', '勝投', win.name, 'W')] : []), ...(save ? [pk('save', '救援成功', save.name, 'SV')] : []),
+    ...(star ? [pk('star', '打擊之星', star.name, 'MVP'), pk('starline', `${star.name} 安打-打數`, `${star.h}-${star.ab}`, 'H-AB')] : []),
+  ]
+  const big = [pool[0], pool[1], sum('hr') ? pool[2] : pool[6]].map(({ label, value }) => ({ label, value }))
+  const small = pool.filter((p) => ['win', 'star', 'sb', 'save'].includes(p.key)).slice(0, 4).map(({ label, value }) => ({ label, value }))
+  const parts = [win ? `勝投 ${win.name} ${win.ipDisplay} 局 ${win.k} 三振` : '', star ? `打擊之星 ${star.name} ${star.ab} 打數 ${star.h} 安打${star.rbi ? `、${star.rbi} 打點` : ''}` : '']
+  return {
+    kind: 'team', ...gameHead(src, game), name: '賽後總結', backdrop: `${s.runsUs}:${s.runsOpp}`, role: [game.tournament, game.venue].filter(Boolean).join('・') || `vs ${opponentLabel(game)}`,
+    big, small, ...withPool(pool, big, small), ...withStats([{ label: 'R', value: String(s.runsUs) }, { label: 'H', value: String(s.hitsUs) }, { label: 'HR', value: String(sum('hr')) }]),
+    headline: parts.filter(Boolean).join('；') || `${s.runsUs} 分 ${s.hitsUs} 安打`, footer: '',
+    charts: { line: lineOf(src, game), spray: sprayOf(bat.filter((p) => isPA(p)), '全隊落點') },
+  }
+}
+
+/** The card of a kind (a game kind needs `gameId`; 里程碑 a milestone's key; 全隊總結 the game, no player). */
 export function storyCard(src: StorySource, kind: StoryKind, name: string, gameId?: string): StoryCard | null {
   if (kind === 'game-bat') return gameId ? gameBatCard(src, gameId, name) : null
   if (kind === 'game-pit') return gameId ? gamePitCard(src, gameId, name) : null
+  if (kind === 'milestone') return gameId ? milestoneCard(src, gameId, name) : null
+  if (kind === 'team') return gameId ? teamCard(src, gameId) : null
   return kind === 'season-bat' ? seasonBatCard(src, name) : seasonPitCard(src, name)
 }
 
