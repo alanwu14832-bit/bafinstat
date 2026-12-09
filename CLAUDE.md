@@ -367,6 +367,16 @@ A database change needs a migration in both repos, and the user must run it in b
   faint `backdrop`); 全隊總結 (`teamCard`: 得分, 安打, 全壘打 or 投手三振, 勝投, 打擊之星 — most bases, walks, RBIs, runs —, the
   score as the backdrop; a game page only, no player picker). StoryKind gains 'milestone' (gid = the milestone's key) and 'team'.
   `src/lib/zip.test.ts`, the 第二批 block in `src/data/storyCard.test.ts`.
+- 邀請碼自動寄信 (2026-12-09, the user: 「信箱登入的驗證碼有辦法自動一鍵幫我寄出」, picked 「網站直接幫你寄，完全自動」; all three sites):
+  the Edge Function `supabase/functions/send-invite/index.ts` (the same file in each repo; the maintainer deploys it from the
+  Supabase dashboard's editor and sets the secrets `GMAIL_USER` / `GMAIL_APP_PASSWORD` — a Gmail app password, never in the site)
+  sends the 邀請碼 letter (the same words as inviteMessage) by Gmail SMTP on port 465 (Supabase functions may not use 25 / 587).
+  It calls `is_admin()` and reads `editors` with the caller's own token: only an admin, only to an email on the list that has not
+  activated, ≤ 30 a call; answers no_mail_config / not_admin / mail_login (a wrong Gmail password, once) / per-email results.
+  The site: `mailInvites` + `MAIL_OFF_TEXT` in data/supabase.ts (404 = not deployed), EditorsPanel's 「新增後自動寄邀請信」 tick
+  (`bafin.accounts.mail.v1`, on by default), sent after 新增, 整批新增 (this batch only) and 重發邀請碼, 已寄出／寄送中／why per
+  code and a 寄信 button to retry; 複製訊息 stays. Setup steps: docs (SUPABASE_SETUP.md here, SETUP.md on the Cloudflare sites).
+  Tested here only with stand-ins for Supabase and Gmail (Deno could not be installed in the session).
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

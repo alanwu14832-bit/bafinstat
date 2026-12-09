@@ -4,7 +4,7 @@
  * it (no login), signed-in scorers write to it. Without the env vars the app
  * runs exactly as before (local-only).
  */
-import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
+import { createClient, FunctionsHttpError, type SupabaseClient, type User } from '@supabase/supabase-js'
 import { alignSpeeds } from './speeds'
 import type { Editor } from './editors'
 import type { BattingPA, Dataset, FieldingLine, Game, GameDayRoster, HomeAway, OppBats, OppHand, PitchingPA, Player, PlayEvent, PriorPitch } from './types'
@@ -675,4 +675,40 @@ export async function upsertRegistration(row: Omit<RegistrationRow, 'updated_at'
 export async function deleteRegistrationRow(season: number, tournament: string) {
   const { error } = await supabase().from('registrations').delete().eq('season', season).eq('tournament', tournament)
   if (error) throw registrationsError(error)
+}
+
+// ---------------------------------------------------------------- 邀請碼自動寄信 (2026-12-09)
+
+/** One invite to mail: who, their 邀請碼 and the role's name as the letter says it. */
+export interface InviteMail { email: string; code: string; role: string }
+export interface InviteMailResult { email: string; ok: boolean; error?: string }
+/** Why nothing was mailed: the function not deployed, no Gmail set on it, Gmail refused the login, not an admin, or it failed. */
+export type MailOff = 'missing' | 'no_mail_config' | 'mail_login' | 'not_admin' | 'failed'
+/**
+ * Mails the 邀請碼 through the project's `send-invite` Edge Function (supabase/functions/send-invite: an admin only, to
+ * unactivated emails on the list, from the Gmail set in its secrets). The site never holds the Gmail password.
+ */
+export async function mailInvites(invites: InviteMail[], o: { team: string; url: string }): Promise<{ results: InviteMailResult[] } | { off: MailOff; results?: InviteMailResult[] }> {
+  if (!invites.length) return { results: [] }
+  try {
+    const { data, error } = await supabase().functions.invoke('send-invite', { body: { team: o.team, url: o.url, invites } })
+    if (!error) return { results: Array.isArray(data?.results) ? data.results : [] }
+    if (error instanceof FunctionsHttpError) {
+      const res = error.context as Response
+      if (res.status === 404) return { off: 'missing' }
+      const body = await res.json().catch(() => ({})) as { error?: string; results?: InviteMailResult[] }
+      const off: MailOff = body.error === 'no_mail_config' || body.error === 'mail_login' || body.error === 'not_admin' ? body.error : res.status === 404 ? 'missing' : 'failed'
+      return { off, results: body.results }
+    }
+    // (no function by that name answers as a relay / fetch error on some projects)
+    return { off: /not.?found|404/i.test(String(error.message)) ? 'missing' : 'failed' }
+  } catch { return { off: 'failed' } }
+}
+/** What to tell the admin when mail is off. */
+export const MAIL_OFF_TEXT: Record<MailOff, string> = {
+  missing: '自動寄信還沒設定（要在 Supabase 加上 send-invite 函式），這次請用「複製訊息」傳給他。',
+  no_mail_config: '自動寄信還沒設定寄件的 Gmail（Supabase → Edge Functions → Secrets），這次請用「複製訊息」傳給他。',
+  mail_login: '寄件的 Gmail 登不進去：請檢查 Supabase 裡的 GMAIL_USER 和 GMAIL_APP_PASSWORD（要用「應用程式密碼」，不是 Gmail 密碼）。',
+  not_admin: '只有管理者可以寄邀請信。',
+  failed: '邀請信沒有寄出去（網路或寄信服務出了問題），請再按一次「寄信」或用「複製訊息」。',
 }
