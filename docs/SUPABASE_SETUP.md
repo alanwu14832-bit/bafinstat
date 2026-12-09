@@ -84,3 +84,22 @@ npm run dev
 - **點連結後回到網站但沒登入**：Redirect URLs 沒有加網站網址。
 - **上傳顯示權限錯誤（row-level security）**：未登入，或 schema.sql 沒有執行成功。
 - **想換成需要登入才能看**：把 `schema.sql` 裡的 `"public read"` policy 改成 `to authenticated`。
+
+## 邀請碼自動寄信（選用，2026-12-09）
+
+設定好之後，在「帳號管理」新增帳號、整批新增或「重發邀請碼」時，網站會直接把邀請碼寄到對方信箱（寄件人是你設定的 Gmail）。
+沒設定前一切照舊，網站會提示「自動寄信還沒設定」，邀請碼照樣可以複製給對方。每個 Supabase 專案要各設定一次。
+
+1. **申請 Gmail 應用程式密碼**（建議用一個球隊專用的 Gmail）：
+   打開 https://myaccount.google.com/security → 先開「兩步驟驗證」→ 回到安全性頁搜尋「應用程式密碼」→
+   名稱填 `stats` → 建立 → 抄下那 16 個英文字母（只會顯示一次）。
+2. **建立寄信的函式**：Supabase 專案 → 左邊「Edge Functions」→「Deploy a new function」→「Via Editor」→
+   函式名稱填 `send-invite`（一定要這個名字）→ 把 repo 裡 `supabase/functions/send-invite/index.ts` 的全部內容貼進去 → 「Deploy function」。
+3. **放寄件信箱和密碼**：Edge Functions →「Secrets」→ 新增兩筆：
+   - `GMAIL_USER`：那個 Gmail 地址
+   - `GMAIL_APP_PASSWORD`：第 1 步的 16 個字母
+   →「Save」。密碼只存在 Supabase，網站上看不到。
+4. **試一次**：「帳號管理」新增一個自己的另一個信箱，邀請碼旁邊出現「已寄出」，信箱收到信就好了。
+   如果寫「寄件的 Gmail 登不進去」，代表第 3 步的信箱或應用程式密碼打錯了。
+
+Gmail 一天最多寄約 500 封。函式只讓管理者用，而且只寄給帳號名單上、還沒啟用的 email，信的內容固定。

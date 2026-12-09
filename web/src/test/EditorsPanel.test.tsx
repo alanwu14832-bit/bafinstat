@@ -14,7 +14,10 @@ vi.mock('../data/supabase', async (orig) => ({
   setMemberRole: vi.fn(async (email: string, role: string) => { list = list.map((e) => (e.email === email ? { ...e, role } : e)) }),
   resetEditor: vi.fn(async () => 'ZZZZZYYYYY'),
   setMemberAlbums: vi.fn(async (email: string, on: boolean) => { list = list.map((e) => (e.email === email ? { ...e, albums: on } : e)) }),
+  mailInvites: vi.fn(async (invites: Array<{ email: string }>) => mailReply(invites)),
 }))
+// what the send-invite function answers (each test may set its own)
+let mailReply: (invites: Array<{ email: string }>) => unknown = (invites) => ({ results: invites.map((x) => ({ email: x.email, ok: true })) })
 const { EditorsPanel } = await import('../components/ui/EditorsPanel')
 const { useDataStore } = await import('../store/data')
 
@@ -131,6 +134,33 @@ describe('帳號管理 with 邀請碼 and roles', () => {
     await screen.findAllByText('已啟用')
     expect((screen.getByLabelText('帳號排序') as HTMLSelectElement).value).toBe('new')
     localStorage.removeItem('bafin.accounts.sort.v1')
+  })
+
+  it('邀請碼自動寄信: a new account gets its letter, a missing setup says so, and the box can be unticked (2026-12-09)', async () => {
+    localStorage.removeItem('bafin.accounts.mail.v1')
+    const { mailInvites } = await import('../data/supabase')
+    render(<EditorsPanel />)
+    await screen.findAllByText('已啟用')
+    fireEvent.change(screen.getAllByLabelText('新帳號 email').at(-1)!, { target: { value: 'mail1@team.tw' } })
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '新增' }).at(-1)!) })
+    expect(await screen.findByText('已寄出')).toBeTruthy()
+    expect(vi.mocked(mailInvites)).toHaveBeenLastCalledWith([{ email: 'mail1@team.tw', code: 'K7Q2M9XAPD', role: '球員' }], expect.objectContaining({ url: expect.stringMatching(/^https:/) }))
+    expect(screen.getByText(/已寄到 mail1@team.tw/)).toBeTruthy()
+    // the function not set up yet: the hint, and the code to copy as before
+    mailReply = () => ({ off: 'missing' })
+    fireEvent.change(screen.getAllByLabelText('新帳號 email').at(-1)!, { target: { value: 'mail2@team.tw' } })
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '新增' }).at(-1)!) })
+    expect(await screen.findByText(/自動寄信還沒設定/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '寄邀請信給 mail2@team.tw' })).toBeTruthy()
+    // unticked: nothing is mailed, the choice is kept
+    const calls = vi.mocked(mailInvites).mock.calls.length
+    fireEvent.click(screen.getByLabelText('新增後自動寄邀請信'))
+    expect(localStorage.getItem('bafin.accounts.mail.v1')).toBe('0')
+    fireEvent.change(screen.getAllByLabelText('新帳號 email').at(-1)!, { target: { value: 'mail3@team.tw' } })
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '新增' }).at(-1)!) })
+    expect(vi.mocked(mailInvites).mock.calls.length).toBe(calls)
+    localStorage.removeItem('bafin.accounts.mail.v1')
+    mailReply = (invites) => ({ results: invites.map((x) => ({ email: x.email, ok: true })) })
   })
 
   it('a recorder (not an admin) does not see the account list', () => {
