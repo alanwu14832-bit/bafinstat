@@ -15,6 +15,8 @@ export const SERIF_LATIN = '"Playfair Display"'
 export const BRUSH_CJK = '"HanWang YanKai"'
 export const SERIF_CJK = '"Noto Serif TC"'
 
+import { TEAM } from '../config/team'
+
 let linked = false
 let yankai: Promise<void> | null = null
 /** 王漢宗顏楷體, added to the page once (one download; the browser keeps it). */
@@ -27,7 +29,8 @@ function loadYanKai(): Promise<void> {
 /** Adds the stylesheet once and loads the faces for `text` (the player's name: CJK fonts come in slices). */
 export async function loadStoryFonts(text = ''): Promise<void> {
   if (typeof document === 'undefined') return
-  const brush = loadYanKai()
+  // (the brush face only where the poster templates are: the other sites' CSP does not allow jsDelivr fonts)
+  const brush = TEAM.storyPosters ? loadYanKai() : Promise.resolve()
   if (!linked) {
     linked = true
     const l = document.createElement('link')
