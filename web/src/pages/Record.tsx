@@ -17,6 +17,8 @@ import { Toast, type ToastData } from '../components/ui/Toast'
 import { dropCloudCache, useDataStore } from '../store/data'
 import { deleteCloudDraft, fetchCloudGame, listCloudDrafts, saveCloudDraft, type CloudDraft } from '../data/supabase'
 import { mergeOutsideEdits, type CloudGame } from '../record/outsideEdits'
+import { endMessage, pushNews, type PushSeen } from '../record/pushEvents'
+import { sendPush } from '../lib/push'
 import { useFilterOptions } from '../hooks/useStats'
 import { TEAM_NAME } from '../data/seed'
 import { activeNames, candidateNames, PlayerChips, PlayerSelect } from '../components/ui/PlayerSelect'
@@ -1384,6 +1386,15 @@ function RecordScreen({ practice }: { practice: boolean }) {
   const syncing = useRef<Promise<boolean> | null>(null)
   const again = useRef(false)
   const [synced, setSynced] = useState<string | null>(null)   // updatedAt of the last state fully in the cloud
+  // 比賽推播通知: once a change is in the cloud, 開打 (a new game) or 得分 goes to the devices that asked (record/pushEvents)
+  const pushSeen = useRef<PushSeen | null>(null)
+  useEffect(() => {
+    const s = latest.current
+    if (!synced || !s || practice || s.practice || !cloud.configured) return
+    const r = pushNews(pushSeen.current, s)
+    pushSeen.current = r.seen
+    for (const m of r.messages) void sendPush(m)
+  }, [synced, practice, cloud.configured])
   // A progress this page has not written yet (left on this device, or a cloud draft) never replaces a game the cloud
   // has more plate appearances of: an old practice left on a phone wiped the 9/28 game that way (2026-10-08).
   // Checked once per game; the recorder then decides (stale), and nothing syncs meanwhile.
@@ -1534,6 +1545,7 @@ function RecordScreen({ practice }: { practice: boolean }) {
       // the actual first-pitch time replaces the schedule's planned one
       const w = await saveGame(toGameEdit({ ...state, finished: true }, { winningPitcher: finish.w || undefined, losingPitcher: finish.l || undefined, savePitcher: finish.sv || undefined, holds: finish.holds.length ? finish.holds : undefined, time: finish.start || undefined, endTime: finish.end || undefined }))
       const id = state.game.id
+      if (cloud.configured && !state.suspended) void sendPush(endMessage(state))
       if (cloud.configured) void Promise.resolve(syncing.current).then(() => deleteCloudDraft(id)).catch(() => undefined).then(() => liveGameEnded(id))
       writeDraft(null); setState(null); setHistory([]); setFinish(null)
       // the game page shows its result at once (the shared list of games in progress is read again)

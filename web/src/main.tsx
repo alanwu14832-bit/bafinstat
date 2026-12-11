@@ -5,6 +5,7 @@ import { TEAM, teamAsset } from './config/team'
 import App from './App'
 import { whenContentShown } from './lib/contentShown'
 import { fetchHeroAhead } from './config/hero'
+import { ARCHIVE } from './config/archive'
 
 // 總覽's opening photo starts with the app on the front page (config/hero.ts), not when the page has been drawn.
 if (location.pathname === import.meta.env.BASE_URL) fetchHeroAhead()
@@ -20,9 +21,17 @@ whenContentShown(() => {
   logo.src = teamAsset(TEAM.mark === 'mark.png' ? 'mark-s.png' : TEAM.mark)
 })
 
-// The practice reminders are gone; remove the service worker they needed from anyone who already has it.
+// Service workers: the old practice-reminder one (it cached pages) is removed from anyone who still has it; the
+// 比賽推播通知 one (public/sw.js: notifications only, no cache) stays, and tells the database this device is still here.
+// A saved version under /v/<id>/ keeps none.
 if ('serviceWorker' in navigator) {
-  void navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => void r.unregister())).catch(() => undefined)
+  void navigator.serviceWorker.getRegistrations().then((rs) => {
+    for (const r of rs) {
+      const url = r.active?.scriptURL ?? r.installing?.scriptURL ?? r.waiting?.scriptURL ?? ''
+      if (ARCHIVE || !url.endsWith('/sw.js')) void r.unregister()
+    }
+    if (!ARCHIVE) whenContentShown(() => void import('./lib/push').then((m) => m.refreshPush()).catch(() => undefined))
+  }).catch(() => undefined)
 }
 
 // Pressed states. A mouse gets :active; a finger does not reliably (iOS needs a touch listener, Android

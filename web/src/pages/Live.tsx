@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { PushButton } from '../components/ui/PushButton'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Card } from '../components/ui/Card'
 import { Diamond } from '../record/Diamond'
@@ -125,7 +126,7 @@ export function LivePage() {
   if (!live) {
     return (
       <>
-        <PageHeader title="即時比分" description="每 5 秒自動更新，不用登入。" />
+        <PageHeader title="即時比分" description="每 5 秒自動更新，不用登入。" actions={<PushButton />} />
         <IdleCard error={error} next={nextGame} last={lastFinal} />
       </>
     )
@@ -662,7 +663,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   // them on a wide screen 得分經過 and 今日投手 (under them on a phone)
   return (
     <>
-      <PageHeader title="即時比分" />
+      <PageHeader title="即時比分" actions={<PushButton />} />
       <div ref={boardRef} className="scroll-mt-20">{board}</div>
       {bar}
       <div className="mt-4 xl:mt-6 grid gap-4 xl:gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">

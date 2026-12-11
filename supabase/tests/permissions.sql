@@ -306,4 +306,38 @@ select pg_temp.refused($q$insert into albums (url, title) values ('https://x.com
 select pg_temp.refused('select can_edit_albums()', 'anon cannot call can_edit_albums');
 reset role;
 
+-- 比賽推播通知: any device switches its own on and off; nobody reads the list; only recorders send
+select pg_temp.act(null);
+set role anon;
+select push_subscribe('https://fcm.googleapis.com/fcm/send/abc', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBBBB', array['start', 'score']);
+select push_subscribe('https://web.push.apple.com/xyz', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBBBB', array['end']);
+select push_subscribe('https://fcm.googleapis.com/fcm/send/abc', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBBBB', array['score']);
+select pg_temp.refused($q$select push_subscribe('https://evil.example.com/x', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBBBB', array['score'])$q$, 'anon cannot add an address that is not a push service');
+select pg_temp.refused($q$select push_subscribe('https://fcm.googleapis.com/fcm/send/d', 'short', 'BBBBBBBBBBBBBBBBBBBBBB', array['score'])$q$, 'anon cannot add a bad key');
+select pg_temp.refused($q$select push_subscribe('https://fcm.googleapis.com/fcm/send/e', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBBBB', array['spam'])$q$, 'anon cannot add an unknown kind of notification');
+select pg_temp.refused('select count(*) from push_subscriptions', 'anon cannot read the devices');
+select pg_temp.refused($q$select * from push_targets('score')$q$, 'anon cannot ask who to notify');
+select pg_temp.refused($q$select push_claim('g1:start')$q$, 'anon cannot claim a notification');
+select pg_temp.refused($q$select push_drop(array['https://web.push.apple.com/xyz'])$q$, 'anon cannot drop devices');
+reset role;
+select pg_temp.ok(pg_temp.val($q$select topics::text from push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/abc'$q$) = '{score}', 'a device changes its own kinds of notification');
+select pg_temp.act('00000000-0000-0000-0000-0000000000e2', 'p@x.com');
+set role authenticated;
+select pg_temp.refused('select count(*) from push_subscriptions', 'P (player) cannot read the devices');
+select pg_temp.refused($q$select * from push_targets('score')$q$, 'P (player) cannot ask who to notify');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e1', 'r@x.com');
+set role authenticated;
+select pg_temp.ok(pg_temp.val($q$select count(*) from push_targets('score')$q$)::int = 1, 'R (recorder) gets the devices that want scores');
+select pg_temp.ok(pg_temp.val($q$select count(*) from push_targets('start')$q$)::int = 0, 'and none that turned 開打 off');
+select pg_temp.ok(push_claim('g1:start'), 'R claims a notification once');
+select pg_temp.ok(not push_claim('g1:start'), 'a second claim of it is refused');
+select pg_temp.ok(push_drop(array['https://web.push.apple.com/xyz']) = 1, 'R drops a device the push service says is gone');
+reset role;
+select pg_temp.act(null);
+set role anon;
+select push_unsubscribe('https://fcm.googleapis.com/fcm/send/abc');
+reset role;
+select pg_temp.ok(pg_temp.val('select count(*) from push_subscriptions')::int = 0, 'a device turns its notifications off');
+
 \echo 'all permission checks passed'
