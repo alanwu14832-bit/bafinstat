@@ -377,6 +377,20 @@ A database change needs a migration in both repos, and the user must run it in b
   (`bafin.accounts.mail.v1`, on by default), sent after 新增, 整批新增 (this batch only) and 重發邀請碼, 已寄出／寄送中／why per
   code and a 寄信 button to retry; 複製訊息 stays. Setup steps: docs (SUPABASE_SETUP.md here, SETUP.md on the Cloudflare sites).
   Tested here only with stand-ins for Supabase and Gmail (Deno could not be installed in the session).
+- 比賽推播通知 (2026-12-11, the user's pick 「先做 A，三站都加推播」 after an App Store evaluation: a PWA with push, no store app;
+  all three sites): a device turns notifications on from 即時比分's 「比賽通知」 (`components/ui/PushButton.tsx`: 開打／得分／終場
+  ticks; on an iPhone in Safari it says to add the site to the home screen first — iOS 16.4+ gives push only there; hidden
+  without Supabase and in saved versions). `lib/push.ts` registers `public/sw.js` (notifications and a tap's page only: no
+  fetch handler, no cache — main.tsx still removes any other worker, keeps this one and calls `refreshPush`) and saves the
+  subscription with `push_subscribe` (`2026-12-11_push.sql`: `push_subscriptions` nobody reads directly, any device adds or
+  removes its own — push-service hosts only —; `push_targets` / `push_claim` / `push_drop` for `is_editor()`; `push_log` makes
+  one key go out once). The recording page sends (`record/pushEvents`: `pushNews` after each sync — the first save of a new
+  game is 開打, a higher score is 得分 with the RBI play's sentence; 結束比賽 sends `endMessage`; never a practice or a
+  suspended game) through the Edge Function `supabase/functions/send-push/index.ts` (same file in each repo; Web Push
+  encryption RFC 8291 and VAPID RFC 8292 on WebCrypto, no package; secrets `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`,
+  made in the browser by 帳號管理's `PushKeysCard`; a score's Topic is its game, so a newer score replaces a waiting one).
+  Checked with http_ece decrypting its output, a stand-in Supabase and push services, and Chromium (the worker shows a
+  delivered push); a real phone was not tried (the session's Chromium has no push service).
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

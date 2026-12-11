@@ -1,6 +1,7 @@
 import { PageHeader } from '../components/layout/PageHeader'
 import { Card } from '../components/ui/Card'
 import { EditorsPanel } from '../components/ui/EditorsPanel'
+import { PushKeysCard } from '../components/ui/PushKeysCard'
 
 const LEVELS: Array<[string, string]> = [
   ['一般人（不用登入）', '即時比分、比賽（含每場成績）、紀錄簿、使用指南、數據字典；總覽只看戰績和最近比賽。'],
@@ -26,6 +27,7 @@ export function AccountsPage() {
             ))}
           </ol>
         </Card>
+        <PushKeysCard className="xl:col-span-2 xl:col-start-4" />
       </div>
     </>
   )
