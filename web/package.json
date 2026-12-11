@@ -10,7 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",
     "prebuild": "node scripts/prebuild.mjs",
-    "postbuild": "node scripts/archive.mjs"
+    "postbuild": "node scripts/archive.mjs && node scripts/version.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
