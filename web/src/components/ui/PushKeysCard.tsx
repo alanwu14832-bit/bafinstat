@@ -36,8 +36,10 @@ export function PushKeysCard({ className }: { className?: string }) {
         {state && 'off' in state && <p className="text-ink-2">{PUSH_OFF_TEXT[state.off]}</p>}
         {!ready && state && (
           <ol className="list-decimal pl-5 flex flex-col gap-1 text-ink-2 leading-relaxed">
+            <li>Supabase → SQL Editor 執行 <code className="text-ink">supabase/migrations/2026-12-11_push.sql</code>。</li>
+            <li>Supabase → Edge Functions → Deploy a new function → Via Editor，名字填 <code className="text-ink">send-push</code>，貼上 <code className="text-ink">supabase/functions/send-push/index.ts</code> → Deploy。</li>
             <li>按下面的「產生一組」。</li>
-            <li>Supabase → Edge Functions → Secrets，新增 <code className="text-ink">VAPID_PUBLIC_KEY</code> 和 <code className="text-ink">VAPID_PRIVATE_KEY</code>，各貼上對應的值 → Save。</li>
+            <li>Edge Functions → Secrets，新增 <code className="text-ink">VAPID_PUBLIC_KEY</code> 和 <code className="text-ink">VAPID_PRIVATE_KEY</code>，各貼上對應的值 → Save。</li>
             <li>回到這頁重新整理，這裡會寫「已設定好」。</li>
           </ol>
         )}
