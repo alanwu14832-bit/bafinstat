@@ -1,0 +1,292 @@
+{
+ "migrations": [
+  {
+   "id": "2026-09-10_record_drafts",
+   "tables": [
+    "record_drafts"
+   ],
+   "columns": [],
+   "functions": []
+  },
+  {
+   "id": "2026-09-11_editors",
+   "tables": [
+    "editors"
+   ],
+   "columns": [
+    "games.updated_by"
+   ],
+   "functions": [
+    "is_editor"
+   ]
+  },
+  {
+   "id": "2026-09-12_albums_schedule",
+   "tables": [
+    "albums"
+   ],
+   "columns": [
+    "games.status"
+   ],
+   "functions": []
+  },
+  {
+   "id": "2026-09-26_rosters",
+   "tables": [
+    "registrations"
+   ],
+   "columns": [
+    "batting_pa.runner",
+    "games.day_roster",
+    "pitching_pa.errors"
+   ],
+   "functions": []
+  },
+  {
+   "id": "2026-10-07_play_events",
+   "tables": [],
+   "columns": [
+    "batting_pa.events",
+    "pitching_pa.events"
+   ],
+   "functions": []
+  },
+  {
+   "id": "2026-10-08_security",
+   "tables": [
+    "audit_log"
+   ],
+   "columns": [
+    "editors.bound_at",
+    "editors.bound_via",
+    "editors.invite_attempts",
+    "editors.invite_expires",
+    "editors.invite_hash",
+    "editors.user_id"
+   ],
+   "functions": [
+    "_new_invite_code",
+    "_set_invite",
+    "add_editor",
+    "admin_bind_editor",
+    "admin_issue_editor_code",
+    "audit_row",
+    "claim_editor",
+    "editor_label",
+    "is_editor",
+    "reset_editor",
+    "stamp_editor"
+   ]
+  },
+  {
+   "id": "2026-10-09_baserunning_outs",
+   "tables": [],
+   "columns": [
+    "batting_pa.baserunning_outs"
+   ],
+   "functions": []
+  },
+  {
+   "id": "2026-10-10_quick_login",
+   "tables": [
+    "quick_login",
+    "quick_sessions"
+   ],
+   "columns": [],
+   "functions": [
+    "add_editor",
+    "claim_editor",
+    "editor_label",
+    "is_bound_editor",
+    "is_editor",
+    "is_quick_editor",
+    "quick_login",
+    "quick_login_status",
+    "quick_logout",
+    "reset_editor",
+    "set_quick_login"
+   ]
+  },
+  {
+   "id": "2026-10-11_quick_login_forever",
+   "tables": [],
+   "columns": [],
+   "functions": [
+    "quick_login",
+    "set_quick_login"
+   ]
+  },
+  {
+   "id": "2026-10-12_quick_login_fix",
+   "tables": [],
+   "columns": [],
+   "functions": [
+    "quick_login",
+    "set_quick_login"
+   ]
+  },
+  {
+   "id": "2026-10-13_save_games",
+   "tables": [],
+   "columns": [
+    "batting_pa.baserunning_outs",
+    "batting_pa.events",
+    "batting_pa.runner",
+    "games.day_roster",
+    "games.end_time",
+    "games.status",
+    "pitching_pa.errors",
+    "pitching_pa.events"
+   ],
+   "functions": [
+    "_no_nulls",
+    "save_games",
+    "unlock_quick_login"
+   ]
+  },
+  {
+   "id": "2026-10-14_record_fields",
+   "tables": [],
+   "columns": [
+    "batting_pa.baserunning_outs",
+    "batting_pa.events",
+    "batting_pa.opp_hand",
+    "batting_pa.opp_pitcher",
+    "batting_pa.runner",
+    "games.day_roster",
+    "games.end_time",
+    "games.status",
+    "pitching_pa.errors",
+    "pitching_pa.events"
+   ],
+   "functions": [
+    "_no_nulls",
+    "save_games"
+   ]
+  },
+  {
+   "id": "2026-10-15_opp_runner",
+   "tables": [],
+   "columns": [
+    "batting_pa.baserunning_outs",
+    "batting_pa.errors",
+    "batting_pa.events",
+    "batting_pa.opp_hand",
+    "batting_pa.opp_pitcher",
+    "batting_pa.runner",
+    "games.day_roster",
+    "games.end_time",
+    "games.status",
+    "pitching_pa.errors",
+    "pitching_pa.events",
+    "pitching_pa.rbi",
+    "pitching_pa.runner"
+   ],
+   "functions": [
+    "_no_nulls",
+    "save_games"
+   ]
+  },
+  {
+   "id": "2026-10-16_opp_bats",
+   "tables": [],
+   "columns": [
+    "pitching_pa.opp_bats"
+   ],
+   "functions": []
+  },
+  {
+   "id": "2026-10-18_prior_pitchers",
+   "tables": [],
+   "columns": [
+    "pitching_pa.prior_pitchers"
+   ],
+   "functions": []
+  },
+  {
+   "id": "2026-11-05_roles",
+   "tables": [],
+   "columns": [
+    "editors.role"
+   ],
+   "functions": [
+    "add_editor",
+    "add_member",
+    "is_admin",
+    "is_bound_editor",
+    "is_member",
+    "my_role",
+    "reset_editor",
+    "set_member_role"
+   ]
+  },
+  {
+   "id": "2026-11-12_coach_role",
+   "tables": [],
+   "columns": [],
+   "functions": [
+    "add_member",
+    "set_member_role"
+   ]
+  },
+  {
+   "id": "2026-11-23_pitch_speeds",
+   "tables": [],
+   "columns": [
+    "batting_pa.pitch_speeds",
+    "pitching_pa.pitch_speeds"
+   ],
+   "functions": []
+  },
+  {
+   "id": "2026-12-05_album_editors",
+   "tables": [],
+   "columns": [
+    "editors.albums"
+   ],
+   "functions": [
+    "can_edit_albums",
+    "set_member_albums"
+   ]
+  },
+  {
+   "id": "2026-12-05_player_photos",
+   "tables": [
+    "player_photos"
+   ],
+   "columns": [],
+   "functions": []
+  },
+  {
+   "id": "2026-12-11_push",
+   "tables": [
+    "push_log",
+    "push_subscriptions"
+   ],
+   "columns": [],
+   "functions": [
+    "push_claim",
+    "push_drop",
+    "push_subscribe",
+    "push_targets",
+    "push_unsubscribe"
+   ]
+  },
+  {
+   "id": "2026-12-11_site_health",
+   "tables": [
+    "hub_tokens",
+    "schema_migrations"
+   ],
+   "columns": [],
+   "functions": [
+    "hub_set_token",
+    "site_health"
+   ]
+  }
+ ],
+ "edgeFunctions": [
+  "send-invite",
+  "send-push"
+ ]
+}

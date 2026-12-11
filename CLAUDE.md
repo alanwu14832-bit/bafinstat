@@ -391,6 +391,20 @@ A database change needs a migration in both repos, and the user must run it in b
   made in the browser by 帳號管理's `PushKeysCard`; a score's Topic is its game, so a newer score replaces a waiting one).
   Checked with http_ece decrypting its output, a stand-in Supabase and push services, and Chromium (the worker shows a
   delivered push); a real phone was not tried (the session's Chromium has no push service).
+- 總控台 (2026-12-11, the user: 「一站式監管的平台」, picked 「走 B，開新的私人 repo」; all three sites): the maintainer's private
+  console (`alanwu14832-bit/stathq`, its own repo and notes) reads two things from each site, and nothing else here knows about it.
+  (1) `/version.json`, written after every build by `web/scripts/version.mjs` (npm `postbuild`, after archive.mjs; never fails
+  the build; a saved 網站版本 copy has none): the commit, when it was built, the Supabase address and publishable key (both in
+  the site's JavaScript already) and `web/schema-manifest.json` — what each migration makes (tables, columns, functions) and the
+  Edge Functions, written by `node web/scripts/schema-manifest.mjs` (**run it after adding a migration or a function**;
+  `src/test/schemaManifest.test.ts` fails on a stale manifest). (2) `site_health(p_token)` (`2026-12-11_site_health.sql`): the
+  database's own report — the migrations run, its tables / columns / functions, its size and counts of games, players, accounts
+  by role, albums, push devices and stored photos; never a name, an email or a game's content. It answers only to the key whose
+  SHA-256 is in `hub_tokens` (set from the SQL Editor with `select hub_set_token('…');`, the line the console shows once; both
+  tables closed to the API). **Every new migration ends with its own line in the ledger**
+  (`insert into schema_migrations (id) values ('<file name without .sql>') on conflict (id) do nothing;`) **and is added to the
+  list at the end of `schema.sql`**: the same test asks for both. Older migrations are told from what they made, so one that
+  makes nothing new cannot be seen missing.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

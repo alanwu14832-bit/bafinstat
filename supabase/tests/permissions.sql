@@ -340,4 +340,34 @@ select push_unsubscribe('https://fcm.googleapis.com/fcm/send/abc');
 reset role;
 select pg_temp.ok(pg_temp.val('select count(*) from push_subscriptions')::int = 0, 'a device turns its notifications off');
 
+-- 總控台的健康回報 (2026-12-11_site_health.sql): the list of migrations and the console's key are read by nobody,
+-- the key is set from the SQL Editor only, and site_health() answers the right key alone
+select pg_temp.act(null);
+select pg_temp.ok((select count(*) from schema_migrations) = 22, 'schema.sql lists every migration');
+select hub_set_token('0123456789abcdef0123456789abcdef-console');
+select pg_temp.ok(pg_temp.val('select token_hash from hub_tokens') <> '0123456789abcdef0123456789abcdef-console', 'only the hash of the console key is kept');
+set role anon;
+select pg_temp.refused('select count(*) from schema_migrations', 'anon cannot read the list of migrations');
+select pg_temp.refused('select count(*) from hub_tokens', 'anon cannot read the console key');
+select pg_temp.refused($q$select hub_set_token('ffffffffffffffffffffffffffffffff-mine')$q$, 'anon cannot set the console key');
+select pg_temp.refused($q$select site_health('wrong-key')$q$, 'site_health refuses a wrong key');
+select pg_temp.refused('select site_health(null)', 'site_health refuses no key');
+select pg_temp.ok((site_health('0123456789abcdef0123456789abcdef-console') -> 'migrations') ? '2026-12-11_site_health', 'site_health answers the console key with the migrations that ran');
+select pg_temp.ok((site_health('0123456789abcdef0123456789abcdef-console') -> 'tables') ? 'push_subscriptions', 'and with the tables it has');
+select pg_temp.ok((site_health('0123456789abcdef0123456789abcdef-console') -> 'columns') ? 'batting_pa.pitch_speeds', 'and their columns');
+select pg_temp.ok((site_health('0123456789abcdef0123456789abcdef-console') -> 'functions') ? 'save_games', 'and its functions');
+select pg_temp.ok((site_health('0123456789abcdef0123456789abcdef-console') #>> '{games,total}') is not null and (site_health('0123456789abcdef0123456789abcdef-console') #>> '{accounts,total}') is not null, 'and how much the site is used, as counts');
+select pg_temp.ok(site_health('0123456789abcdef0123456789abcdef-console')::text !~ '@', 'with no email in it');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e1', 'r@x.com');
+set role authenticated;
+select pg_temp.refused($q$select hub_set_token('ffffffffffffffffffffffffffffffff-mine')$q$, 'R (recorder) cannot set the console key');
+select pg_temp.refused('select count(*) from hub_tokens', 'R (recorder) cannot read the console key');
+reset role;
+select pg_temp.act(null);
+select hub_set_token('ffffffffffffffffffffffffffffffff-second');
+set role anon;
+select pg_temp.refused($q$select site_health('0123456789abcdef0123456789abcdef-console')$q$, 'a replaced console key stops working');
+reset role;
+
 \echo 'all permission checks passed'
