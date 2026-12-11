@@ -71,7 +71,7 @@ export async function pushPublicKey(): Promise<{ key: string } | { off: PushOff 
 export const PUSH_OFF_TEXT: Record<PushOff, string> = {
   missing: '網站還沒設定好推播：管理者要在 Supabase 加上 send-push 函式。',
   no_push_config: '網站還沒設定好推播：管理者要在 Supabase 放推播金鑰（帳號管理 → 推播金鑰）。',
-  failed: '連不上推播服務，請稍後再試。',
+  failed: '比賽通知還沒設定好（管理者請看「帳號管理 → 推播金鑰」），或暫時連不上，請稍後再試。',
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
