@@ -28,12 +28,15 @@ export function viewKey(pathname: string): string | null {
 let off = false
 let last = { key: '', at: 0 }
 
-function enabled(): boolean {
-  if (off || !cloudConfigured || ARCHIVE) return false
+/** Whether this page may record anything at all (views, errors): not a saved copy, a test, the single-file build, an
+ *  automated browser, or a site without Supabase. */
+export function canRecord(): boolean {
+  if (!cloudConfigured || ARCHIVE) return false
   if (import.meta.env.MODE === 'test' || import.meta.env.VITE_ROUTER === 'hash') return false
   if (typeof navigator !== 'undefined' && navigator.webdriver) return false
   return true
 }
+const enabled = () => !off && canRecord()
 
 /** Count one view of this page (the same page again within 2 s — a redirect, a double effect — counts once). */
 export function trackView(pathname: string, now = Date.now()) {

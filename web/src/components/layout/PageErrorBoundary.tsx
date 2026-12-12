@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { reportError } from '../../lib/siteErrors'
 
 /**
  * A page whose file could not be downloaded (offline the first time, or the site was updated meanwhile and the old
@@ -9,6 +10,8 @@ import { Button } from '../ui/Button'
 export class PageErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { failed: boolean; key: string }> {
   state = { failed: false, key: this.props.resetKey }
   static getDerivedStateFromError() { return { failed: true } }
+  // counted for the console (網站錯誤次數): which page broke and how
+  componentDidCatch(error: unknown) { reportError('render', error) }
   static getDerivedStateFromProps(props: { resetKey: string }, state: { failed: boolean; key: string }) {
     return props.resetKey !== state.key ? { failed: false, key: props.resetKey } : null
   }

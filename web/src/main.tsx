@@ -6,6 +6,10 @@ import App from './App'
 import { whenContentShown } from './lib/contentShown'
 import { fetchHeroAhead } from './config/hero'
 import { ARCHIVE } from './config/archive'
+import { watchErrors } from './lib/siteErrors'
+
+// 網站錯誤次數: errors nothing else caught are counted for the console (lib/siteErrors; not in a saved copy or tests)
+watchErrors()
 
 // 總覽's opening photo starts with the app on the front page (config/hero.ts), not when the page has been drawn.
 if (location.pathname === import.meta.env.BASE_URL) fetchHeroAhead()
