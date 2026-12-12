@@ -285,6 +285,19 @@
    ]
   },
   {
+   "id": "2026-12-12_insights",
+   "tables": [
+    "site_errors",
+    "view_hours"
+   ],
+   "columns": [],
+   "functions": [
+    "site_views",
+    "track_error",
+    "track_view"
+   ]
+  },
+  {
    "id": "2026-12-12_page_views",
    "tables": [
     "page_views"

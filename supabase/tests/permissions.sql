@@ -343,7 +343,7 @@ select pg_temp.ok(pg_temp.val('select count(*) from push_subscriptions')::int = 
 -- 總控台的健康回報 (2026-12-11_site_health.sql): the list of migrations and the console's key are read by nobody,
 -- the key is set from the SQL Editor only, and site_health() answers the right key alone
 select pg_temp.act(null);
-select pg_temp.ok((select count(*) from schema_migrations) = 23, 'schema.sql lists every migration');
+select pg_temp.ok((select count(*) from schema_migrations) = 24, 'schema.sql lists every migration');
 select hub_set_token('0123456789abcdef0123456789abcdef-console');
 select pg_temp.ok(pg_temp.val('select token_hash from hub_tokens') <> '0123456789abcdef0123456789abcdef-console', 'only the hash of the console key is kept');
 set role anon;
@@ -390,5 +390,21 @@ select track_view('/batting');
 select pg_temp.refused('select count(*) from page_views', 'R (recorder) cannot read the page views');
 reset role;
 select pg_temp.ok(pg_temp.val('select sum(views) from page_views')::int = 4, 'a signed-in reader is counted too');
+
+-- 維護與數據 (2026-12-12_insights.sql): errors and hours are added through the functions only, read by nobody;
+-- site_views() gives them with the game days and how complete the records are
+set role anon;
+select track_error('/live', 'error', 'TypeError: x is undefined');
+select track_error('/live', 'error', 'TypeError: x is undefined');
+select track_error('/live', 'BAD KIND', 'x');
+select track_error('/live', 'error', '');
+select pg_temp.refused('select count(*) from site_errors', 'anon cannot read the site errors');
+select pg_temp.refused('select count(*) from view_hours', 'anon cannot read the views by hour');
+select pg_temp.refused($q$insert into site_errors (day, path, kind, message, n) values (current_date, '/x', 'error', 'x', 9)$q$, 'anon cannot write the site errors directly');
+select pg_temp.ok((site_views('ffffffffffffffffffffffffffffffff-second') #>> '{errors,0,n}')::int = 2 and jsonb_array_length(site_views('ffffffffffffffffffffffffffffffff-second') -> 'errors') = 1, 'site_views gives each error with its count; a malformed one is not kept');
+select pg_temp.ok(jsonb_array_length(site_views('ffffffffffffffffffffffffffffffff-second') -> 'hours') >= 1, 'and the views by hour');
+select pg_temp.ok((site_views('ffffffffffffffffffffffffffffffff-second') -> 'quality') ? 'bip' and (site_views('ffffffffffffffffffffffffffffffff-second') -> 'game_days') is not null, 'and the game days and how complete the records are');
+select pg_temp.ok(site_views('ffffffffffffffffffffffffffffffff-second')::text !~ '@', 'with no email in it');
+reset role;
 
 \echo 'all permission checks passed'

@@ -413,6 +413,15 @@ A database change needs a migration in both repos, and the user must run it in b
   browser (`navigator.webdriver`) or before the migration (the first "no such function" stops the tab). The console reads
   the totals with `site_views(p_token)` (the same key as site_health). A new page needs no change here; the console names
   pages in its own list. `src/lib/pageViews.test.ts`, the page-view block in `supabase/tests/permissions.sql`.
+- 維護與數據 (2026-12-12, the user: 「先做系統維護者跟數據分析師」; all three sites; `2026-12-12_insights.sql`): `track_view` also
+  counts the hour (`view_hours`, Taipei); `lib/siteErrors.ts` counts the site's own program errors through
+  `track_error(p_path, p_kind, p_message)` (`site_errors`: day × page × error / promise / render × the message cut by
+  `cleanMessage` — no links, emails or long numbers; ≤ 100 a day, 400 days; a lost connection, an extension or the
+  ResizeObserver notice is `isNoise`): `watchErrors()` in main.tsx (window error, unhandledrejection) and
+  `PageErrorBoundary.componentDidCatch`; same `canRecord()` as the page views, ≤ 20 a tab, the same error once a minute.
+  `site_views()` v 2 adds `hours` (weekday × hour, 28 days), `error_days`, `errors` (top 20), `game_days` and `quality`
+  (the last 90 days' games: batted balls with 落點＋軌跡, with 強度, pitches with a 球速, games with a 勝／敗投). Nobody reads
+  the tables through the API. `src/lib/siteErrors.test.ts`, the 維護與數據 block in permissions.sql.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts
