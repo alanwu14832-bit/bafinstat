@@ -1,0 +1,62 @@
+[
+ {
+  "id": "20261212-1345-3193f61",
+  "date": "2026-12-12 13:45",
+  "sha": "3193f61",
+  "note": "維護與數據：每小時瀏覽、網站錯誤次數、比賽日與紀錄完整度"
+ },
+ {
+  "id": "20261212-1315-42f8aed",
+  "date": "2026-12-12 13:15",
+  "sha": "42f8aed",
+  "note": "每一頁的瀏覽次數：網站記錄每頁被打開幾次（不記是誰）"
+ },
+ {
+  "id": "20261211-1944-77f79b8",
+  "date": "2026-12-11 19:44",
+  "sha": "77f79b8",
+  "note": "總控台: publish version.json and let the database report its own health"
+ },
+ {
+  "id": "20261211-1757-1d92d2c",
+  "date": "2026-12-11 17:57",
+  "sha": "1d92d2c",
+  "note": "比賽通知: say plainly when it is not set up yet; list every setup step"
+ },
+ {
+  "id": "20261211-1739-5bc42ef",
+  "date": "2026-12-11 17:39",
+  "sha": "5bc42ef",
+  "note": "比賽推播通知: notifications for 開打, 得分 and 終場"
+ },
+ {
+  "id": "20261209-2242-19c2730",
+  "date": "2026-12-09 22:42",
+  "sha": "19c2730",
+  "note": "帳號管理: mail the 邀請碼 automatically"
+ },
+ {
+  "id": "20261209-1324-8a7a462",
+  "date": "2026-12-09 13:24",
+  "sha": "8a7a462",
+  "note": "Story editor, batch 2: data charts, whole-team download, milestone and team recap cards"
+ },
+ {
+  "id": "20261209-1254-ccd4889",
+  "date": "2026-12-09 12:54",
+  "sha": "ccd4889",
+  "note": "Story editor, batch 1: undo/redo, snapping, gestures, colour, turns, grounds, text boxes, stickers, sizes, output, saved looks"
+ },
+ {
+  "id": "20261209-1153-535f782",
+  "date": "2026-12-09 11:53",
+  "sha": "535f782",
+  "note": "Story cards: players pick their own numbers; 帳號管理 can be sorted"
+ },
+ {
+  "id": "20261207-1209-53405ce",
+  "date": "2026-12-07 12:09",
+  "sha": "53405ce",
+  "note": "First view: a photo that came ahead of the page is shown at once"
+ }
+]
