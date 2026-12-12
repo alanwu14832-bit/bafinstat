@@ -405,6 +405,14 @@ A database change needs a migration in both repos, and the user must run it in b
   (`insert into schema_migrations (id) values ('<file name without .sql>') on conflict (id) do nothing;`) **and is added to the
   list at the end of `schema.sql`**: the same test asks for both. Older migrations are told from what they made, so one that
   makes nothing new cannot be seen missing.
+- 每一頁的瀏覽次數 (2026-12-12, the user: 「細到每一頁，走各站自己記」; all three sites): `lib/pageViews.ts` — the shell
+  (`usePageViews` in AppShell) adds one view of the page just opened through `track_view(p_path)`
+  (`2026-12-12_page_views.sql`: `page_views` day (Taipei) × page, nobody reads it through the API; ≤ 200 pages a day, 400
+  days kept). Only the address pattern is sent (`viewKey`: no query, a game or any id segment as `:id`), never who opened it;
+  the first page waits for `whenContentShown`; nothing from a saved 網站版本 copy, the single-file build, tests, an automated
+  browser (`navigator.webdriver`) or before the migration (the first "no such function" stops the tab). The console reads
+  the totals with `site_views(p_token)` (the same key as site_health). A new page needs no change here; the console names
+  pages in its own list. `src/lib/pageViews.test.ts`, the page-view block in `supabase/tests/permissions.sql`.
 - 2026-11-25 (players' and recorders' asks): 打擊 page's 擊球強度 is a 強擊率 Hard Hit% bar chart (強 ÷ batted balls with a 強度);
   即時比分 shows 球速 (under each pitch of 本打席, the last one, the pitcher's 最快 today) lit 黃 125–134 / 紅 135+ (`speedTone` in
   data/speeds.ts; theme colours `speedClass` in the 文字轉播 and pitch chips); 修改資料 stays open after 儲存修改 (GameView remounts

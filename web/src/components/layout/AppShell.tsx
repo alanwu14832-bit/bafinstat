@@ -4,6 +4,7 @@ import { MobileDrawer, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { useFilterUrlSync } from './FilterChips'
 import { useSeasonDefault } from '../../hooks/useSeasonDefault'
+import { usePageViews } from '../../lib/pageViews'
 import { useUiStore } from '../../store/ui'
 import { useLocation } from 'react-router-dom'
 import { PageTransition } from '../motion/Reveal'
@@ -26,6 +27,7 @@ export function AppShell({ children, filters }: AppShellProps) {
   const { pathname } = useLocation()
   useFilterUrlSync()
   useSeasonDefault()
+  usePageViews(pathname)
   const cloud = useDataStore((s) => s.cloud)
   const hasCache = useDataStore((s) => s.base.games.length > 0)
   const stale = cloud.configured && cloud.status === 'error' && hasCache

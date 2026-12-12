@@ -150,6 +150,10 @@
 
 要讓總控台不能再讀：在 SQL Editor 執行 `delete from hub_tokens where true;`。沒接上之前，網站一切照舊。
 
+**每一頁的瀏覽次數**（2026-12-12）：網站每被打開一頁，就在自己的資料庫記一筆「哪一天、哪一頁、幾次」，不記是誰
+（沒有帳號、IP 或裝置），總控台的「流量」分頁讀得到。開始記的步驟（做一次）：Supabase → **SQL Editor** → **New query** →
+貼上 `supabase/migrations/2026-12-12_page_views.sql` 的全部內容 → **Run**。沒跑之前網站一切照舊，只是不記。
+
 ## 把 GitHub repo 改成私人（不公開）
 1. GitHub → repo → **Settings** → 最下面 **Danger Zone** → **Change repository visibility** → **Make private**。
 2. 網站本身（Vercel）照常更新，不用改。

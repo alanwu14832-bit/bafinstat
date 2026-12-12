@@ -343,7 +343,7 @@ select pg_temp.ok(pg_temp.val('select count(*) from push_subscriptions')::int = 
 -- 總控台的健康回報 (2026-12-11_site_health.sql): the list of migrations and the console's key are read by nobody,
 -- the key is set from the SQL Editor only, and site_health() answers the right key alone
 select pg_temp.act(null);
-select pg_temp.ok((select count(*) from schema_migrations) = 22, 'schema.sql lists every migration');
+select pg_temp.ok((select count(*) from schema_migrations) = 23, 'schema.sql lists every migration');
 select hub_set_token('0123456789abcdef0123456789abcdef-console');
 select pg_temp.ok(pg_temp.val('select token_hash from hub_tokens') <> '0123456789abcdef0123456789abcdef-console', 'only the hash of the console key is kept');
 set role anon;
@@ -369,5 +369,26 @@ select hub_set_token('ffffffffffffffffffffffffffffffff-second');
 set role anon;
 select pg_temp.refused($q$select site_health('0123456789abcdef0123456789abcdef-console')$q$, 'a replaced console key stops working');
 reset role;
+
+-- 每一頁的瀏覽次數 (2026-12-12_page_views.sql): anyone adds a view through track_view() only; nobody reads the table;
+-- site_views() answers the console's key alone, with counts
+set role anon;
+select track_view('/games/:id');
+select track_view('/games/:id');
+select track_view('/live');
+select track_view('<script>');
+select track_view(null);
+select pg_temp.refused('select count(*) from page_views', 'anon cannot read the page views');
+select pg_temp.refused($q$insert into page_views (day, path, views) values (current_date, '/x', 999)$q$, 'anon cannot write the page views directly');
+select pg_temp.refused($q$select site_views('wrong-key')$q$, 'site_views refuses a wrong key');
+select pg_temp.ok((site_views('ffffffffffffffffffffffffffffffff-second') #>> '{pages,0,path}') = '/games/:id' and (site_views('ffffffffffffffffffffffffffffffff-second') #>> '{pages,0,d30}')::int = 2, 'site_views answers the console key with each page''s views');
+select pg_temp.ok(jsonb_array_length(site_views('ffffffffffffffffffffffffffffffff-second') -> 'pages') = 2, 'a malformed page name is not recorded');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000e1', 'r@x.com');
+set role authenticated;
+select track_view('/batting');
+select pg_temp.refused('select count(*) from page_views', 'R (recorder) cannot read the page views');
+reset role;
+select pg_temp.ok(pg_temp.val('select sum(views) from page_views')::int = 4, 'a signed-in reader is counted too');
 
 \echo 'all permission checks passed'
