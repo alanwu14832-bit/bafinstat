@@ -283,6 +283,17 @@
     "hub_set_token",
     "site_health"
    ]
+  },
+  {
+   "id": "2026-12-12_page_views",
+   "tables": [
+    "page_views"
+   ],
+   "columns": [],
+   "functions": [
+    "site_views",
+    "track_view"
+   ]
   }
  ],
  "edgeFunctions": [
