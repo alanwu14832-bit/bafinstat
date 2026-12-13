@@ -12,7 +12,8 @@
 import type { StoryCard } from '../data/storyCard'
 import { BG, FIG, INK, SANS, text, wrap } from './shareImage'
 import { TEAM } from '../config/team'
-import { BRUSH_CJK, BRUSH_LATIN, CONDENSED, drawsAll, SERIF_CJK, SERIF_LATIN } from './storyFonts'
+import { drawsAll } from './storyFonts'
+import { fontById, isFontId } from './fontCatalog'
 import { NO_ADJUST, prepared, readAdjust, turnedSize, type Adjust } from './storyAdjust'
 import { drawExtra, readExtras, type Extra, type ExtraCtx } from './storyExtras'
 import { storyGraphic } from './storyGraphics'
@@ -100,15 +101,10 @@ export const layersFor = (l: StoryLayout) => LAYERS.filter((x) => x.group === (i
  * One card, one typeface per script (the team's rule): every block is set in the same stack — the card's Latin face
  * first (letters and figures), then its CJK face — so 英文數字 never mix two faces, nor 中文. '' follows the layout.
  */
-export type LatinFont = '' | 'figure' | 'sans' | 'serif' | 'brush' | 'condensed'
-export type CjkFont = '' | 'sans' | 'serif' | 'brush'
-export const LATIN_LABEL: Record<LatinFont, string> = { '': '跟著版型', figure: '運動數字', sans: '黑體', serif: '明體', brush: '毛筆', condensed: '窄體' }
-export const CJK_LABEL: Record<CjkFont, string> = { '': '跟著版型', sans: '黑體', serif: '明體', brush: '顏楷（毛筆）' }
-// the Latin faces carry no generic fallback: one would catch the CJK characters before the CJK face does
-const LATIN: Record<Exclude<LatinFont, ''>, string> = {
-  figure: '"Barlow Semi Condensed"', sans: '"Inter", "SF Pro Display", "Helvetica Neue", Arial', serif: SERIF_LATIN, brush: BRUSH_LATIN, condensed: CONDENSED,
-}
-const CJK: Record<Exclude<CjkFont, ''>, string> = { sans: '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei"', serif: `${SERIF_CJK}, "Songti TC", "PMingLiU"`, brush: BRUSH_CJK }
+/** a face's id in lib/fontCatalog ('' = the layout's own); the Latin faces carry no generic fallback: one would catch
+ *  the CJK characters before the CJK face does */
+export type LatinFont = string
+export type CjkFont = string
 
 /** One block of text: shown or not, its size (× the designed size), colour ('' = the layout's own), typeface ('' = its own), and how far it was moved. */
 export interface TextStyle { show: boolean; scale: number; color: string; dx: number; dy: number }
@@ -190,8 +186,6 @@ export function palettes(): Array<{ name: string; accent: string; ink: string; s
 }
 
 const LAYOUTS: StoryLayout[] = [...DATA_LAYOUTS, ...TEMPLATE_LAYOUTS]
-const LATIN_KEYS = Object.keys(LATIN_LABEL) as LatinFont[]
-const CJK_KEYS = Object.keys(CJK_LABEL) as CjkFont[]
 /** A style read back from storage: anything missing or out of range takes the default (an older single `fg` becomes the first slot). */
 export function readStyle(raw: unknown): StoryStyle {
   const d = defaultStyle()
@@ -215,8 +209,8 @@ export function readStyle(raw: unknown): StoryStyle {
     title: typeof r.title === 'string' ? r.title.slice(0, TITLE_MAX) : d.title,
     fonts: (() => {
       const f = (r.fonts ?? {}) as { latin?: unknown; cjk?: unknown }
-      const latin = LATIN_KEYS.includes(f.latin as LatinFont) && (postersOn() || f.latin !== 'brush') ? (f.latin as LatinFont) : ''
-      const cjk = CJK_KEYS.includes(f.cjk as CjkFont) && (postersOn() || f.cjk !== 'brush') ? (f.cjk as CjkFont) : ''
+      const latin = isFontId('latin', f.latin) ? f.latin : ''
+      const cjk = isFontId('cjk', f.cjk) ? f.cjk : ''
       return { latin, cjk }
     })(),
     order: readOrder(r.order, extras.map(extraTarget)),
@@ -247,28 +241,35 @@ export function titleLines(title: string): Array<{ text: string; size: number }>
 }
 
 /** Each layout's own pair of faces. */
-const LAYOUT_FONTS: Record<StoryLayout, { latin: Exclude<LatinFont, ''>; cjk: Exclude<CjkFont, ''> }> = {
+const LAYOUT_FONTS: Record<StoryLayout, { latin: string; cjk: string }> = {
   full: { latin: 'figure', cjk: 'sans' }, split: { latin: 'figure', cjk: 'sans' }, plain: { latin: 'figure', cjk: 'sans' },
   poster: { latin: 'brush', cjk: 'brush' }, vertical: { latin: 'serif', cjk: 'serif' }, column: { latin: 'condensed', cjk: 'sans' },
 }
 const HAN = /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/g
-/** The Chinese characters a card shows in this layout (the brush face must have every one, or the card leaves it). */
-function cardHan(st: StoryStyle, card: StoryCard): string {
+/** The Chinese characters a card shows in this layout (a face that may lack some must have every one, or the card leaves it). */
+export function cardHan(st: StoryStyle, card: StoryCard): string {
   const parts = isTemplate(st.layout)
     ? [card.name, st.title, card.statLine, st.layout === 'column' ? card.role : '']
     : [card.team, card.title, card.sub, card.name, card.role, card.headline, card.footer, card.result?.text ?? '', ...card.big.map((b) => b.label), ...card.small.map((b) => b.label), card.bar ? '好球率好球壞球' : '']
   return [...new Set(parts.join('').match(HAN) ?? [])].join('')
 }
-/**
- * The card's one font stack, and which CJK face it ended on: the brush only where it has every character on the card
- * (王漢宗顏楷體 has every character of the team's names; any it lacks sets the whole card's Chinese in the serif, never half and half).
- */
-export function cardFace(st: StoryStyle, card: StoryCard): { stack: string; latin: Exclude<LatinFont, ''>; cjk: Exclude<CjkFont, ''>; fellBack: boolean } {
+/** The two faces the card is set in (the reader's, else the layout's own). */
+export function cardFontIds(st: StoryStyle): { latin: string; cjk: string } {
   const d = LAYOUT_FONTS[st.layout]
-  const latin = st.fonts.latin || d.latin, want = st.fonts.cjk || d.cjk
-  const fellBack = want === 'brush' && !drawsAll(BRUSH_CJK, cardHan(st, card))
-  const cjk = fellBack ? 'serif' : want
-  return { stack: `${LATIN[latin]}, ${CJK[cjk]}, ${cjk === 'sans' ? 'sans-serif' : 'serif'}`, latin, cjk, fellBack }
+  return { latin: isFontId('latin', st.fonts.latin) ? st.fonts.latin : d.latin, cjk: isFontId('cjk', st.fonts.cjk) ? st.fonts.cjk : d.cjk }
+}
+/**
+ * The card's one font stack, and which CJK face it ended on: a face that may lack characters (`sparse`) only where it has
+ * every one on the card; any it lacks sets the whole card's Chinese in the serif, never half and half. `bold` / `latinBold`:
+ * the weights the heavy text is set in (a face's own heaviest).
+ */
+export function cardFace(st: StoryStyle, card: StoryCard): { stack: string; latin: string; cjk: string; fellBack: boolean; bold: number; latinBold: number } {
+  const ids = cardFontIds(st)
+  const lat = fontById('latin', ids.latin) ?? fontById('latin', 'figure')!
+  const want = fontById('cjk', ids.cjk) ?? fontById('cjk', 'sans')!
+  const fellBack = !!want.sparse && !drawsAll(want.family, cardHan(st, card), want.bold)
+  const ck = fellBack ? fontById('cjk', 'serif')! : want
+  return { stack: `${lat.family}, ${ck.family}, ${ck.id === 'sans' ? 'sans-serif' : 'serif'}`, latin: lat.id, cjk: ck.id, fellBack, bold: ck.bold, latinBold: lat.bold }
 }
 
 // ---------------------------------------------------------------- where things are
@@ -450,8 +451,8 @@ export function drawStory(c: HTMLCanvasElement, card: StoryCard, opts: StoryDraw
   const boxes: StoryBoxes = {}
   const fgs = (opts.fgs ?? []).slice(0, FG_COUNT)
   // one stack for every word on the card; the name's weight: the brush has one, the others go heavy
-  const face = cardFace(st, card), F = face.stack, heavy = face.cjk === 'brush' ? 400 : 900
-  const latinW = face.latin === 'brush' || face.latin === 'condensed' ? 400 : 700
+  const face = cardFace(st, card), F = face.stack, heavy = face.bold
+  const latinW = face.latinBold
   g.fillStyle = shade; g.fillRect(L, T, R - L, B - T)
   const dotsFrom = (top: number) => { g.fillStyle = light ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.035)'; for (let y = top + 2; y < B; y += 8) for (let x = Math.floor(L / 8) * 8 + 2; x < R; x += 8) g.fillRect(x, y, 2, 2) }
   /** the background photo into its frame, softened and darkened as the reader set */

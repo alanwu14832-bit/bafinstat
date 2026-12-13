@@ -460,6 +460,19 @@ A database change needs a migration in both repos, and the user must run it in b
 - 備份補球員卡照片設定 (2026-12-13, the user: 「先補漏掉的球員照片設定」; all three sites): the daily backup (`.github/workflows/backup.yml`)
   also saves `player_photos` (which photo, where it sits). The photo files, accounts (`editors`), `audit_log` and the rest stay out:
   the repo is public, so its Actions artifacts can be downloaded; anything with an email goes to the private console instead.
+- 更多字體 (2026-12-13, the user: 「我想把很多字體加進來，讓我以後有更多選擇」, of the 王漢宗 faces 「都加進來」; all three sites):
+  `lib/fontCatalog.ts` lists every face a 限動 card may use (`CARD_FONTS`: id, label, group, family, `bold` = the weight its heavy
+  text is set in, and `google` or `file`); the old ids (figure / sans / serif / brush / condensed, sans / serif / brush) keep their
+  faces. Google faces: free (OFL); the Chinese ones (粗黑體 Chiron Hei HK, 文楷, 芫荽, 麥克筆, 粉圓, 圓體 Chiron GoRound, 宋體 Chiron Sung,
+  古典明體) were checked against every player name on the three sites and draw all of them; the Japanese ones (粗黑標題, 鉛筆, 圓胖)
+  miss a few. Simplified Chinese faces are left out (a third of the names missing). `sparse` faces are checked on each card
+  (`cardFace`: any character missing sets the card's Chinese in the serif, as 顏楷 did). Loading: `loadCardFonts(ids, text)` asks
+  only for the card's own characters (Google's Chinese faces come in slices; `drawsAll` remembers an answer only once those
+  slices are in, `slicesReady`), 全隊每人一張 loads every card's characters first. The picker is `components/ui/story/FontPicker.tsx`
+  (radio groups 中文字型 / 英文數字字型, a sample in each face: the player's name, 「HR 3-4 .333」; the Google samples come from one
+  stylesheet, `linkPreviewFonts`). The 王漢宗 files (隸書, 勘亭流, 綜藝體; the backup's 魏碑 is the simplified one and draws 臺灣擊
+  as 台湾击, so none) wait for a public font repo: `FONT_FILES` '' hides them; 顏楷 keeps `YANKAI_URL` and stays with the posters.
+
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;
   binding by the admin's `admin_bind_editor`, a 邀請碼 or an email code — `supabase/migrations/2026-10-08_security.sql`),
