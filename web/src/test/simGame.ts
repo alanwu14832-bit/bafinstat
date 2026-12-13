@@ -184,6 +184,7 @@ export function playGameWith(seed: number, onPA?: (s: RecordState) => void, opts
     // results that need runners / outs to make sense
     if ((result === '犧飛' && !s.runners.some((x) => x.base === 3)) || (result === '犧觸' && !s.runners.length) || (result === '雙殺' && (s.outs >= 2 || !s.runners.some((x) => x.base === 1))) || (result === '野選' && !s.runners.length)) result = '內滾'
     if (result === '犧飛' && s.outs >= 2) result = '外飛'
+    if (result === '犧觸' && s.outs >= 2) result = '內滾'
     const plan = defaultPlan(s, result)
     const bad = planProblems(s, plan)
     if (bad.length) throw new Error(`default plan for ${result}: ${bad.join('; ')}`)

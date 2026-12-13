@@ -86,7 +86,9 @@ const REENTRY_OPTIONS: Array<{ value: ReentryMode; label: string }> = [
 const TIEBREAK_KEY = 'bafin.tiebreak.v1'
 const TIEBREAK_BASES = ['12', '2', '123']
 // two out: a double play cannot happen (the result would make four outs)
-const TWO_OUT_OFF = new Set(['雙殺'])
+// results that cannot happen now: with two out no 雙殺 and no sacrifice, with the bases empty none of the three
+// (model.resultProblems says the same if one comes up another way)
+const NOT_NOW = new Set(['雙殺', '犧飛', '犧觸'])
 // a sacrifice the batter is safe on: he reached on an error
 const SAC_RESULTS = new Set(['犧觸', '犧飛'])
 // results that are always grounders: their 軌跡 starts on 滾地
@@ -1027,7 +1029,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
                     <button type="button" onClick={() => apply(undoPitch)} className="shrink-0 h-9 px-3 rounded-[var(--radius-sm)] text-[12px] text-ink-2 hover:text-ink hover:bg-surface/60 underline underline-offset-2 cursor-pointer">點錯了，刪掉 IP</button>
                   </div>
                 )}
-                {!due && <ResultChips onPick={(r) => { if (!waitFor && !holdOver && !held) choose(r) }} only={inPlay ? BIP_RESULTS : undefined} off={state.outs >= 2 ? TWO_OUT_OFF : undefined} disabled={!!waitFor || holdOver || held} />}
+                {!due && <ResultChips onPick={(r) => { if (!waitFor && !holdOver && !held) choose(r) }} only={inPlay ? BIP_RESULTS : undefined} off={state.outs >= 2 || !state.runners.length ? NOT_NOW : undefined} disabled={!!waitFor || holdOver || held} />}
               </div>
             ) : (
               <div className="rounded-[var(--radius-sm)] border border-ink/20 bg-surface-2/50 p-3 md:p-4 flex flex-col gap-3">

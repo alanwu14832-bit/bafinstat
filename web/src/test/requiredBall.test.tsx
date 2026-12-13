@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { RecordPage } from '../pages/Record'
 import { PRACTICE_KEY, readDraft, writeDraft } from '../record/draft'
-import { missingBattedBall, newGame, type RecordState } from '../record/model'
+import { addPitch, commitPA, defaultPlan, missingBattedBall, newGame, type RecordState } from '../record/model'
 import { answered } from './answered'
 import { NO_BATTED_BALL, RESULT_GROUPS } from '../record/widgets'
 
@@ -61,7 +61,9 @@ describe.each([['we bat', '客'], ['they bat', '主']] as const)('紀錄比賽 (
   })
 
   it('every batted-ball result offers 落點 and 軌跡 and asks for them; the others never ask', () => {
-    start(newGame(game(homeAway), lineup, '甲'))
+    // (a runner on first: with the bases empty 雙殺, 犧飛 and 犧觸 are greyed out)
+    const s0 = newGame(game(homeAway), lineup, '甲')
+    start(commitPA(addPitch(s0, 'IP'), { ...defaultPlan(s0, '一安'), loc: 8, traj: 'L' }))
     // (改結果 keeps the 落點 and 軌跡 picked for the next batted-ball result; a result without a batted ball drops them)
     let kept = false
     for (const r of ALL) {
