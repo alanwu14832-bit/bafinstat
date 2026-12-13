@@ -34,6 +34,7 @@ import { Check, Chip, ColorField, Field, Group, IconBtn, Range, Swatches } from 
 import { AdjustControls } from './story/AdjustControls'
 import { ExtrasPanel, extraLabel, type GraphicOption } from './story/ExtrasPanel'
 import { LooksPanel } from './story/LooksPanel'
+import { StickerPanel } from './story/StickerPanel'
 
 const KINDS: StoryKind[] = ['game-bat', 'game-pit', 'season-bat', 'season-pit', 'milestone', 'team']
 const HEADLINE_MAX = 44
@@ -59,10 +60,10 @@ const loadFormat = (): ImageFormat => { try { return localStorage.getItem(FORMAT
 type Photo = Awaited<ReturnType<typeof loadPhoto>>
 /** a front-photo slot: the picked photo, its cut-out (自動去背) with the mask it was cut by, and whether the cut-out is used */
 type Front = { photo: Photo; cut: HTMLCanvasElement | null; mask: HTMLCanvasElement | null; useCut: boolean }
-type Panel = 'content' | 'layout' | 'photo' | 'text' | 'extras' | 'layers' | 'looks'
+type Panel = 'content' | 'layout' | 'photo' | 'text' | 'extras' | 'layers' | 'looks' | 'sticker'
 const PANELS: Array<{ value: Panel; label: string }> = [
   { value: 'content', label: '內容' }, { value: 'layout', label: '版面' }, { value: 'photo', label: '照片' }, { value: 'text', label: '文字' },
-  { value: 'extras', label: '加字貼紙' }, { value: 'layers', label: '圖層' }, { value: 'looks', label: '範本' },
+  { value: 'extras', label: '加字貼紙' }, { value: 'layers', label: '圖層' }, { value: 'looks', label: '範本' }, { value: 'sticker', label: 'IG 貼紙' },
 ]
 const EMPTY: Array<Front | null> = Array.from({ length: FG_COUNT }, () => null)
 /** what 復原／重做 steps through: the look and where the background photo sits */
@@ -790,7 +791,11 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
                   onImport={(code) => { const raw = readLookCode(code); if (!raw) return false; setStyle(readStyle(raw)); setSelected(null); return true }} />
               )}
 
+              {panel === 'sticker' && face && (
+                <StickerPanel card={card} accent={style.accent} font={face.stack} mark={mark} fileName={storyFileName(card, cardDate).replace(/\.png$/, '_貼紙.png')} />
+              )}
               <div className="flex flex-wrap items-center gap-2 border-t border-border mt-1 pt-3">
+                {panel !== 'sticker' && <>
                 {shareable && <Button variant="primary" icon={<Share2 />} disabled={busy} onClick={() => void out('share')}>分享</Button>}
                 <Button variant={shareable ? 'outline' : 'primary'} icon={<Download />} disabled={busy} onClick={() => void out('download')}>下載圖片</Button>
                 {copyable && <Button variant="outline" icon={<ClipboardCopy />} disabled={busy} onClick={() => void copy()}>複製圖片</Button>}
@@ -802,9 +807,10 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
                   ))}
                 </div>
                 <Button variant="ghost" icon={<RotateCcw />} onClick={() => { setStyle(defaultStyle()); setView(DEFAULT_VIEW); setSelected(null); setCustomLine(null) }}>版面回到預設</Button>
+                </>}
                 <Button variant="ghost" onClick={onClose}>關閉</Button>
               </div>
-              <p className="text-[12px] text-ink-2" role="status">{note || (shareable ? `按「分享」後選 Instagram → ${style.size === 'story' ? '限時動態' : '貼文'}。` : `下載後傳到手機，在 Instagram 新增${style.size === 'story' ? '限時動態' : '貼文'}時選這張圖。`)}{!note && format === 'jpg' ? '（JPG 檔案比較小；PNG 比較清楚。）' : ''}</p>
+              {panel !== 'sticker' && <p className="text-[12px] text-ink-2" role="status">{note || (shareable ? `按「分享」後選 Instagram → ${style.size === 'story' ? '限時動態' : '貼文'}。` : `下載後傳到手機，在 Instagram 新增${style.size === 'story' ? '限時動態' : '貼文'}時選這張圖。`)}{!note && format === 'jpg' ? '（JPG 檔案比較小；PNG 比較清楚。）' : ''}</p>}
             </div>
           </div>
         )}

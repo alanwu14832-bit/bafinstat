@@ -382,6 +382,16 @@ A database change needs a migration in both repos, and the user must run it in b
   faint `backdrop`); 全隊總結 (`teamCard`: 得分, 安打, 全壘打 or 投手三振, 勝投, 打擊之星 — most bases, walks, RBIs, runs —, the
   score as the backdrop; a game page only, no player picker). StoryKind gains 'milestone' (gid = the milestone's key) and 'team'.
   `src/lib/zip.test.ts`, the 第二批 block in `src/data/storyCard.test.ts`.
+- IG 貼紙 (2026-12-13, the user's ask after Strava's story sharing: 「照這個方向做貼紙模式」; all three sites, shared files like the
+  rest of the story code): Strava hands a transparent sticker to Instagram through the app-only story API; a web page cannot, so
+  the sticker goes by the clipboard — pasted into an IG story it is a sticker that can be moved and sized over the reader's own
+  photo or video. `lib/storySticker.ts` (`drawSticker`: 三個數字 `numbers` — the card's `big` —, 比分牌 `score` from
+  `stickerScore` (result 「勝 8:5」 + title 「vs …」; game cards only), 一行成績 `line` (name + `statLine`, only as wide as its
+  words); tones 深色底板／白字／深色字; transparent outside, always PNG) and `components/ui/story/StickerPanel.tsx` (StoryDialog's
+  last tab 「IG 貼紙」: preview on a checkerboard, 複製貼紙／下載貼紙／分享貼紙, the four steps; the look kept in
+  `bafin.story.sticker.v1`; the card's own 分享／下載 row is hidden on that tab). It follows the card's picks, accent and font
+  stack. Checked in Chromium (transparent corners, the nine looks); the paste into Instagram was not tried on a real phone.
+  `src/lib/storySticker.test.ts`.
 - 邀請碼自動寄信 (2026-12-09, the user: 「信箱登入的驗證碼有辦法自動一鍵幫我寄出」, picked 「網站直接幫你寄，完全自動」; all three sites):
   the Edge Function `supabase/functions/send-invite/index.ts` (the same file in each repo; the maintainer deploys it from the
   Supabase dashboard's editor and sets the secrets `GMAIL_USER` / `GMAIL_APP_PASSWORD` — a Gmail app password, never in the site)
