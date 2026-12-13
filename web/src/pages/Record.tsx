@@ -64,6 +64,7 @@ import { RestHint, useOutings } from '../components/ui/RestHint'
 import { ARCHIVE } from '../config/archive'
 import { readLineup, toLineupSlots } from '../record/lineup'
 import { TEAM } from '../config/team'
+import { inferResult, type BallFacts } from '../record/infer'
 import { ADV_HINT, AdvChoice, BattedBallPicker, chipBtn, ErrorByChips, NO_BATTED_BALL, OutAtChips, PitchPad, ResultChips, type ExtraBases } from '../record/widgets'
 import { TiebreakCard, TiebreakSelects } from '../record/TiebreakCard'
 import { gameOverNow } from '../record/upNext'
@@ -498,6 +499,11 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   const held = !!state.suspended
   const c = count(state.pitches)
   const [plan, setPlan] = useState<PAPlan | null>(null)
+  // 先點擊球 (record/infer): after 擊進場內, where the ball went, the special calls and where the batter ended; `auto` is
+  // set while the open result is the one worked out from them (the runners then pick it again: 雙殺, 野選, 犧飛…)
+  const [ball, setBall] = useState<BallFacts>({})
+  const [auto, setAuto] = useState<string | null>(null)
+  const [ballAsk, setBallAsk] = useState<string | null>(null)
   const [rbiTouched, setRbiTouched] = useState(false)
   const [runnerOpen, setRunnerOpen] = useState(false)
   const [runnerPick, setRunnerPick] = useState<number | null>(null)
@@ -615,13 +621,47 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   const lastBall = useRef<Pick<PAPlan, 'loc' | 'traj' | 'quality'> | null>(null)
   const choose = (result: string) => {
     const { traj: _traj, ...plan } = defaultPlan(state, result); void _traj
-    const kept = lastBall.current
+    // (the ball picked in 先點擊球 comes along when the result is picked by hand)
+    const kept = lastBall.current ?? (ball.loc || ball.traj ? { loc: ball.loc, traj: ball.traj, quality: ball.quality } : null)
     lastBall.current = null
     if (NO_BATTED_BALL.has(result)) setPlan(plan)
     else setPlan({ ...plan, quality: '中', ...(GROUND_ONLY.has(result) ? { traj: 'G' } : {}), ...(kept?.loc ? { loc: kept.loc } : {}), ...(kept?.traj && !GROUND_ONLY.has(result) ? { traj: kept.traj } : {}), ...(kept?.quality ? { quality: kept.quality } : {}) })
     setRbiTouched(false); planFrom.current = state.pitches.at(-1) === 'IP' ? 'ip' : 'pick'
+    setAuto(null); setBallAsk(null)
   }
+  // the result worked out from the ball (record/infer), opened with that ball, the batter where he was put and the
+  // result's own runners; or what is still missing, said over the result chips
+  const fromBall = (facts: BallFacts) => {
+    setBall(facts)
+    if (facts.batter === undefined) { setBallAsk(null); return }
+    const got = inferResult(state, facts)
+    if ('ask' in got) { setBallAsk(got.ask); return }
+    const { traj: _traj, ...base } = defaultPlan(state, got.result); void _traj
+    const next: PAPlan = { ...base, loc: facts.loc, traj: facts.traj, quality: facts.quality ?? '中', batter: facts.batter }
+    setPlan({ ...next, rbi: defaultRbi(next) })
+    setRbiTouched(false); planFrom.current = 'ip'; setBallAsk(null)
+    setAuto(got.why)
+  }
+  // (auto) the runners moved: the result as the ball and the runners now read (pure: it runs inside setPlan)
+  const reInfer = (p: PAPlan): PAPlan => {
+    // (the batter who reached and was then put out keeps his hit: the result says how he got on)
+    if (!auto || (p.batter === 'out' && reachedOn(p.result))) return p
+    const got = inferResult(state, { ...ball, loc: p.loc, traj: p.traj, batter: p.batter, runners: p.runners })
+    return 'result' in got && got.result !== p.result ? { ...p, result: got.result } : p
+  }
+  // …and say so once it has changed
+  const autoResult = useRef<string | null>(null)
+  useEffect(() => {
+    const was = autoResult.current
+    autoResult.current = plan?.result ?? null
+    if (!auto || !plan || !was || was === plan.result) return
+    const got = inferResult(state, { ...ball, loc: plan.loc, traj: plan.traj, batter: plan.batter, runners: plan.runners })
+    if (!('result' in got) || got.result !== plan.result) return
+    setAuto(got.why)
+    setToast({ id: Date.now(), text: `結果改成「${got.result}」：${got.why}` })
+  }, [plan?.result]) // eslint-disable-line react-hooks/exhaustive-deps
   const setDest = (row: number | 'batter', d: Dest) => {
+    if (auto && row !== 'batter') { setDests([[row, d]]); return }
     // 外飛／內飛／界外飛 is a caught fly: the batter is out, he cannot be put on a base (2026-11-27 audit: a fly that fell in,
     // a runner thrown out at home, was saved as 外飛 with the batter on base). Not caught: 失誤; fell in: a hit.
     if (plan && row === 'batter' && d !== 'out' && FLY_CAUGHT.has(plan.result) && plan.batter === 'out') {
@@ -657,10 +697,13 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
     // 犧觸／犧飛 with the batter safe: on an error (whose is asked below, as for any 失誤進壘)
     const sacSafe = SAC_RESULTS.has(moved.result) && moved.batter !== 'out'
     const kept = (moved.errAdv ?? []).filter((w) => beyondDefault(state, moved, w))
+    const runnerMoved = moves.some(([row]) => row !== 'batter')
+    if (runnerMoved) moved = reInfer(moved)
     const next = { ...moved, throws: (moved.throws ?? []).filter((w) => beyondDefault(state, moved, w)), errAdv: sacSafe ? [...kept, 'batter' as const] : kept, runningOuts: (moved.runningOuts ?? []).filter((w) => moved.runners[w] === 'out'), batterRunningOut: moved.batter === 'out' ? moved.batterRunningOut : undefined }
     return rbiTouched ? next : { ...next, rbi: defaultRbi(next) }
   })
   const inPlay = state.pitches[state.pitches.length - 1] === 'IP'
+  useEffect(() => { if (!inPlay) { setBall({}); setBallAsk(null) } }, [inPlay])
   const problems = plan ? planProblems(state, plan) : []
   // the pitch that opened the result is gone: close it (the count no longer ends the plate appearance)
   useEffect(() => {
@@ -706,7 +749,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
     }
     return <AdvChoice name={name} kind={kind} onPick={pick} erring={side === 'opp' ? 'us' : 'them'} />
   }
-  const confirm = () => { if (!plan || problems.length || needBall || needErrBy) return; act((s) => { const x = baseOutsFirst(s, plan); return commitPA(x.s, x.plan) }, plan); setPlan(null); setErrOpen(false); lastBall.current = null; toBatter() }
+  const confirm = () => { if (!plan || problems.length || needBall || needErrBy) return; act((s) => { const x = baseOutsFirst(s, plan); return commitPA(x.s, x.plan) }, plan); setPlan(null); setAuto(null); setBall({}); setErrOpen(false); lastBall.current = null; toBatter() }
   // a runner out on a hit: was he hit by the batted ball? (rule 5.09(b)(7): the batter gets a single, the nearest fielder the putout)
   const hitByChoice = (row: number) => {
     if (!plan || plan.runners[row] !== 'out' || !liveBall(plan.result)) return undefined
@@ -1025,17 +1068,22 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
               <div ref={resultsRef} className="flex flex-col gap-2.5 scroll-mt-[196px] sm:scroll-mt-[150px]">
                 {inPlay && (
                   <div role="status" className="flex items-center gap-3 rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--accent)_55%,transparent)] bg-accent-soft pl-3 pr-1.5 py-1.5 text-[13px] text-ink">
-                    <span className="flex-1 min-w-0">擊進場內：請選這球的打擊結果</span>
+                    <span className="flex-1 min-w-0">擊進場內：點落點、軌跡和打者到哪，網站判斷結果</span>
                     <button type="button" onClick={() => apply(undoPitch)} className="shrink-0 h-9 px-3 rounded-[var(--radius-sm)] text-[12px] text-ink-2 hover:text-ink hover:bg-surface/60 underline underline-offset-2 cursor-pointer">點錯了，刪掉 IP</button>
                   </div>
                 )}
+                {inPlay && !due && (
+                  <BallFirst facts={ball} onChange={fromBall} disabled={!!waitFor || holdOver || held} />
+                )}
+                {inPlay && ballAsk && <p role="alert" className="text-[13px] font-medium text-critical-text">判斷不出結果：{ballAsk}。也可以直接從下面選打擊結果</p>}
+                {inPlay && <div className="text-[12px] text-ink-2 -mb-1">或直接選打擊結果</div>}
                 {!due && <ResultChips onPick={(r) => { if (!waitFor && !holdOver && !held) choose(r) }} only={inPlay ? BIP_RESULTS : undefined} off={state.outs >= 2 || !state.runners.length ? NOT_NOW : undefined} disabled={!!waitFor || holdOver || held} />}
               </div>
             ) : (
               <div className="rounded-[var(--radius-sm)] border border-ink/20 bg-surface-2/50 p-3 md:p-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[15px] font-semibold text-ink">{plan.result}<span className="text-muted font-normal text-[12px] ml-2">{plan.result === '界外飛' ? '接殺的界外球記為 IP，落點填接球的守備員' : '確認細節後送出'}</span></div>
-                  <button type="button" onClick={() => { lastBall.current = plan.loc || plan.traj ? { loc: plan.loc, traj: plan.traj, quality: plan.quality } : null; setPlan(null) }} className="h-9 text-[12px] text-ink-2 hover:text-ink cursor-pointer inline-flex items-center gap-1"><X className="size-3.5" />改結果</button>
+                  <div className="text-[15px] font-semibold text-ink">{plan.result}{auto ? <span className="ml-2 inline-flex items-center h-5 px-1.5 rounded-full bg-accent-soft text-[11px] font-medium text-ink align-middle">自動判斷：{auto}</span> : null}<span className="text-muted font-normal text-[12px] ml-2">{plan.result === '界外飛' ? '接殺的界外球記為 IP，落點填接球的守備員' : '確認細節後送出'}</span></div>
+                  <button type="button" onClick={() => { lastBall.current = plan.loc || plan.traj ? { loc: plan.loc, traj: plan.traj, quality: plan.quality } : null; setBall((b) => ({ ...b, loc: plan.loc, traj: plan.traj, quality: plan.quality, batter: undefined })); setAuto(null); setPlan(null) }} className="h-9 text-[12px] text-ink-2 hover:text-ink cursor-pointer inline-flex items-center gap-1"><X className="size-3.5" />改結果</button>
                 </div>
                 {!NO_BATTED_BALL.has(plan.result) && <BattedBallPicker result={plan.result} value={plan} onChange={(v) => setPlan({ ...plan, ...v })} required />}
                 {plan.result === '失誤' && <ErrorFielderPicker loc={plan.loc} onPick={(loc) => setPlan({ ...plan, loc })} name={side === 'opp' ? fielderName : undefined} ours={side === 'opp'} />}
@@ -1224,6 +1272,29 @@ function LiveEditSheet({ target, state, roster, onClose, onSave }: { target: { s
 
 /** 紀錄球速 on this device: { us, opp } */
 const SPEED_KEY = 'bafin.record.speed'
+/**
+ * 先點擊球 (record/infer): 落點／軌跡／強度, the calls the screen cannot see (失誤, 界外, 場地二安), then where the batter
+ * ended up — that last tap works the result out. The runners are set in the result's own panel, which picks again.
+ */
+const BATTER_TO: Array<{ d: Dest; label: string }> = [{ d: 'out', label: '出局' }, { d: 1, label: '1B' }, { d: 2, label: '2B' }, { d: 3, label: '3B' }, { d: 'home', label: '回本壘' }]
+const BALL_FLAGS: Array<{ k: 'error' | 'foul' | 'groundRule'; label: string }> = [{ k: 'error', label: '失誤上壘' }, { k: 'foul', label: '界外接殺' }, { k: 'groundRule', label: '場地規則' }]
+function BallFirst({ facts, onChange, disabled }: { facts: BallFacts; onChange: (f: BallFacts) => void; disabled?: boolean }) {
+  // (a change before the batter is picked only keeps it; once he is, every change works the result out again)
+  return (
+    <div className={cx('rounded-[var(--radius-sm)] border border-ink/20 bg-surface-2/50 p-3 md:p-4 flex flex-col gap-3', disabled && 'opacity-50 pointer-events-none')}>
+      <BattedBallPicker result="" value={facts} onChange={(v) => onChange({ ...facts, ...v })} required />
+      <div role="group" aria-label="特殊狀況" className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[12px] text-ink-2 mr-0.5">特殊狀況</span>
+        {BALL_FLAGS.map((f) => <button key={f.k} type="button" aria-pressed={!!facts[f.k]} onClick={() => onChange({ ...facts, [f.k]: !facts[f.k] })} className={chipBtn(!!facts[f.k])}>{f.label}</button>)}
+      </div>
+      <div role="group" aria-label="打者到哪" className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[12px] text-ink-2 mr-0.5">打者到哪</span>
+        {BATTER_TO.map((b) => <button key={String(b.d)} type="button" aria-pressed={facts.batter === b.d} onClick={() => onChange({ ...facts, batter: b.d })} className={cx(chipBtn(facts.batter === b.d), 'min-w-14 h-11 pointer-fine:h-9')}>{b.label}</button>)}
+      </div>
+    </div>
+  )
+}
+
 const PITCH_NAME: Record<string, string> = { B: '壞球', S: '好球', CS: '好球（未揮）', SS: '揮空', F: '界外', IP: '擊進場內', T: '擦棒被捕', HP: '觸身', CI: '捕手妨礙' }
 /**
  * 紀錄球速: the number pad after a pitch. Digits, ⌫ and ✓ (always ✓ to send); 跳過 leaves the pitch without a speed. The
