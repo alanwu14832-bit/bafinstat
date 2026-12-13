@@ -457,7 +457,6 @@ A database change needs a migration in both repos, and the user must run it in b
   game back (`fetchCloudGame`) and takes in what another device changed since its own last save (`record/outsideEdits`, a
   field-by-field three-way merge against the copy read right after that save; flow changes the live game cannot follow are
   left out and the recorder is told): a 球速 typed in 修改資料 on a second device mid-game used to be written over (2026-11-26).
-
 - 備份補球員卡照片設定 (2026-12-13, the user: 「先補漏掉的球員照片設定」; all three sites): the daily backup (`.github/workflows/backup.yml`)
   also saves `player_photos` (which photo, where it sits). The photo files, accounts (`editors`), `audit_log` and the rest stay out:
   the repo is public, so its Actions artifacts can be downloaded; anything with an email goes to the private console instead.
