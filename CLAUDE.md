@@ -104,8 +104,17 @@ A database change needs a migration in both repos, and the user must run it in b
   before first base or a forced runner — a caught fly is the play's first out (`caughtFly`: 外飛／內飛／界外飛／犧飛, a 雙殺 on
   L／F／P), so a runner doubled off after it, or the batter who reached and was thrown out going on, is a timing play (warn).
   `resultProblems` (in planProblems): 雙殺 needs two outs on the play, no 犧飛／犧觸 with two out, a 犧飛 needs a run, a 犧觸 must
-  move a runner up; 紀錄比賽 greys 雙殺／犧飛／犧觸 out with two out or the bases empty (`NOT_NOW`). Next: 先點擊球、網站判斷結果
-  (IP → 落點／軌跡 → 打者到哪 → the result filled in or asked for).
+  move a runner up; 紀錄比賽 greys 雙殺／犧飛／犧觸 out with two out or the bases empty (`NOT_NOW`).
+- 先點擊球、網站判斷結果 (2026-12-13, the user's ask: 「按完 IP 之後系統不會強迫我按打席結果，可以先按打者方向」; all three sites):
+  after 擊進場內 the result chips are no longer the only way on — `BallFirst` (pages/Record.tsx) shows the `BattedBallPicker`,
+  特殊狀況 (失誤上壘／界外接殺／場地規則: what the screen cannot see is the recorder's call, never guessed) and 打者到哪; that
+  last tap runs `record/infer.inferResult` (pure: 落點, 軌跡, the batter's and the runners' ends, outs → a result with its
+  reason, or `ask`: what is missing, shown in red over the chips). The plan opens with the result's own runners
+  (`fromBall`), the header says 「自動判斷：…」 (`auto`), and while it does a runner's move picks the result again (`reInfer`
+  in setDests, in place of FC_FROM / SF_FROM: 打者出局＋跑者出局 = 雙殺, 內野滾地＋打者上一壘＋跑者出局 = 野選, 接殺＋跑者得分
+  = 犧飛, 觸擊＋推進 = 犧觸); a batter who reached and was then put out keeps his hit. Picking a chip by hand (`choose`) keeps
+  the ball already picked and turns `auto` off — the old rules then stand. `src/record/infer.test.ts`,
+  `src/test/ballFirst.test.tsx`, `tools/gamesim/ballfirst.mjs` (練習模式, 1280 and 390 px). 修改資料 is unchanged.
 - 看得清楚、按得到＋紀錄比賽球場好用 (2026-11-27, from an impeccable critique; all three sites): text-only colour tokens
   `--accent-text / --good-text / --warning-text / --critical-text` (styles/tokens.css, Tailwind `text-accent-text`…) for small text,
   the fills keep `--accent` etc.; `--accent-text` is the team's `accentText` (teamDefaults, VITE_TEAM_ACCENT_TEXT, written by

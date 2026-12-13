@@ -49,6 +49,7 @@ node tools/gamesim/practice.mjs
 node tools/gamesim/intra.mjs /tmp/out
 node tools/gamesim/short8.mjs /tmp/out
 node tools/gamesim/live.mjs /tmp/out
+node tools/gamesim/ballfirst.mjs /tmp/out   # 先點擊球、網站判斷結果（練習模式；一安、內滾→雙殺、缺落點的提醒→外飛）
 ```
 其他腳本遇到這兩個問題一律按「不知道」（`answer.mjs`），不影響答案。
 `CHROMIUM=/path/to/chromium` 指定瀏覽器，`GAMESIM_URL` 指定網址。2026-10-08 第一次跑時找到：雙殺把 2 個出局算成 3 個、
