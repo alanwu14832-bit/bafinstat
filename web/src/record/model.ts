@@ -974,20 +974,41 @@ function forcedRows(s: RecordState): Set<number> {
   const on = new Set(s.runners.map((r) => r.base))
   return new Set(s.runners.filter((r) => r.base === 1 || (r.base === 2 && on.has(1)) || (r.base === 3 && on.has(1) && on.has(2))).map((r) => r.row))
 }
+/** A fly ball or line drive caught for the batter's out: his out is the play's first, and a runner put out after it
+ *  (doubled off) was not forced — the force is gone once the ball is caught. */
+const caughtFly = (plan: Pick<PAPlan, 'result' | 'traj'>) => FLY_OUTS.has(plan.result) || (plan.result === '雙殺' && (plan.traj === 'L' || plan.traj === 'F' || plan.traj === 'P'))
 /**
- * Rule 5.08(a): no run scores on a play whose third out is the batter put out (a strikeout, a ground out, a caught fly —
- * before he reaches first base) or a runner forced out. When the third out is a tag on a runner, a run that crossed the
- * plate before it counts — a reminder, not a block (`warn`).
+ * Rule 5.08(a): no run scores on a play whose third out is the batter put out before he reaches first base (a
+ * strikeout, a ground out, a caught fly) or a runner forced out. When the third out is a tag on a runner — a runner
+ * doubled off after a catch, or the batter who reached and was thrown out going for one more base — a run that crossed
+ * the plate before it counts: a reminder, not a block (`warn`).
  */
-export function thirdOutRule(s: RecordState, plan: Pick<PAPlan, 'batter' | 'runners'>): { block?: string; warn?: string } {
+export function thirdOutRule(s: RecordState, plan: Pick<PAPlan, 'result' | 'batter' | 'runners'> & { traj?: string }): { block?: string; warn?: string } {
   const outs = outsOnPlay(s, plan)
   const scores = s.runners.some((r) => plan.runners[r.row] === 'home') || plan.batter === 'home'
   if (!outs || !scores || s.outs + outs < 3) return {}
-  if (plan.batter === 'out') return { block: '第三個出局是打者出局（三振、在一壘前出局、被接殺），這一分不算（規則 5.08）：請把得分的跑者改回壘上' }
+  const warn = '這球形成第三個出局：只有跑者在出局之前就踩到本壘，這一分才算；不是的話請把他改回壘上'
+  if (plan.batter === 'out' && !reachedOn(plan.result)) {
+    // the batter's own out: the play's last one (the runners are forced or thrown out ahead of him), except a catch,
+    // which comes first — then the third out is a runner doubled off, a timing play
+    if (caughtFly(plan) && s.outs + 1 < 3) return { warn }
+    return { block: '第三個出局是打者出局（三振、在一壘前出局、被接殺），這一分不算（規則 5.08）：請把得分的跑者改回壘上' }
+  }
   const forced = forcedRows(s)
   const outRows = s.runners.filter((r) => plan.runners[r.row] === 'out').map((r) => r.row)
-  if (outRows.length === 1 && forced.has(outRows[0])) return { block: '第三個出局是封殺，這一分不算（規則 5.08）：請把得分的跑者改回壘上' }
-  return { warn: '這球形成第三個出局：只有跑者在出局之前就踩到本壘，這一分才算；不是的話請把他改回壘上' }
+  if (plan.batter !== 'out' && outRows.length === 1 && forced.has(outRows[0])) return { block: '第三個出局是封殺，這一分不算（規則 5.08）：請把得分的跑者改回壘上' }
+  return { warn }
+}
+
+/** Results that cannot be on this play: a 雙殺 with fewer than two outs on it, a sacrifice with two out, a 犧飛 nobody
+ *  scored on, a 犧觸 that moved nobody up (rules 9.08(a), 9.08(d); the batter's 雙殺打 is counted from the result). */
+export function resultProblems(s: RecordState, plan: Pick<PAPlan, 'result' | 'batter' | 'runners'>): string[] {
+  const out: string[] = []
+  if (plan.result === '雙殺' && outsOnPlay(s, plan) < 2) out.push(s.runners.length ? '「雙殺」要有兩個出局：請把被殺的跑者設成出局，只有打者出局請改記內滾或飛球' : '壘上沒有跑者，不會有雙殺：請改記內滾或飛球')
+  if ((plan.result === '犧飛' || plan.result === '犧觸') && s.outs >= 2) out.push(`兩出局時不算${plan.result}（規則 9.08）：請改記${plan.result === '犧飛' ? '外飛' : '內滾'}`)
+  else if (plan.result === '犧飛' && !s.runners.some((r) => plan.runners[r.row] === 'home')) out.push('「犧飛」要有跑者回本壘得分（規則 9.08(d)）：沒有人得分請改記外飛')
+  else if (plan.result === '犧觸' && !s.runners.some((r) => { const d = plan.runners[r.row]; return d === 'home' || (typeof d === 'number' && d > r.base) })) out.push(s.runners.length ? '「犧觸」要讓跑者推進（規則 9.08(a)）：跑者都沒動請改記內滾' : '壘上沒有跑者，不會有犧觸：請改記內滾')
+  return out
 }
 
 /** What is impossible about where the plan sends everyone: two runners on one base, or a runner passing the one ahead. */
@@ -1026,6 +1047,7 @@ export function planProblems(s: RecordState, plan: PAPlan): string[] {
   if (outs > 3) out.push(`這個打席加起來會有 ${outs} 個出局，一個半局只有 3 個：請把多的出局改回壘上${plan.result === '雙殺' ? '（兩出局時不會有雙殺，請改記內滾或野選）' : ''}`)
   const third = thirdOutRule(s, plan).block
   if (third) out.push(third)
+  out.push(...resultProblems(s, plan))
   const walk = walkOffRunner(s, plan)
   if (walk && walk.credit < 4 && scoredOn(plan) > scoredOn(walkOffPlan(s, plan) ?? plan)) out.push('再見：比賽在致勝的那一分回來時就結束，之後的跑者不算得分（規則 9.06(f)）')
   return out
