@@ -14,16 +14,18 @@ import { opponentLabel } from '../../data/intrasquad'
 import { applyPicks, milestones, PICK_MAX, STORY_KIND_LABEL, storyCard, storyFileName, storyGames, storyPlayers, teamCard, type StoryKind, type StorySource } from '../../data/storyCard'
 import {
   canCopyImage, canShareFile, canvasBlob, copyImage, DATA_LAYOUTS, DEFAULT_TITLE, DEFAULT_VIEW, defaultFg, defaultGround, defaultStyle, downloadBlob, drawStory, extraId, extraTarget,
-  FG_COUNT, FG_SCALE_MAX, FG_SCALE_MIN, cardFace, CJK_LABEL, fgIndex, fgTarget, GROUND_LABEL, hitTest, LATIN_LABEL, LAYERS, moveLayer, readOrder, defaultOrder, isTemplate,
+  FG_COUNT, FG_SCALE_MAX, FG_SCALE_MIN, cardFace, cardFontIds, cardHan, fgIndex, fgTarget, GROUND_LABEL, hitTest, LAYERS, moveLayer, readOrder, defaultOrder, isTemplate,
   layersFor, LAYOUT_LABEL, layoutLook, loadImage, loadPhoto, palettes, panView, photoFrame, postersOn, readStyle, SAFE_BOTTOM, SAFE_TOP, SCALE_MAX, SCALE_MIN, shareBlob,
   SIZE_LABEL, sizeFrame, SIZES, STORY_H, STORY_W, TEMPLATE_LAYOUTS, TEXTURE_LABEL, TITLE_MAX, viewSize,
-  type CjkFont, type FgStyle, type GroundKind, type ImageFormat, type LatinFont, type LayerKey, type PhotoView, type StoryBoxes, type StoryLayout, type StoryStyle, type StoryTarget,
+  type FgStyle, type GroundKind, type ImageFormat, type LayerKey, type PhotoView, type StoryBoxes, type StoryLayout, type StoryStyle, type StoryTarget,
   type TextStyle, type Texture,
 } from '../../lib/storyImage'
 import { EXTRA_SCALE_MAX, EXTRA_SCALE_MIN, EXTRAS_MAX, newGraphic, newId, newSticker, newText, type Extra, type GraphicName, type StickerName } from '../../lib/storyExtras'
 import { zipFiles } from '../../lib/zip'
 import { checkpoint, LOOKS_MAX, lookCode, readLookCode, readLooks, redo, snapBox, startHistory, undo, type History, type SavedLook } from '../../lib/storyKit'
-import { loadStoryFonts } from '../../lib/storyFonts'
+import { loadCardFonts, loadStoryFonts } from '../../lib/storyFonts'
+import { FontPicker } from './story/FontPicker'
+import { fontById } from '../../lib/fontCatalog'
 import { graphicSize, graphicsFor } from '../../lib/storyGraphics'
 import { cx } from '../../lib/format'
 import { canCutout, cutWith, removeBackground, type CutoutProgress } from '../../lib/cutout'
@@ -195,6 +197,15 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
     void loadStoryFonts(name).then(() => { if (live) setFonts((n) => n + 1) })
     return () => { live = false }
   }, [open, name])
+  // the card's two faces, for the characters it shows (and the text boxes'): drawn again once they are there
+  const faceIds = cardFontIds(style)
+  const faceText = useMemo(() => (card ? cardHan(style, card) + style.extras.map((x) => (x.kind === 'text' ? x.text : '')).join('') : ''), [card, style])
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    void loadCardFonts(faceIds, faceText).then(() => { if (live) setFonts((n) => n + 1) })
+    return () => { live = false }
+  }, [open, faceIds.latin, faceIds.cjk, faceText]) // eslint-disable-line react-hooks/exhaustive-deps
   const fgPhotos = useMemo(() => fronts.map((f) => (f ? (f.cut && f.useCut ? f.cut : f.photo) : null)), [fronts])
   const drawOpts = useMemo(() => ({ photo, view, fgs: fgPhotos, mark, style }), [photo, view, fgPhotos, mark, style])
   useEffect(() => {
@@ -420,6 +431,8 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
         if (k && b) jobs.push({ card: applyPicks(b, picks[k]), file: `限動_${n}_${date}` })
       }
       const files: Array<{ name: string; data: Uint8Array }> = []
+      // every card's own characters in the card's faces first (Google's Chinese faces come in slices)
+      await loadCardFonts(cardFontIds(style), jobs.map((j) => cardHan(style, j.card)).join(''))
       for (const j of jobs) {
         const c = document.createElement('canvas')
         const blob = drawStory(c, j.card, { photo, view, fgs: [], mark, style }) ? await canvasBlob(c, format) : null
@@ -480,8 +493,6 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
   const face = useMemo(() => (card ? cardFace(style, card) : null), [style, card, fonts]) // eslint-disable-line react-hooks/exhaustive-deps
   const swatches = ['#ffffff', style.accent, '#1d1d1f', '#f2c14e', '#ff5a4e', '#7fb2ff']
   const hasGround = !photo || !frame
-  const latinFonts = (Object.keys(LATIN_LABEL) as LatinFont[]).filter((f) => postersOn() || f !== 'brush')
-  const cjkFonts = (Object.keys(CJK_LABEL) as CjkFont[]).filter((f) => postersOn() || f !== 'brush')
   const hint = selected
     ? `拖曳移動（會自動對齊中線和邊界，按住 Alt 可以自由移動），兩指縮放${fgIndex(selected) >= 0 || extraId(selected) ? '、旋轉' : ''}；方向鍵微調`
     : photo && frame ? '點文字、照片或貼紙可以選取；拖曳空白處移動背景照片，兩指縮放' : '點文字、照片或貼紙可以選取、拖曳移動'
@@ -706,11 +717,9 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
               {panel === 'text' && (
                 <div className="flex flex-col gap-4">
                   <Group title="整張的字型" note="同一種語言整張只用一種字型：中文一種、英文和數字一種（加上去的文字方塊也用這兩種）。">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <Select label="中文" aria-label="中文字型" value={style.fonts.cjk} onChange={(e) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, cjk: e.target.value as CjkFont } }))} options={cjkFonts.map((f) => ({ value: f, label: CJK_LABEL[f] }))} />
-                      <Select label="英文數字" aria-label="英文數字字型" value={style.fonts.latin} onChange={(e) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, latin: e.target.value as LatinFont } }))} options={latinFonts.map((f) => ({ value: f, label: LATIN_LABEL[f] }))} />
-                    </div>
-                    {face?.fellBack && <p className="text-[11.5px] text-muted">這張有毛筆字型沒有的字（例如「堉」），所以整張的中文改用明體。</p>}
+                    <FontPicker script="cjk" value={style.fonts.cjk} auto={cardFontIds({ ...style, fonts: { latin: '', cjk: '' } }).cjk} sample={card?.name || '本場最佳'} onChange={(id) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, cjk: id } }))} />
+                    {face?.fellBack && <p className="text-[11.5px] text-muted">這張有「{fontById('cjk', faceIds.cjk)?.label}」沒有的字，所以整張的中文改用明體。</p>}
+                    <FontPicker script="latin" value={style.fonts.latin} auto={cardFontIds({ ...style, fonts: { latin: '', cjk: '' } }).latin} sample="HR 3-4 .333" onChange={(id) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, latin: id } }))} />
                   </Group>
                   <Field label="要調整的文字">
                     <div className="flex flex-wrap gap-1.5">
