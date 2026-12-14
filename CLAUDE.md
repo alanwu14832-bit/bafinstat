@@ -114,7 +114,14 @@ A database change needs a migration in both repos, and the user must run it in b
   in setDests, in place of FC_FROM / SF_FROM: 打者出局＋跑者出局 = 雙殺, 內野滾地＋打者上一壘＋跑者出局 = 野選, 接殺＋跑者得分
   = 犧飛, 觸擊＋推進 = 犧觸); a batter who reached and was then put out keeps his hit. Picking a chip by hand (`choose`) keeps
   the ball already picked and turns `auto` off — the old rules then stand. `src/record/infer.test.ts`,
-  `src/test/ballFirst.test.tsx`, `tools/gamesim/ballfirst.mjs` (練習模式, 1280 and 390 px). 修改資料 is unchanged.
+  `src/test/ballFirst.test.tsx`, `tools/gamesim/ballfirst.mjs` (練習模式, 1280 and 390 px).
+  修改資料 too (2026-12-14, the user's ask): a plate appearance whose last pitch is IP and has no result yet (a new or inserted
+  one) shows the same `BallFirst` (now in record/widgets.tsx) over the result chips; `timeline.onBall` (GameEditor) runs
+  `inferResult` on the outs and runners as the ball was hit and sets the result, the ball and the batter's end in one change;
+  `auto` (tab + row + row count) makes a runner's EndPicker work the result out again in place of FC_FROM / SF_FROM, and a
+  chip picked by hand ends it. A plate appearance that already has a result is as before. A half with no timeline (runners
+  that do not add up, often right after an insert) works the result out from the row's own outs and bases (`onBallPlain`
+  in PaEditor) and follows no runners. `src/test/editorBallFirst.test.tsx`.
 - 看得清楚、按得到＋紀錄比賽球場好用 (2026-11-27, from an impeccable critique; all three sites): text-only colour tokens
   `--accent-text / --good-text / --warning-text / --critical-text` (styles/tokens.css, Tailwind `text-accent-text`…) for small text,
   the fills keep `--accent` etc.; `--accent-text` is the team's `accentText` (teamDefaults, VITE_TEAM_ACCENT_TEXT, written by

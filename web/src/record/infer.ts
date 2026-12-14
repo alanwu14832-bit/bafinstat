@@ -4,7 +4,7 @@
  * for, never guessed: an error is the scorer's call (`error`), and so are a caught foul fly (`foul`) and a ground-rule
  * double (`groundRule`). Anything else that does not add up returns `ask` and the recorder picks the result by hand.
  */
-import type { Dest, RecordState } from './model'
+import type { Dest } from './model'
 
 export interface BallFacts {
   loc?: number
@@ -27,7 +27,7 @@ const INFIELD = new Set([1, 2, 3, 4, 5, 6])
 const OUTFIELD = new Set([7, 8, 9, 78, 89])
 const AIR = new Set(['F', 'L', 'P'])
 
-export function inferResult(s: Pick<RecordState, 'outs' | 'runners'>, f: BallFacts): Inferred {
+export function inferResult(s: { outs: number; runners: Array<{ row: number; base: number }> }, f: BallFacts): Inferred {
   if (f.error) return { result: '失誤', why: '有點「失誤」' }
   if (!f.traj) return { ask: '先點軌跡' }
   if (f.batter === undefined) return { ask: '先點打者到哪裡' }
