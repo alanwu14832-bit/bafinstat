@@ -6,7 +6,8 @@ import { useState } from 'react'
 import { LOC_HOLES, OUT_AT_LABEL, posNum, type OutAt } from '../data/types'
 import { FIELD_POSITIONS, UNKNOWN_FIELDER } from '../data/errors'
 import { cx } from '../lib/format'
-import { OUT_RESULTS } from './model'
+import { OUT_RESULTS, type Dest } from './model'
+import type { BallFacts } from './infer'
 import { BOARD } from '../components/ui/Scoreboard'
 
 export const PITCH_BUTTONS: Array<{ code: string; label: string; hint: string }> = [
@@ -169,6 +170,26 @@ export function ErrorByChips({ value, onChange, unknown, label = '誰失誤' }: 
         const on = value.includes(pos)
         return <button key={pos} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== pos) : [...value, pos])} className={cx(chipBtn(on), 'min-w-11 h-9 px-2.5 text-[12px]')}>{pos === UNKNOWN_FIELDER ? '不知道' : posNum(pos)}</button>
       })}
+    </div>
+  )
+}
+
+const BATTER_TO: Array<{ d: Dest; label: string }> = [{ d: 'out', label: '出局' }, { d: 1, label: '1B' }, { d: 2, label: '2B' }, { d: 3, label: '3B' }, { d: 'home', label: '回本壘' }]
+const BALL_FLAGS: Array<{ k: 'error' | 'foul' | 'groundRule'; label: string }> = [{ k: 'error', label: '失誤上壘' }, { k: 'foul', label: '界外接殺' }, { k: 'groundRule', label: '場地規則' }]
+/** 先點擊球: 落點／軌跡, what the screen cannot see (特殊狀況) and where the batter ended — `record/infer` works the result out (紀錄比賽 and 修改資料). */
+export function BallFirst({ facts, onChange, disabled }: { facts: BallFacts; onChange: (f: BallFacts) => void; disabled?: boolean }) {
+  // (a change before the batter is picked only keeps it; once he is, every change works the result out again)
+  return (
+    <div className={cx('rounded-[var(--radius-sm)] border border-ink/20 bg-surface-2/50 p-3 md:p-4 flex flex-col gap-3', disabled && 'opacity-50 pointer-events-none')}>
+      <BattedBallPicker result="" value={facts} onChange={(v) => onChange({ ...facts, ...v })} required />
+      <div role="group" aria-label="特殊狀況" className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[12px] text-ink-2 mr-0.5">特殊狀況</span>
+        {BALL_FLAGS.map((f) => <button key={f.k} type="button" aria-pressed={!!facts[f.k]} onClick={() => onChange({ ...facts, [f.k]: !facts[f.k] })} className={chipBtn(!!facts[f.k])}>{f.label}</button>)}
+      </div>
+      <div role="group" aria-label="打者到哪" className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[12px] text-ink-2 mr-0.5">打者到哪</span>
+        {BATTER_TO.map((b) => <button key={String(b.d)} type="button" aria-pressed={facts.batter === b.d} onClick={() => onChange({ ...facts, batter: b.d })} className={cx(chipBtn(facts.batter === b.d), 'min-w-14 h-11 pointer-fine:h-9')}>{b.label}</button>)}
+      </div>
     </div>
   )
 }

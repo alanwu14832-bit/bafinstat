@@ -22,6 +22,7 @@ import { holdCandidates, reliefEntries, runsByInning } from '../../data/pitching
 import { durationMinutes, formatDuration, isLongGame, LONG_GAME_NOTE } from '../../data/gameTime'
 import { outsDuring, addPlay, applyPlayCounts, batterEndFor, deriveHalf, homesIn, inferAll, inningsOf, isBatterOutMark, batterOutMark, midOf, reachedOn, rebuildHalf, removePlay, scored, setBatterResult, setEnd, stepProblems, type End, type Half } from '../../record/timeline'
 import { withResult } from '../../record/paEdit'
+import { inferResult, type BallFacts } from '../../record/infer'
 import type { TimelineProps } from './PaEditor'
 import type { ExtraBases } from '../../record/widgets'
 import { applyEarned, earnedAll, type EarnedCall } from '../../record/earned'
@@ -59,6 +60,8 @@ interface Col<T> { key: keyof T & string; label: string; kind: Kind; options?: r
 const cell = cx(inputCls('sm'), 'h-7 px-1.5 text-[12px] rounded-[6px] w-full')
 
 /** 內滾／犧觸 that put a runner out instead of the batter: 野選 (onEnd). */
+/** the ball picked in 先點擊球, put on the row */
+const withBall = <T extends BattingPA | PitchingPA>(r: T, b: { loc?: number; traj?: string; quality?: string }): T => ({ ...r, loc: b.loc, traj: b.traj as T['traj'], quality: b.quality as T['quality'] })
 const FC_FROM = new Set(['內滾', '犧觸'])
 /** 外飛／界外飛 (caught: the batter out) and a runner scoring on it, with fewer than two out: a 犧飛 (rule 9.08(d)) */
 const SF_FROM = new Set(['外飛', '界外飛'])
@@ -326,6 +329,12 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
   // so trying 保送 and going back to 三振 undoes the runners it forced
   const baseline = useRef(new Map<string, Record<number, End>>())
   useEffect(() => { setTlNotice(null); baseline.current.clear() }, [sel])
+  // 先點擊球 (2026-12-14): the plate appearance whose result the site worked out from the ball (record/infer). While it
+  // stands, a runner's move picks the result again; picking a result chip by hand ends it. `key` holds the tab, the row
+  // and the number of rows, so an inserted or deleted plate appearance never inherits it.
+  const [auto, setAuto] = useState<{ key: string; why: string; flags: Pick<BallFacts, 'error' | 'foul' | 'groundRule'> } | null>(null)
+  const [ballAsk, setBallAsk] = useState<string | null>(null)
+  useEffect(() => { setAuto(null); setBallAsk(null) }, [sel?.side, sel?.index])
   const nameOf = (side: PaSide) => (row: number) => rowName(side, side === 'bat' ? batRows[row] : pitRows[row])
   /** the man who batted on that row (not his 代跑) */
   const batterOf = (side: PaSide) => (row: number) => rowName(side, side === 'bat' ? batRows[row] : pitRows[row], true)
@@ -426,15 +435,28 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
         setTlNotice(`「${rows[i].result}」是高飛球被接殺、打者出局，不能上壘。沒接到請把打擊結果改成「失誤」；球落地是安打，改成「一安」等`)
         return
       }
+      // 先點擊球: the result was worked out from the ball, so a runner's move works it out again (打者出局＋跑者出局 =
+      // 雙殺, 內野滾地＋打者上一壘＋跑者出局 = 野選, 接殺＋跑者得分 = 犧飛, 觸擊＋推進 = 犧觸) in place of the two rules below
+      if (autoNow && who !== 'batter') {
+        const got = inferResult(ballState, { ...autoNow.flags, loc: rows[i].loc, traj: rows[i].traj, batter: step.batter, runners: { ...step.dest, [who]: end } })
+        if ('result' in got && got.result !== rows[i].result) {
+          const result = got.result
+          const h = setEnd(setBatterResult(half, i, result), i, who, end)
+          const d = end === 'home' && step.dest[who] !== 'home' ? 1 : step.dest[who] === 'home' && end !== 'home' ? -1 : 0
+          const next = rows.map((r, k) => (k === i ? (['失誤', '雙殺', '三振'].includes(result) || !d ? withResult(r, result) : withRbi(withResult(r, result), d)) : r))
+          if (!commitHalf(side, next, h)) { setAuto({ ...autoNow, why: got.why }); setTlNotice(`結果改成「${result}」：${got.why}`) }
+          return
+        }
+      }
       // 內滾／犧觸 (the batter out) and now a runner put out on that play: the batter was safe — a 野選 (both out
       // would have been 雙殺). The result follows, so the out goes to the runner and the batter stands on first.
-      if (who !== 'batter' && end === 'out' && FC_FROM.has(rows[i].result) && step.batter === 'out' && step.dest[who] !== 'out') {
+      if (!autoNow && who !== 'batter' && end === 'out' && FC_FROM.has(rows[i].result) && step.batter === 'out' && step.dest[who] !== 'out') {
         const h = setEnd(setBatterResult(half, i, '野選'), i, who, 'out')
         if (!commitHalf(side, rows.map((r, k) => (k === i ? withResult(r, '野選') : r)), h)) setTlNotice(`結果改成「野選」：${rows[i].result === '犧觸' ? '觸擊' : '滾地球'}讓前面的跑者出局、打者安全上一壘（打者也出局的話請選「雙殺」）`)
         return
       }
       // 外飛／界外飛 caught and a runner coming home on it (fewer than two out): a 犧飛 — no at bat, an RBI
-      if (who !== 'batter' && end === 'home' && SF_FROM.has(rows[i].result) && step.batter === 'out' && step.dest[who] !== 'home' && (rows[i].outsBefore ?? 0) < 2) {
+      if (!autoNow && who !== 'batter' && end === 'home' && SF_FROM.has(rows[i].result) && step.batter === 'out' && step.dest[who] !== 'home' && (rows[i].outsBefore ?? 0) < 2) {
         const h = setEnd(setBatterResult(half, i, '犧飛'), i, who, 'home')
         const next = rows.map((r, k) => (k === i ? (noRbi ? withResult(r, '犧飛') : withRbi(withResult(r, '犧飛'), 1)) : r))
         if (!commitHalf(side, next, h)) setTlNotice('結果改成「犧飛」：高飛球被接殺、跑者回本壘得分，不算打數、算打點（沒有接殺而是漏接，請改成「失誤」）')
@@ -472,14 +494,16 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
       commitHalf(side, side === 'bat' && removed.kind === 'err' ? rows.map((r, j) => (j === i ? oppErrDelta(r as BattingPA, -1) : r)) : rows, h)
     }
     // a new result: the batter goes where it puts him, runners in his way are forced ahead (and those runs are his RBI)
-    const onResult = (result: string) => {
+    // `ball`: from 先點擊球 — the runners stay where the reader put them, the batter where he said, the ball goes on the row
+    const applyResult = (result: string, ball?: { batter: End; loc?: number; traj?: string; quality?: string }): string | null => {
       let h = half
-      for (const [row, d] of Object.entries(baseline.current.get(`${side}-${i}`) ?? {})) if (midOf(step).some((o) => o.row === Number(row))) h = setEnd(h, i, Number(row), d)
+      if (!ball) for (const [row, d] of Object.entries(baseline.current.get(`${side}-${i}`) ?? {})) if (midOf(step).some((o) => o.row === Number(row))) h = setEnd(h, i, Number(row), d)
       h = setBatterResult(h, i, result)
+      if (ball && ball.batter !== batterEndFor(result)) h = setEnd(h, i, 'batter', ball.batter)
       const st = h.steps.find((x) => x.index === i)!
       const next = rows.map((r, k) => {
         if (k !== i) return r
-        let n = withResult(r, result)
+        let n = withResult(ball ? withBall(r, ball) : r, result)
         // 對方失誤 follows the 失誤進壘 on the batted ball the way 紀錄比賽 writes it (none extra on a 失誤 result)
         if (side === 'bat') {
           const { errors: _e, ...rest } = n as BattingPA; void _e
@@ -489,7 +513,28 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
         if (['失誤', '雙殺', '三振'].includes(result)) return n
         return withRbi(n, homesIn(st) - homesIn(step))
       })
-      commitHalf(side, next, h)
+      return commitHalf(side, next, h)
+    }
+    const setRow = (r: BattingPA | PitchingPA) => (side === 'bat' ? setBat((b) => b.map((x, k) => (k === i ? toBatDraft(r as BattingPA) : x))) : setPit((b) => b.map((x, k) => (k === i ? toPitDraft(r as PitchingPA) : x))))
+    const autoKey = `${side}-${i}-${rows.length}`
+    const autoNow = auto?.key === autoKey ? auto : null
+    // a result chip picked by hand: the old rules stand from here on
+    const onResult = (result: string) => { setAuto(null); setBallAsk(null); applyResult(result) }
+    // what the result is judged on: outs and runners as the ball was hit (after the plays between pitches)
+    const ballState = { outs: (rows[i].outsBefore ?? 0) + step.moves.filter((m) => m.to === 'out').length, runners: midOf(step) }
+    const onBall = (f: BallFacts) => {
+      const flags = { error: f.error, foul: f.foul, groundRule: f.groundRule }
+      const ball = { loc: f.loc, traj: f.traj, quality: f.quality }
+      if (f.batter === undefined) {
+        // not judged yet: keep the ball on the row
+        setBallAsk(null)
+        setRow(withBall(rows[i], ball))
+        return
+      }
+      const got = inferResult(ballState, { ...f, runners: step.dest })
+      if ('ask' in got) { setBallAsk(got.ask); setRow(withBall(rows[i], ball)); return }
+      setBallAsk(null)
+      if (!applyResult(got.result, { ...ball, batter: f.batter })) setAuto({ key: autoKey, why: got.why, flags })
     }
     // 趁傳進壘／失誤進壘 on the batted ball: the bases beyond where the result alone put him (a runner: where he stood for it)
     const endOf = (who: number | 'batter') => (who === 'batter' ? step.batter : step.dest[who])
@@ -651,7 +696,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
         return n
       })),
     } : undefined
-    return { step, nameOf: nameOf(side), batterOf: batterOf(side), onEnd: (who, end) => onEnd(who, end), onPlay, onRemovePlay, throwOf, onThrow, onThrowUp, onResult, runningOut, outAt, batterMistake,
+    return { step, nameOf: nameOf(side), batterOf: batterOf(side), onBall, auto: autoNow, ballAsk, onEnd: (who, end) => onEnd(who, end), onPlay, onRemovePlay, throwOf, onThrow, onThrowUp, onResult, runningOut, outAt, batterMistake,
       ...(side === 'pit' ? { earned: { of: (row: number) => pitRows[row]?.code !== 'R', rule: (row: number) => earnedNow.get(row), toggle: (row: number) => setPit((p) => p.map((x, k) => (k === row && (x.code === 'R' || x.code === 'ER') ? { ...x, code: x.code === 'R' ? 'ER' : 'R' } : x))) } } : {}), notice: tlNotice, ...pinch }
   }
   // 下一個缺落點／軌跡的: after this one, then from the top; none left (or only this one) = no button

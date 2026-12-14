@@ -13,11 +13,12 @@ import { PitchChips, PitchPlays } from './PlayByPlay'
 import { cx } from '../../lib/format'
 import { isNoBatter, isPlaced, isUnfinished, missingBattedBallTag, type OutAt, OPP_BATS_LABEL, OPP_HAND_LABEL, pinchMark, POSITION_BY_NUMBER, POSITIONS, posNum, type BattingPA, type OppBats, type OppHand, type PitchingPA } from '../../data/types'
 import { count, impliedResult, missingBattedBall, type Base } from '../../record/model'
-import { AdvChoice, BattedBallPicker, chipBtn, NO_BATTED_BALL, OutAtChips, PitchPad, ResultChips, type ExtraBases } from '../../record/widgets'
+import { AdvChoice, BallFirst, BattedBallPicker, chipBtn, NO_BATTED_BALL, OutAtChips, PitchPad, ResultChips, type ExtraBases } from '../../record/widgets'
 import { applyRunEvent, basePath, rowName, RUN_EVENTS, runEnding, toggleBase, undoRunStep, withResult, type RunEvent } from '../../record/paEdit'
 import { errAdvanceErrors, errorsOf, errorsText, FIELD_POSITIONS, oppErrorList, ourDoubledResult, setOurErrorCount, theirDoubledResult, UNKNOWN_FIELDER } from '../../data/errors'
 import { ErrorFielderPicker } from './ErrorFielderPicker'
 import { batterEndFor, batterOutMark, inningsOf, isBatterOutMark, midOf, OUT_PLAYS, placedBases, type End, type Step } from '../../record/timeline'
+import { inferResult, type BallFacts } from '../../record/infer'
 import { balksIn, playLabel } from '../../data/plays'
 import { parseTiebreakBases } from '../../record/tiebreak'
 import { needsOutOnBase } from '../../data/audit'
@@ -236,6 +237,12 @@ export interface TimelineProps {
   prAt?: { of: (row: number) => number | undefined; set: (row: number, at: number | undefined) => void }
   /** a new result moves the batter (and forces runners) through the timeline */
   onResult: (result: string) => void
+  /** 先點擊球: the ball, the special calls and where the batter ended — the result is worked out (record/infer) */
+  onBall: (facts: BallFacts) => void
+  /** the result was worked out from the ball (and follows the runners until a chip is picked by hand): why, and the calls */
+  auto: { why: string; flags: Pick<BallFacts, 'error' | 'foul' | 'groundRule'> } | null
+  /** what is missing before the result can be worked out */
+  ballAsk: string | null
   nameOf: (row: number) => string
   /** the man who batted on a row, not the 代跑 who took over on base (the batter's own line) */
   batterOf?: (row: number) => string
@@ -848,6 +855,25 @@ function PlayPanel({ side, pa, index, total, issues, names, pitcherNames, onChan
   // one pitch picked to change: 在前面插入 (a pitch missed — the plays before it stay before it), 改成, 刪除
   const [pitchSel, setPitchSel] = useState<{ i: number; mode?: 'insert' | 'change' } | null>(null)
   useEffect(() => setPitchSel(null), [index])
+  // 先點擊球 (like 紀錄比賽): a ball in play with no result yet — or one the site worked out — shows the ball first
+  // (what was picked before the result could be worked out: the calls and where the batter ended)
+  const [flags, setFlags] = useState<Pick<BallFacts, 'error' | 'foul' | 'groundRule' | 'batter'>>({})
+  useEffect(() => setFlags({}), [index])
+  const ballFirst = pa.pitches[pa.pitches.length - 1] === 'IP' && (!pa.result || !!timeline?.auto)
+  // a half whose runners do not add up has no timeline (often right after a plate appearance was inserted): the result
+  // is then worked out from this row alone — the outs and bases it says — and nothing follows the runners
+  const [plain, setPlain] = useState<{ why?: string; ask?: string }>({})
+  useEffect(() => setPlain({}), [index])
+  const onBallPlain = (f: BallFacts) => {
+    const ball = { loc: f.loc, traj: f.traj as AnyPA['traj'], quality: f.quality as AnyPA['quality'] }
+    const got = f.batter === undefined ? null : inferResult({ outs: pa.outsBefore ?? 0, runners: [...String(pa.basesBefore ?? '')].filter((c) => '123'.includes(c)).map((c) => ({ row: -Number(c), base: Number(c) })) }, f)
+    if (got && 'result' in got) { setPlain({ why: got.why }); onChange(withResult({ ...pa, ...ball } as AnyPA, got.result)); return }
+    setPlain(got ? { ask: got.ask } : {})
+    set(ball)
+  }
+  const autoWhy = timeline ? timeline.auto?.why : plain.why
+  const ballAsk = timeline ? timeline.ballAsk : plain.ask
+  const facts: BallFacts = { loc: pa.loc, traj: pa.traj, quality: pa.quality, ...(timeline?.auto ? { ...timeline.auto.flags, batter: timeline.step.batter } : flags) }
   const insertPitch = (i: number, code: string) => set({ pitches: [...pa.pitches.slice(0, i), code, ...pa.pitches.slice(i)], ...(pa.events ? { events: pa.events.map((e) => (e.at >= i ? { ...e, at: e.at + 1 } : e)) } : {}), ...(pa.speeds ? spd([...pa.speeds.slice(0, i), null, ...pa.speeds.slice(i)]) : {}) })
   const changePitch = (i: number, code: string) => set({ pitches: pa.pitches.map((p, k) => (k === i ? code : p)) })
   const c = count(pa.pitches)
@@ -966,10 +992,16 @@ function PlayPanel({ side, pa, index, total, issues, names, pitcherNames, onChan
       </Section>
 
       {/* result */}
-      <Section title="結果">
-        <ResultChips value={pa.result} onPick={(r) => (timeline ? timeline.onResult(r) : onChange(withResult(pa, r)))} />
+      {ballFirst && (
+        <Section title="擊球" aside={<span className="text-[11px] text-muted">點落點、軌跡和打者到哪，網站判斷結果</span>}>
+          <BallFirst facts={facts} onChange={(f) => { setFlags({ error: f.error, foul: f.foul, groundRule: f.groundRule, batter: f.batter }); if (timeline) timeline.onBall(f); else onBallPlain(f) }} />
+          {ballAsk && <p role="alert" className="text-[12px] text-critical-text">判斷不出結果：{ballAsk}</p>}
+        </Section>
+      )}
+      <Section title="結果" aside={autoWhy && pa.result ? <span className="text-[11px] text-accent-text">自動判斷：{autoWhy}</span> : ballFirst ? <span className="text-[11px] text-muted">或直接選打擊結果</span> : undefined}>
+        <ResultChips value={pa.result} onPick={(r) => { setPlain({}); if (timeline) timeline.onResult(r); else onChange(withResult(pa, r)) }} />
       </Section>
-      {pa.result && !NO_BATTED_BALL.has(pa.result) && (
+      {!ballFirst && pa.result && !NO_BATTED_BALL.has(pa.result) && (
         <BattedBallPicker result={pa.result} value={pa} onChange={(v) => set({ loc: v.loc, traj: v.traj, quality: v.quality })} required />
       )}
 

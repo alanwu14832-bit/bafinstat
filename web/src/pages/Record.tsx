@@ -65,7 +65,7 @@ import { ARCHIVE } from '../config/archive'
 import { readLineup, toLineupSlots } from '../record/lineup'
 import { TEAM } from '../config/team'
 import { inferResult, type BallFacts } from '../record/infer'
-import { ADV_HINT, AdvChoice, BattedBallPicker, chipBtn, ErrorByChips, NO_BATTED_BALL, OutAtChips, PitchPad, ResultChips, type ExtraBases } from '../record/widgets'
+import { ADV_HINT, AdvChoice, BallFirst, BattedBallPicker, chipBtn, ErrorByChips, NO_BATTED_BALL, OutAtChips, PitchPad, ResultChips, type ExtraBases } from '../record/widgets'
 import { TiebreakCard, TiebreakSelects } from '../record/TiebreakCard'
 import { gameOverNow } from '../record/upNext'
 import { basesLabel, parseTiebreakBases, placeTiebreak, setTiebreakRule, skipTiebreak, tiebreakDue } from '../record/tiebreak'
@@ -1276,25 +1276,6 @@ const SPEED_KEY = 'bafin.record.speed'
  * 先點擊球 (record/infer): 落點／軌跡／強度, the calls the screen cannot see (失誤, 界外, 場地二安), then where the batter
  * ended up — that last tap works the result out. The runners are set in the result's own panel, which picks again.
  */
-const BATTER_TO: Array<{ d: Dest; label: string }> = [{ d: 'out', label: '出局' }, { d: 1, label: '1B' }, { d: 2, label: '2B' }, { d: 3, label: '3B' }, { d: 'home', label: '回本壘' }]
-const BALL_FLAGS: Array<{ k: 'error' | 'foul' | 'groundRule'; label: string }> = [{ k: 'error', label: '失誤上壘' }, { k: 'foul', label: '界外接殺' }, { k: 'groundRule', label: '場地規則' }]
-function BallFirst({ facts, onChange, disabled }: { facts: BallFacts; onChange: (f: BallFacts) => void; disabled?: boolean }) {
-  // (a change before the batter is picked only keeps it; once he is, every change works the result out again)
-  return (
-    <div className={cx('rounded-[var(--radius-sm)] border border-ink/20 bg-surface-2/50 p-3 md:p-4 flex flex-col gap-3', disabled && 'opacity-50 pointer-events-none')}>
-      <BattedBallPicker result="" value={facts} onChange={(v) => onChange({ ...facts, ...v })} required />
-      <div role="group" aria-label="特殊狀況" className="flex items-center gap-1.5 flex-wrap">
-        <span className="text-[12px] text-ink-2 mr-0.5">特殊狀況</span>
-        {BALL_FLAGS.map((f) => <button key={f.k} type="button" aria-pressed={!!facts[f.k]} onClick={() => onChange({ ...facts, [f.k]: !facts[f.k] })} className={chipBtn(!!facts[f.k])}>{f.label}</button>)}
-      </div>
-      <div role="group" aria-label="打者到哪" className="flex items-center gap-1.5 flex-wrap">
-        <span className="text-[12px] text-ink-2 mr-0.5">打者到哪</span>
-        {BATTER_TO.map((b) => <button key={String(b.d)} type="button" aria-pressed={facts.batter === b.d} onClick={() => onChange({ ...facts, batter: b.d })} className={cx(chipBtn(facts.batter === b.d), 'min-w-14 h-11 pointer-fine:h-9')}>{b.label}</button>)}
-      </div>
-    </div>
-  )
-}
-
 const PITCH_NAME: Record<string, string> = { B: '壞球', S: '好球', CS: '好球（未揮）', SS: '揮空', F: '界外', IP: '擊進場內', T: '擦棒被捕', HP: '觸身', CI: '捕手妨礙' }
 /**
  * 紀錄球速: the number pad after a pitch. Digits, ⌫ and ✓ (always ✓ to send); 跳過 leaves the pitch without a speed. The
