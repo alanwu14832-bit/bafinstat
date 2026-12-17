@@ -37,7 +37,7 @@ export function tabOf(pathname: string): TabKey {
 export const hasBottomNav = (pathname: string) => !pathname.startsWith('/record') && !pathname.startsWith('/print')
 
 /**
- * 手機底部分頁 (2026-12-17, design C): 數據・球員・即時・比賽・更多, under the thumb on a phone (below md). 更多 opens the
+ * 手機底部分頁 (2026-12-17, design C): 數據・球員・即時・比賽・更多, under the thumb in the app shell (index.css `app:` — a phone, and since the user's 「Ipad也要有APP版」 a touch tablet either way up). 更多 opens the
  * full menu (the drawer the ☰ button used to open, which the top bar no longer shows at this width). The bar is the same
  * glass as the top bar (index.css `.glass`) and its lit pill slides from tab to tab; `data-bottom-nav` tells index.css to keep the page's end and the toasts clear of it (--bottom-nav).
  */
@@ -58,8 +58,9 @@ export function BottomNav() {
     </span>
   )
   return (
-    <nav aria-label="主要分頁" data-bottom-nav className="glass md:hidden print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)]">
-      <div className="flex items-stretch px-1.5 pt-1 pb-1">
+    <nav aria-label="主要分頁" data-bottom-nav className="glass hidden app:block print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)]">
+      {/* (on a tablet the five keep together in the middle instead of spreading over the whole width) */}
+      <div className="flex items-stretch px-1.5 pt-1 pb-1 max-w-[640px] mx-auto">
         {TABS.map(({ key, label, to, icon }) => {
           const on = key === active
           if (!to) return (

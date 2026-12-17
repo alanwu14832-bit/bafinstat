@@ -553,6 +553,17 @@ A database change needs a migration in both repos, and the user must run it in b
   when both hands have plate appearances, 守備: a line a position (場・次機會・失誤), and 累計 as eight counts (a catcher gets 阻殺
   被盜 阻殺率 捕逸). 看完整球員頁 and 上一位／下一位 are a sticky foot. The panel is 380 px (`xl:pr-[396px]` on main).
   The bottom tabs run 數據・球員・即時・比賽・更多 (`TABS` in BottomNav.tsx). `src/test/peekPhoto.test.tsx`.
+- iPad 也是 App 版 (2026-12-17, the user: 「Ipad也要有APP版，像是手機」; all three sites): the shell is one of three states that
+  never overlap, as Tailwind variants in index.css and one query in `components/layout/shell.ts` (`APP_SHELL`, `NO_SIDEBAR`,
+  `noSidebar()`): `app:` — the phone's shell (bottom tabs, the full menu behind 更多, the 總覽｜打擊｜投球｜守備 switch in the top
+  bar): below 768 px, **and a touch screen up to 1400 px either way up** (`pointer: coarse`; an iPad Pro 13" is 1376 px on its
+  side) — no sidebar there; `mid:` — a mouse window 768–1023 px (the ☰, no tabs); `side:` — the sidebar (a mouse screen from
+  1024 px, any screen over 1400). **Anything that follows the shell uses these, not md: / lg:** (Sidebar `hidden side:flex`,
+  the drawer `side:hidden`, the grid `side:grid-cols-[…]`, BottomNav `hidden app:block`, the ☰ `hidden mid:inline-flex` with
+  tabs and `inline-flex side:hidden` without — 紀錄比賽 on an iPad —, SectionNav and 即時比分's pinned score bar `side:hidden`).
+  The page's bottom padding and the docked 球員快看 panel keep clear of the tabs at every width (`--bottom-nav`); on a tablet
+  the five tabs stay together in the middle (640 px). Phone-only things (the 卡片／精簡 table views, below 768 px) are as
+  they were. `src/test/appShellTablet.test.tsx`; checked in Chromium at 744, 820, 1180 and 1376 px touch and 900, 1180, 1440 mouse.
 
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;

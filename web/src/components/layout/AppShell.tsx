@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react'
 import { MobileDrawer, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { BottomNav } from './BottomNav'
+import { noSidebar } from './shell'
 import { useFilterUrlSync } from './FilterChips'
 import { useSeasonDefault } from '../../hooks/useSeasonDefault'
 import { usePageViews } from '../../lib/pageViews'
@@ -39,7 +40,7 @@ export function AppShell({ children, filters }: AppShellProps) {
   // Phone: a swipe that starts on the left edge opens the drawer (10 px hysteresis, horizontal wins)
   useEffect(() => {
     let start: { x: number; y: number } | null = null
-    const ts = (e: TouchEvent) => { const t = e.touches[0]; start = t.clientX <= 24 && window.matchMedia('(max-width: 1023px)').matches ? { x: t.clientX, y: t.clientY } : null }
+    const ts = (e: TouchEvent) => { const t = e.touches[0]; start = t.clientX <= 24 && noSidebar() ? { x: t.clientX, y: t.clientY } : null }
     const tm = (e: TouchEvent) => {
       if (!start) return
       const t = e.touches[0]; const dx = t.clientX - start.x, dy = Math.abs(t.clientY - start.y)
@@ -56,7 +57,7 @@ export function AppShell({ children, filters }: AppShellProps) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
         e.preventDefault()
-        const isMobile = window.matchMedia?.('(max-width: 1023px)').matches
+        const isMobile = noSidebar()
         if (isMobile) setMobileNavOpen(!useUiStore.getState().mobileNavOpen)
         else toggleSidebar()
       }
@@ -66,7 +67,7 @@ export function AppShell({ children, filters }: AppShellProps) {
   }, [toggleSidebar, setMobileNavOpen])
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] print:block bg-bg text-ink">
+    <div className="min-h-screen grid grid-cols-1 side:grid-cols-[auto_minmax(0,1fr)] print:block bg-bg text-ink">
       <a href="#main" className="skip-link print:hidden">跳到主要內容</a>
       <LiveGamesPoller />
       <Sidebar />
@@ -93,7 +94,7 @@ export function AppShell({ children, filters }: AppShellProps) {
               </div>
             </div>
           )}
-          <div className="max-w-[var(--content-max)] mx-auto px-4 pt-6 pb-[calc(24px+var(--bottom-nav)+env(safe-area-inset-bottom))] md:px-10 md:py-10 print:max-w-none print:p-0"><PageTransition id={pathname}>{children}</PageTransition></div>
+          <div className="max-w-[var(--content-max)] mx-auto px-4 pt-6 pb-[calc(24px+var(--bottom-nav)+env(safe-area-inset-bottom))] md:px-10 md:pt-10 md:pb-[calc(40px+var(--bottom-nav)+env(safe-area-inset-bottom))] print:max-w-none print:p-0"><PageTransition id={pathname}>{children}</PageTransition></div>
         </main>
       </div>
     </div>

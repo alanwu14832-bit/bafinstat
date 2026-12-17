@@ -8,7 +8,7 @@ export interface SectionLink { id: string; label: string }
 const OFFSET = 124
 
 /**
- * 區塊快捷鈕 (phones and tablets): a row of chips pinned under the top bar that jump to the page's sections, with the
+ * 區塊快捷鈕 (wherever there is no sidebar: phones, tablets, a narrow window): a row of chips pinned under the top bar that jump to the page's sections, with the
  * one being read marked. A long stats page is many screens on a phone; this is its table of contents. Only sections
  * that are on the page right now get a chip (give each target an id and `scroll-mt-28`, or wrap it in <Section>).
  */
@@ -63,7 +63,7 @@ export function SectionNav({ items, label = '本頁區塊' }: { items: SectionLi
     document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
   }
   return (
-    <nav aria-label={label} className="glass lg:hidden print:hidden sticky top-14 z-20 -mx-4 md:-mx-10 -my-2 border-b border-border">
+    <nav aria-label={label} className="glass side:hidden print:hidden sticky top-14 z-20 -mx-4 md:-mx-10 -my-2 border-b border-border">
       <div ref={row} className="flex gap-1.5 overflow-x-auto px-4 md:px-10 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shown.map((i) => {
           const on = active === i.id

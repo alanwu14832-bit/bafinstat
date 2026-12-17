@@ -39,6 +39,22 @@
   --shadow-card: var(--shadow-card);
 }
 
+/* Which shell the site wears (2026-12-17, the user: 「Ipad也要有APP版，像是手機」). Three states that never overlap:
+   app  — the phone's shell: bottom tabs, the full menu behind 更多 (a phone, and a touch tablet either way up: an iPad Pro
+          13" is 1376 px wide on its side);
+   mid  — a narrow window with a mouse: no tabs, no sidebar, the ☰;
+   side — the sidebar.
+   components/layout/shell.ts has the same query for the code. Use these, not md: / lg:, for anything that follows the shell. */
+@custom-variant app {
+  @media (max-width: 767.98px), (pointer: coarse) and (max-width: 1400px) { @slot; }
+}
+@custom-variant mid {
+  @media (min-width: 768px) and (max-width: 1023.98px) and (pointer: fine), (min-width: 768px) and (max-width: 1023.98px) and (pointer: none) { @slot; }
+}
+@custom-variant side {
+  @media (min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none), (min-width: 1400.02px) { @slot; }
+}
+
 @layer base {
   html {
     font-family: var(--font-body);
@@ -344,7 +360,7 @@ html.record-large .record-zoom { zoom: 1.2; }
 }
 
 /* 手機底部分頁 (components/layout/BottomNav): while the bar is on the page, the page's end and the toasts keep clear of it */
-@media (max-width: 767px) {
+@media (max-width: 767.98px), (pointer: coarse) and (max-width: 1400px) {
   :root:has([data-bottom-nav]) { --bottom-nav: 61px; }
 }
 @media print { :root { --bottom-nav: 0px !important; } }

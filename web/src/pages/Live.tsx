@@ -630,7 +630,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
 
   // the pinned bar (phones): away first, the half's batting side lit, the bases and the count; a tap goes back to the board
   const bar = pinned && (
-    <div className="lg:hidden fixed inset-x-0 top-14 z-20 px-3 pt-2 pointer-events-none">
+    <div className="side:hidden fixed inset-x-0 top-14 z-20 px-3 pt-2 pointer-events-none">
       <button type="button" onClick={() => boardRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })}
         aria-label={`比分 ${top.name} ${top.r} 比 ${bottom.name} ${bottom.r}，${inPlay ? boardInning(s.inning, s.half) : '比賽結束'}，回到計分板`}
         className="glass-dark pointer-events-auto w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-stretch h-14 rounded-[14px] overflow-hidden text-left cursor-pointer"

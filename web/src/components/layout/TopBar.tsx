@@ -100,20 +100,20 @@ export function TopBar({ children: given }: TopBarProps) {
     <header className="glass print:hidden sticky top-0 z-30 border-b border-border">
       {/* a little wider than the page content: the one-row filters need ~1,100px next to the toggles */}
       <div className="max-w-[calc(var(--content-max)+240px)] mx-auto px-4 md:px-8 h-14 flex items-center gap-3">
-        {/* a phone has the menu under 更多 in the bottom tabs (BottomNav); the ☰ stays where there are none */}
+        {/* the app shell (a phone, a touch tablet) has the menu under 更多 in the bottom tabs (BottomNav); the ☰ stays where there are none */}
         <button type="button" aria-label="開啟選單" onClick={() => setMobileNavOpen(true)}
-          className={cx('tap-44 size-9 -ml-2 items-center justify-center rounded-[var(--radius-sm)] text-ink-2 hover:bg-surface-2 cursor-pointer shrink-0', tabs ? 'hidden md:inline-flex lg:hidden' : 'inline-flex lg:hidden')}>
+          className={cx('tap-44 size-9 -ml-2 items-center justify-center rounded-[var(--radius-sm)] text-ink-2 hover:bg-surface-2 cursor-pointer shrink-0', tabs ? 'hidden mid:inline-flex' : 'inline-flex side:hidden')}>
           <Menu className="size-5" />
         </button>
-        {/* on a phone the four stats pages show their switch here instead of the page's name */}
-        {tabs && dataPage && <DataSwitch className="md:hidden -ml-1" />}
-        <div ref={labelRef} className={cx(!cramped && 'xl:hidden', tabs && dataPage && 'max-md:hidden', 'text-[15px] font-semibold text-ink whitespace-nowrap truncate min-w-0')}>{item?.label ?? '頁面'}</div>
+        {/* in the app shell the four stats pages show their switch here instead of the page's name */}
+        {tabs && dataPage && <div className="hidden app:block -ml-1 min-w-0"><DataSwitch /></div>}
+        <div ref={labelRef} className={cx(!cramped && 'xl:hidden', tabs && dataPage && 'app:hidden', 'text-[15px] font-semibold text-ink whitespace-nowrap truncate min-w-0')}>{item?.label ?? '頁面'}</div>
         {/* stays mounted (invisible) while cramped so a wider window or a collapsed sidebar brings the row back */}
         {children && <div ref={barRef} aria-hidden={cramped || undefined} className={cx('hidden xl:block min-w-0 flex-1 scroll-x -my-2 py-2', cramped && 'invisible')}>{children}</div>}
         <div className="flex items-center gap-2 ml-auto shrink-0">
           {keys.length > 0 && <MobileFilters always={cramped} keys={keys} />}
           <CloudStatus />
-          <div className="hidden lg:flex items-center"><AppearanceMenu /></div>
+          <div className="hidden side:flex items-center"><AppearanceMenu /></div>
         </div>
       </div>
     </header>
