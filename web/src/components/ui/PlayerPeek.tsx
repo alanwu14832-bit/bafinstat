@@ -340,7 +340,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
         <motion.aside key="peek" ref={box} tabIndex={-1} aria-label={`${data.name} 的摘要`} data-testid="player-peek"
           initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28, y: startY, scale: 0.97 }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
           transition={reduced ? { duration: 0.12 } : { type: 'spring', visualDuration: 0.28, bounce: 0.12 }}
-          className="print:hidden fixed z-20 right-4 top-[72px] w-[380px] max-h-[calc(100vh-88px)] overflow-y-auto rounded-[var(--radius)] bg-surface shadow-[var(--shadow-hover)] outline-none [overscroll-behavior:contain]">
+          className="print:hidden fixed z-20 right-4 top-[72px] w-[380px] max-h-[calc(100vh-88px-var(--bottom-nav))] overflow-y-auto rounded-[var(--radius)] bg-surface shadow-[var(--shadow-hover)] outline-none [overscroll-behavior:contain]">
           {body}
         </motion.aside>
       )}
