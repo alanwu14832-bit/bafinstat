@@ -12,7 +12,7 @@ import { Section, SectionNav } from '../components/layout/SectionNav'
 import { Card } from '../components/ui/Card'
 import { DataTable, type Column } from '../components/ui/DataTable'
 import { StatCards } from '../components/ui/StatCards'
-import { PlayerPeek, usePlayerPeek } from '../components/ui/PlayerPeek'
+import { PlayerPeek, usePeekNarrow, usePlayerPeek } from '../components/ui/PlayerPeek'
 import { Tabs } from '../components/ui/Tabs'
 import { Checkbox } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
@@ -173,7 +173,10 @@ export function BattingPage() {
   const below = (r: BattingLine) => (r.pa < minPA ? <BelowMinimum gap={college ? paGapText(r.pa, minPA) : undefined} /> : null)
   const COMPACT: Record<View, string[]> = { basic: ['pa', 'avg', 'obp', 'ops'], advanced: ['pa', 'ops', 'wrcPlus', 'woba'], process: ['pa', 'whiffPct', 'hardPct', 'gbPct'], batted: ['bip', 'gbPct', 'fbPct', 'hardPct'] }
   const full = withJerseyColumn(columnsFor(view))
-  const tableColumns = tableView.compact ? compactColumns(full, COMPACT[view], below) : tagNameColumn(full, below)
+  // beside an open, docked 球員快看 the table is narrower: the columns people look up, not all twenty
+  const NARROW: Record<View, string[]> = { basic: ['pa', 'h', 'hr', 'rbi', 'bb', 'so', 'avg', 'obp', 'ops'], advanced: ['pa', 'ops', 'opsPlus', 'woba', 'wrcPlus', 'iso', 'kPct', 'bbPct'], process: ['pa', 'pPerPA', 'swingPct', 'whiffPct', 'contactPct', 'gbPct', 'hardPct'], batted: ['bip', 'gbPct', 'fbPct', 'ldPct', 'hardPct', 'pullPct'] }
+  const narrow = usePeekNarrow(peek.name)
+  const tableColumns = tableView.compact ? compactColumns(full, COMPACT[view], below) : narrow ? compactColumns(full, NARROW[view], below) : tagNameColumn(full, below)
   // 匯出 CSV: the full table of this tab (every column), with what it covers on top
   const csvFilters = usePageFilters()
   const csvButton = <Button size="sm" variant="ghost" icon={<Download />} title="把目前的表格（全部欄位）下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`打擊成績.csv`, full, withNumbers(rows, s.dataset.roster), [`${TEAM_NAME} 打擊成績`, scopeText(csvFilters, s.games), `OPS+、wRC+ 以篩選範圍的全隊為 100；未達門檻（${college ? '大專規程' : '隊內'}）：PA < ${minPA}`, winNote, `來源：${window.location.href}`])}>CSV</Button>

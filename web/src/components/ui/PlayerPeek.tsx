@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from './Button'
 import { Sheet } from './Sheet'
 import { useStats } from '../../hooks/useStats'
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useMediaQuery'
+import { useSwipeStep } from '../../hooks/useSwipeStep'
 import { useUiStore } from '../../store/ui'
 import { peekData, type PeekData, type PeekTab } from '../../data/peek'
 import { pctTitle, type PctRow } from '../../data/playerMetrics'
@@ -20,26 +21,46 @@ import { cx } from '../../lib/format'
 import { POSITION_LABEL, prInk, prMix, shortDate } from '../../lib/fmt'
 import { withViewTransition } from '../../lib/viewTransition'
 
-/** From this width the panel sits beside the page (the shell makes room: AppShell `xl:pr`); below it is a sheet. */
+/** From this width the panel sits beside the page (the shell makes room: AppShell `xl:pr`). */
 export const PEEK_DOCKED = '(min-width: 1280px)'
+/** From this width (and below PEEK_DOCKED) the panel lies over the page's right side, not modal: the table stays in reach
+ *  (the user's list, item 9; it used to be a dialog in the middle). Below it, a phone: a sheet from the bottom. */
+export const PEEK_SIDE = '(min-width: 640px)'
 const rowOf = (name: string) => document.querySelector<HTMLElement>(`[data-row-key="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(name) : name.replace(/"/g, '\\"')}"]`)
+
+/** the address carries the open summary (?peek=名字): a link opens it, the back button closes it */
+export const PEEK_PARAM = 'peek'
 
 /**
  * 球員快看 (2026-12-17, design A): a row picked on 打擊／投球／守備 opens that player's summary without leaving the page.
  * `name` is the player open for this page's `tab` (null: closed); `open(name)` opens, steps or closes (null).
- * On a wide screen the page narrows to make room, so the picked row is kept where it was on the screen.
+ * The open player is in the address (?peek=): opening adds a history entry (so the phone's back button and the browser's
+ * close it — the user's list, item 2), stepping to another player replaces it, closing goes back over the entry this page
+ * added (or takes the parameter off when the summary came with the link). On a wide screen the page narrows to make room,
+ * so the picked row is kept where it was on the screen.
  */
 export function usePlayerPeek(tab: PeekTab): { name: string | null; open: (name: string | null) => void } {
-  const peek = useUiStore((s) => s.peek)
-  const name = peek && peek.tab === tab ? peek.name : null
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const name = params.get(PEEK_PARAM) || null
+  const now = useRef(name)
+  // this page put the open summary on the history stack: closing it goes back
+  const pushed = useRef(false)
+  useEffect(() => { now.current = name; if (!name) pushed.current = false }, [name])
   const open = useCallback((next: string | null) => {
-    const { peek: now, setPeek } = useUiStore.getState()
+    const was = now.current
+    const { setPeek } = useUiStore.getState()
     const value = next ? { name: next, tab } : null
     // the page's width only changes when the panel comes or goes on a wide screen
-    const reflows = !now !== !value && typeof window !== 'undefined' && !!window.matchMedia?.(PEEK_DOCKED).matches
-    const anchor = reflows ? rowOf(next ?? now?.name ?? '') : null
+    const reflows = !was !== !value && typeof window !== 'undefined' && !!window.matchMedia?.(PEEK_DOCKED).matches
+    const anchor = reflows ? rowOf(next ?? was ?? '') : null
     const top = anchor?.getBoundingClientRect().top
     setPeek(value)
+    now.current = next
+    const put = (v: string | null) => (p: URLSearchParams) => { const n = new URLSearchParams(p); if (v) n.set(PEEK_PARAM, v); else n.delete(PEEK_PARAM); return n }
+    if (next && was) setParams(put(next), { replace: true })
+    else if (next) { pushed.current = true; setParams(put(next)) }
+    else if (was) { if (pushed.current) { pushed.current = false; navigate(-1) } else setParams(put(null), { replace: true }) }
     if (!anchor || top === undefined) return
     // the page narrows (or widens) and the cards above the table change height, some a frame or two later (charts
     // measure themselves): hold the picked row where it was until the page has settled, or the reader scrolls
@@ -56,10 +77,16 @@ export function usePlayerPeek(tab: PeekTab): { name: string | null; open: (name:
     const done = () => { window.removeEventListener('wheel', quit); window.removeEventListener('touchstart', quit); window.removeEventListener('keydown', quit) }
     window.addEventListener('wheel', quit, { passive: true }); window.addEventListener('touchstart', quit, { passive: true }); window.addEventListener('keydown', quit)
     requestAnimationFrame(hold)
-  }, [tab])
+  }, [tab, setParams, navigate])
   // leaving the page closes it
   useEffect(() => () => { const s = useUiStore.getState(); if (s.peek?.tab === tab) s.setPeek(null) }, [tab])
   return { name, open }
+}
+
+/** the table beside an open, docked summary is narrower: it shows fewer columns (the user's list, item 7) */
+export function usePeekNarrow(name: string | null): boolean {
+  const docked = useMediaQuery(PEEK_DOCKED)
+  return !!name && docked
 }
 
 // (the squares of 球員 → 每一場的每一個打席, components/charts/PaGridCard)
@@ -77,18 +104,21 @@ function PctBar({ r }: { r: PctRow }) {
   const at = r.pr === null ? 0 : Math.max(0, Math.min(100, r.pr))
   const fill = r.small || r.pr === null ? 'var(--pr-mid)' : prMix(r.pr)
   return (
-    <li className="grid grid-cols-[52px_minmax(0,1fr)_46px] items-center gap-2 h-7" title={pctTitle(r)}>
+    <li className="grid grid-cols-[52px_minmax(0,1fr)_46px] items-center gap-2 min-h-7" title={pctTitle(r)}>
       {/* (a long name gives way to its code: 每局被上壘 → WHIP) */}
       <span className="text-[12px] text-ink-2 truncate">{r.name.length > 4 ? r.label : r.name}</span>
       <span className="relative h-5 flex items-center">
         <span aria-hidden className="absolute inset-x-0 h-1.5 rounded-full bg-surface-3" />
-        {r.pr !== null && <>
+        {r.pr !== null && !r.small && <>
           <span aria-hidden className={cx('absolute left-0 h-1.5 rounded-full', r.small && 'opacity-60')} style={{ width: `${at}%`, background: fill }} />
           <span aria-label={`PR ${r.pr}，${pctTitle(r)}`} className={cx('absolute -translate-x-1/2 grid place-items-center size-5 rounded-full text-[10px] font-bold figure tnum', r.small && 'opacity-60')}
             style={{ left: `clamp(10px, ${at}%, calc(100% - 10px))`, background: fill, color: r.small ? 'var(--ink)' : prInk(r.pr) }}>{r.pr}</span>
         </>}
       </span>
-      <span className={cx('text-right text-[13px] figure tnum', r.small ? 'text-muted' : 'text-ink font-semibold')}>{r.display}</span>
+      <span className="text-right leading-[13px] min-w-0">
+        <span className={cx('block text-[13px] figure tnum', r.small ? 'text-muted' : 'text-ink font-semibold')}>{r.display}</span>
+        {r.small && <span className="block text-[10px] text-muted whitespace-nowrap">樣本少</span>}
+      </span>
     </li>
   )
 }
@@ -194,12 +224,17 @@ function PeekBody({ data, photo, order, onPick, onClose, docked }: { data: PeekD
             )}
           </section>
         )}
-        {data.pct.length > 0 && (
+        {data.pct.length > 0 ? (
           <section className="flex flex-col gap-1.5">
             <Head note={`和 ${data.pctAmong} 人比・100 最佳`}>隊內百分位</Head>
             <ul className="flex flex-col">{data.pct.map((r) => <PctBar key={r.key} r={r} />)}</ul>
           </section>
-        )}
+        ) : data.pctNote ? (
+          <section className="flex flex-col gap-1.5">
+            <Head>隊內百分位</Head>
+            <p className="text-[12px] text-muted">{data.pctNote}</p>
+          </section>
+        ) : null}
         {(hasField || data.splits.length > 0) && (
           <section className="flex flex-col gap-2">
             <Head note={hasField ? `${data.balls} 球` : undefined}>{data.tab === 'pitching' ? '被擊球落點' : '落點'}</Head>
@@ -270,14 +305,22 @@ export interface PlayerPeekProps {
 export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   const s = useStats()
   const docked = useMediaQuery(PEEK_DOCKED)
+  // a panel at the right (docked beside the page, or over it below 1280) or, on a phone, a sheet
+  const side = useMediaQuery(PEEK_SIDE) || docked
   const reduced = usePrefersReducedMotion()
   const history = useHistory()
   const data = useMemo(() => (name ? peekData({ ...s, history }, name, tab) : null), [s, history, name, tab])
   // 球員卡照片: where he has any, they are the summary's head
   const photo = usePlayerPhotos().photos.get(name ?? '')
-  const box = useRef<HTMLDivElement>(null)
-  // a player the filter no longer has: close
-  useEffect(() => { if (name && !data) onPick(null) }, [name, data, onPick])
+  const box = useRef<HTMLDivElement | null>(null)
+  // (a player the filter does not have, or not yet — a link opened before the data came in — draws nothing)
+  // the shell leaves room for the panel while it shows
+  useEffect(() => { useUiStore.getState().setPeek(data ? { name: data.name, tab } : null) }, [data, tab])
+  // a phone: the summary swipes sideways to the next / previous player (the user's list, item 11)
+  const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null)
+  const swipeRef = useMemo(() => ({ current: sheetBox as HTMLElement | null }), [sheetBox])
+  const stepBy = (d: 1 | -1) => { const i = order.indexOf(name ?? ''); const n = i >= 0 ? order[i + d] : undefined; if (n) onPick(n) }
+  useSwipeStep(swipeRef, stepBy, !side && !!data && order.length > 1)
 
   // ↑ ↓ step through the table, Esc closes — while the focus is on the panel or on a row of the table
   const live = useRef({ order, name, onPick })
@@ -290,7 +333,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
       if (!at || at.matches('input, textarea, select, [contenteditable="true"]')) return
       const mine = !!box.current && at !== document.body && at !== document.documentElement && (box.current.contains(at) || at.contains(box.current) || !!at.closest('[data-row-key]'))
       const { order, name, onPick } = live.current
-      if (e.key === 'Escape' && docked) { e.preventDefault(); const row = name ? rowOf(name) : null; onPick(null); row?.focus?.({ preventScroll: true }); return }
+      if (e.key === 'Escape' && side) { e.preventDefault(); const row = name ? rowOf(name) : null; onPick(null); row?.focus?.({ preventScroll: true }); return }
       if (!mine || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
       const i = order.indexOf(name ?? '')
       const next = order[i + (e.key === 'ArrowDown' ? 1 : -1)]
@@ -300,9 +343,9 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, docked])
-  // docked: the panel takes the focus when it opens (Tab then reaches its buttons); a sheet handles its own
-  useEffect(() => { if (open && docked) box.current?.focus({ preventScroll: true }) }, [open, docked])
+  }, [open, side])
+  // a panel takes the focus when it opens (Tab then reaches its buttons); a sheet handles its own
+  useEffect(() => { if (open && side) box.current?.focus({ preventScroll: true }) }, [open, side])
   // his page's file is fetched while the summary is read, so 看完整球員頁 has it at hand
   useEffect(() => { if (open) void import('../../pages/Players').catch(() => undefined) }, [open])
 
@@ -323,14 +366,14 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   const close = () => onPick(null)
   const body = data ? (
     <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
-      <PeekBody data={data} photo={photo} order={order} onPick={onPick} onClose={close} docked={docked} />
+      <PeekBody data={data} photo={photo} order={order} onPick={onPick} onClose={close} docked={side} />
     </motion.div>
   ) : null
 
-  if (!docked) {
+  if (!side) {
     return (
-      <Sheet open={open} onClose={close} ariaLabel={data ? `${data.name} 的摘要` : '球員摘要'} side="bottom" desktopFrom="sm" panelClassName="sm:max-w-[420px]">
-        <div ref={box}>{body}</div>
+      <Sheet open={open} onClose={close} ariaLabel={data ? `${data.name} 的摘要` : '球員摘要'} side="bottom" desktopFrom="never">
+        <div ref={(el) => { box.current = el; setSheetBox(el) }}>{body}</div>
       </Sheet>
     )
   }
@@ -340,7 +383,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
         <motion.aside key="peek" ref={box} tabIndex={-1} aria-label={`${data.name} 的摘要`} data-testid="player-peek"
           initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28, y: startY, scale: 0.97 }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
           transition={reduced ? { duration: 0.12 } : { type: 'spring', visualDuration: 0.28, bounce: 0.12 }}
-          className="print:hidden fixed z-20 right-4 top-[72px] w-[380px] max-h-[calc(100vh-88px-var(--bottom-nav))] overflow-y-auto rounded-[var(--radius)] bg-surface shadow-[var(--shadow-hover)] outline-none [overscroll-behavior:contain]">
+          className={cx('print:hidden fixed z-20 right-4 top-[72px] w-[min(380px,calc(100vw-32px))] max-h-[calc(100vh-88px-var(--bottom-nav))] overflow-y-auto rounded-[var(--radius)] bg-surface outline-none [overscroll-behavior:contain]', docked ? 'shadow-[var(--shadow-hover)]' : 'shadow-[var(--shadow-modal)] ring-1 ring-[var(--border)]')}>
           {body}
         </motion.aside>
       )}

@@ -564,6 +564,22 @@ A database change needs a migration in both repos, and the user must run it in b
   The page's bottom padding and the docked 球員快看 panel keep clear of the tabs at every width (`--bottom-nav`); on a tablet
   the five tabs stay together in the middle (640 px). Phone-only things (the 卡片／精簡 table views, below 768 px) are as
   they were. `src/test/appShellTablet.test.tsx`; checked in Chromium at 744, 820, 1180 and 1376 px touch and 900, 1180, 1440 mouse.
+- 改進清單＋紀錄分頁 (2026-12-17, the user: 「1,2,3,5,6,7,8,9,10,11,13 可以照你說的改」 and 「APP版下面的應該要有「紀錄」給記錄員點」;
+  all three sites; item 8, tablets with tabs, was already done by 「iPad 也是 App 版」; 4 Chinese card labels and 12 photo preload
+  not picked): **the open 球員快看 is in the address** (`?peek=名字`, `PEEK_PARAM`; usePlayerPeek reads it): opening pushes a
+  history entry, stepping replaces it, closing goes back over the entry this page pushed (or takes the parameter off when it
+  came with the link) — so the back button closes it and a link opens it; the store's `peek` (the shell's room) follows what
+  PlayerPeek shows, and a name with no data draws nothing (a link may come before the data). useLinkedSort keeps its table key
+  when only `peek` changed, so the reader's sort stays. Below 1280 px and from 640 (`PEEK_SIDE`) the summary is a non-modal
+  panel over the page's right side (it was a dialog in the middle); only from 1280 does the page make room, and then the
+  tables show fewer columns (`usePeekNarrow`, a `NARROW` set per view, compactColumns). A phone's sheet swipes to the next /
+  previous player (`useSwipeStep` on the sheet's box). Under 10 PA / 10 BF the summary shows no 隊內百分位, only `pctNote`
+  (「樣本還小：4 打席，滿 10 打席才排」); a row under its own metric's minimum shows 樣本少 and no PR circle. The 卡片 view ends
+  with a 球隊合計 card (`team-card`; 守備 builds its team line from the page's totals). Bottom tabs: 紀錄 (/record) for level
+  ≥ 2, before 更多 (six then; the HIG's five is passed on purpose, the user's ask); a red dot on 即時 while `useLiveIds()` has a
+  game (`data-live-dot`, aria 「即時（比賽進行中）」); a lock on a tab — and on DataSwitch's 打擊／投球／守備 — whose page asks for
+  more than the reader has (the 校隊's and 霸龍's gated sites signed out; 數據 then opens 總覽); 數據 opens the stats page this
+  device read last (`bafin.data.last.v1`); a tap on the open tab scrolls to the top. `src/test/listImprovements.test.tsx`.
 
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;
