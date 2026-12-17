@@ -66,6 +66,10 @@ interface UiState {
   sidebarAuto: boolean
   setSidebarAuto: (auto: boolean) => void
   mobileNavOpen: boolean
+  /** 球員快看 (components/ui/PlayerPeek): the player whose summary is open beside a stats table, and which table's;
+   *  the shell makes room for the panel on a wide screen and closes it when the page changes */
+  peek: { name: string; tab: 'batting' | 'pitching' | 'fielding' } | null
+  setPeek: (peek: UiState['peek']) => void
   theme: ThemeMode
   /** sans (system face, default) or serif (宋體) */
   font: FontMode
@@ -87,6 +91,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   sidebarAuto: false,
   setSidebarAuto: (auto) => set({ sidebarAuto: auto }),
   mobileNavOpen: false,
+  peek: null,
+  setPeek: (peek) => set({ peek }),
   theme: initialTheme(),
   font: readStorage(FONT_KEY) === 'serif' ? 'serif' : 'sans',
   setFont: (mode) => {

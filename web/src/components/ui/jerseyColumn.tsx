@@ -33,16 +33,21 @@ export function compactColumns<T>(cols: Column<WithNumber<T>>[], keys: string[],
 }
 
 const KEY = 'bafin.tableView'
-const read = () => { try { return localStorage.getItem(KEY) === 'full' ? 'full' : 'compact' } catch { return 'compact' } }
+export type TableView = 'compact' | 'full' | 'cards'
+const read = (): TableView => { try { const v = localStorage.getItem(KEY); return v === 'full' || v === 'cards' ? v : 'compact' } catch { return 'compact' } }
 
-/** Phones open the stats tables in 精簡 (remembered on the device); wider screens always show the full table. */
-export function useTableView(): { compact: boolean; toggle: ReactNode } {
+/** Phones open the stats tables in 精簡 (remembered on the device); wider screens always show the full table.
+ *  `cards`: this table can also be shown as 卡片 (one card a player: components/ui/StatCards) — a table that cannot
+ *  shows 精簡 while the device's choice is 卡片. */
+export function useTableView({ cards = false }: { cards?: boolean } = {}): { compact: boolean; cards: boolean; toggle: ReactNode } {
   const phone = useMediaQuery('(max-width: 767px)')
-  const [view, setView] = useState<'compact' | 'full'>(read)
-  const set = (v: 'compact' | 'full') => { setView(v); try { localStorage.setItem(KEY, v) } catch { /* storage unavailable */ } }
+  const [stored, setView] = useState<TableView>(read)
+  const view: TableView = stored === 'cards' && !cards ? 'compact' : stored
+  const set = (v: TableView) => { setView(v); try { localStorage.setItem(KEY, v) } catch { /* storage unavailable */ } }
   return {
-    compact: phone && view === 'compact',
-    toggle: phone ? <Tabs size="sm" aria-label="表格欄位" value={view} onChange={set} items={[{ value: 'compact', label: '精簡' }, { value: 'full', label: '完整' }]} /> : null,
+    compact: phone && view !== 'full',
+    cards: phone && view === 'cards',
+    toggle: phone ? <Tabs size="sm" aria-label="表格欄位" value={view} onChange={set} items={[{ value: 'compact', label: '精簡' }, { value: 'full', label: '完整' }, ...(cards ? [{ value: 'cards' as const, label: '卡片' }] : [])]} /> : null,
   }
 }
 

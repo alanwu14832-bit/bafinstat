@@ -1,19 +1,21 @@
 import { useDataStore } from '../store/data'
 import { StrikeRatioCard } from '../components/charts/StrikeRatioCard'
 import { usePageFilters } from '../hooks/usePageFilters'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { BedDouble, Download, Printer } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { downloadCsv } from '../lib/csv'
 import { scopeText } from '../components/layout/FilterChips'
 import { TEAM_NAME } from '../data/seed'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useLinkedSort } from '../hooks/useLinkedSort'
 import { useOpenGame } from '../hooks/useOpenGame'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Section, SectionNav } from '../components/layout/SectionNav'
 import { Card } from '../components/ui/Card'
 import { DataTable, type Column } from '../components/ui/DataTable'
+import { StatCards } from '../components/ui/StatCards'
+import { PlayerPeek, usePlayerPeek } from '../components/ui/PlayerPeek'
 import { Tabs } from '../components/ui/Tabs'
 import { Checkbox } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
@@ -72,7 +74,6 @@ function columnsFor(view: View): Column<PitchingLine>[] {
 
 export function PitchingPage() {
   const s = useStats()
-  const navigate = useNavigate()
   const openGame = useOpenGame()
   const params = s.params
   const linked = useLinkedSort<View>(['basic', 'advanced', 'process', 'batted'], 'basic')
@@ -80,7 +81,12 @@ export function PitchingPage() {
   // a player's tile linked here (球員頁「全隊排行」): mark his row
   const { search } = useLocation()
   const hl = new URLSearchParams(search).get('hl') ?? undefined
-  const openPlayer = (d: { name: string }) => navigate(`/players?player=${encodeURIComponent(d.name)}&tab=pitching`)
+  // a row (or a name on a chart) opens 球員快看 beside the page; its 「看完整球員頁」 goes to the player
+  const peek = usePlayerPeek('pitching')
+  const [order, setOrder] = useState<string[]>([])
+  const peeked = useRef(false)
+  if (peek.name) peeked.current = true
+  const openPlayer = (d: { name: string }) => peek.open(d.name)
   // 門檻: 隊內 (IP ≥ 0.7 × games) or 大專規程 (IP ≥ 1 × games), compared in outs (data/qualify.ts)
   const [rule, setRule] = useQualRule()
   const college = rule === 'college'
@@ -171,7 +177,7 @@ export function PitchingPage() {
     return out.slice(0, 5)
   }, [s.pitchers, minOuts, college])
 
-  const tableView = useTableView()
+  const tableView = useTableView({ cards: true })
   const below = (r: PitchingLine) => (r.outs < minOuts ? <BelowMinimum gap={college ? outsGapText(r.outs, minOuts) : undefined} /> : null)
   const COMPACT: Record<View, string[]> = { basic: ['outs', 'era', 'whip', 'k'], advanced: ['outs', 'era', 'fip', 'k7'], process: ['pc', 'strikePct', 'cswPct', 'whiffPct'], batted: ['bip', 'gbPct', 'fbPct', 'hardPct'] }
   const full = withJerseyColumn(columnsFor(view))
@@ -224,7 +230,9 @@ export function PitchingPage() {
       <Card id="stats" title="投手成績" subtitle={`IP < ${minIP} 標${college ? '還差幾局' : '「未達門檻」'}，不列入領先者與圖表${gapNote}${view === 'advanced' ? `。${winNote}；投手的 RE24 正值＝比一般情況少失分` : view === 'batted' ? '。每個比率只算有記那一項的擊球，小字是 分子/分母；GB＋LD＋FB＋PU＝100%（PU 是內野飛球），Pull／Center／Oppo 用對方打者左右打加落點；BABIP 不含全壘打與觸擊' : ''}`} flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}{printButton}{qualSelect}<Checkbox label="只看達門檻" checked={qualifiedOnly} onChange={setQualifiedOnly} /></span>}>
         {/* the column set sits right on the table it changes (on a phone the table is screens below the page title) */}
         <div className="px-5 py-3 border-b border-border"><Tabs size="sm" aria-label="欄位組" value={view} onChange={setView} items={[{ value: 'basic', label: '基本' }, { value: 'advanced', label: '進階' }, { value: 'process', label: '過程指標' }, { value: 'batted', label: '擊球剖面' }]} /></div>
-        <DataTable columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'batted' ? 'bip' : 'outs', dir: 'desc' }} highlightKey={hl} onRowClick={openPlayer} dense maxHeight={480} />
+        {tableView.cards
+          ? <StatCards columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} key={`cards-${view}`} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'batted' ? 'bip' : 'outs', dir: 'desc' }} team={s.teamPitch} highlightKey={peek.name ?? hl} onRowClick={openPlayer} onOrder={setOrder} />
+          : <DataTable columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'batted' ? 'bip' : 'outs', dir: 'desc' }} highlightKey={peek.name ?? hl} scrollToHighlight={peeked.current ? 'nearest' : true} onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={480} />}
       </Card>
       <PlatoonCard id="platoon" side="pit" rows={s.pitching} />
       <SplitsCard id="splits" side="pit" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} title="情境拆分（面對的打者）" />
@@ -235,6 +243,7 @@ export function PitchingPage() {
         <LineChartCard title="ERA / WHIP 走勢" subtitle={s.summaries.length >= trendWin ? `近 ${trendWin} 場滾動${multi ? '（跨季時用 10 場，虛線是換季）' : ''}；點一下看那一場` : `目前 ${s.summaries.length} 場，為累計（滿 ${trendWin} 場後改為近 ${trendWin} 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => v.toFixed(2)} />
       </div>
       </Section>
+      <PlayerPeek tab="pitching" name={peek.name} order={order} onPick={peek.open} />
     </>
   )
 }

@@ -100,6 +100,8 @@
   --sidebar-w-collapsed: 72px;
   --topbar-h: 56px;
   --content-max: 1280px;
+  /* the height of the phone's bottom tabs where they show (index.css sets it; components/layout/BottomNav) */
+  --bottom-nav: 0px;
 
   color-scheme: light;
 }

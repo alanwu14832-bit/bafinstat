@@ -1,17 +1,18 @@
 import { useDataStore } from '../store/data'
-import { useMemo } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { Download } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { downloadCsv } from '../lib/csv'
 import { scopeText } from '../components/layout/FilterChips'
 import { TEAM_NAME } from '../data/seed'
-import { useNavigate } from 'react-router-dom'
 import { useLinkedSort } from '../hooks/useLinkedSort'
 import { PageHeader } from '../components/layout/PageHeader'
 import { SectionNav } from '../components/layout/SectionNav'
 import { Card } from '../components/ui/Card'
 import { DataTable, type Column } from '../components/ui/DataTable'
+import { StatCards } from '../components/ui/StatCards'
+import { PlayerPeek, usePlayerPeek } from '../components/ui/PlayerPeek'
 import { StatGroup, StatTile } from '../components/ui/StatTile'
 import { DemoBanner } from '../components/ui/DemoBanner'
 import { compactColumns, Inferred, tagNameColumn, useTableView, withJerseyColumn } from '../components/ui/jerseyColumn'
@@ -32,10 +33,14 @@ import { f2, f3, pct } from '../lib/fmt'
 
 export function FieldingPage() {
   const s = useStats()
-  const navigate = useNavigate()
   const linked = useLinkedSort(['all'] as const, 'all')
   const openGame = useOpenGame()
-  const openPlayer = (d: { name: string }) => navigate(`/players?player=${encodeURIComponent(d.name)}`)
+  // a row (or a name on a chart) opens 球員快看 beside the page; its 「看完整球員頁」 goes to the player
+  const peek = usePlayerPeek('fielding')
+  const [order, setOrder] = useState<string[]>([])
+  const peeked = useRef(false)
+  if (peek.name) peeked.current = true
+  const openPlayer = (d: { name: string }) => peek.open(d.name)
   const totals = useMemo(() => s.fielders.reduce((a, f) => ({ po: a.po + f.po, as: a.as + f.a, e: a.e + f.e, dp: a.dp + f.dp, pb: a.pb + f.pb, sb: a.sb + f.sb, cs: a.cs + f.cs }), { po: 0, as: 0, e: 0, dp: 0, pb: 0, sb: 0, cs: 0 }), [s.fielders])
   const tc = totals.po + totals.as + totals.e
   // 重點 / 球場圖 / 每場失誤 (數據呈現改版 A＋B, 2026-12-02)
@@ -81,7 +86,7 @@ export function FieldingPage() {
     { key: 'csPct', header: 'CS%', align: 'right', sortable: true, format: (v) => pct(v as number | null) },
   ]
 
-  const tableView = useTableView()
+  const tableView = useTableView({ cards: true })
   const inferredTag = (r: FieldingStat) => (r.inferred ? <Inferred /> : null)
   const full = withJerseyColumn(columns)
   const tableColumns = tableView.compact ? compactColumns(full, ['tc', 'e', 'fpct'], inferredTag) : tagNameColumn(full, inferredTag)
@@ -102,7 +107,9 @@ export function FieldingPage() {
         <StatTile label="捕手阻殺率" to={catchers.length ? '#catchers' : '?sort=csPct#stats'} value={totals.sb + totals.cs ? (totals.cs / (totals.sb + totals.cs)) * 100 : 0} format="pct" note={`${totals.cs} 阻殺 / ${totals.sb} 被盜`} />
       </StatGroup>
       <Card id="stats" title="守備成績" subtitle="「推定」：有比賽沒填守備紀錄，刺殺／助殺／阻殺等由打席紀錄推算" flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}</span>}>
-        <DataTable columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} onRowClick={openPlayer} dense maxHeight={480} emptyTitle="還沒有守備紀錄" emptyDescription="在總表的『守備紀錄』填入每場守備數據後匯入。" />
+        {tableView.cards
+          ? <StatCards columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} highlightKey={peek.name ?? undefined} onRowClick={openPlayer} onOrder={setOrder} emptyTitle="還沒有守備紀錄" />
+          : <DataTable columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} highlightKey={peek.name ?? undefined} scrollToHighlight="nearest" onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={480} emptyTitle="還沒有守備紀錄" emptyDescription="在總表的『守備紀錄』填入每場守備數據後匯入。" />}
       </Card>
       <div id="errors" className="scroll-mt-28 grid grid-cols-1 gap-4 md:gap-5">
         <PositionFieldCard stats={posStats} onPlayer={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} gameLabel={(id) => gameLabelOf.get(id) ?? id} />
@@ -117,6 +124,7 @@ export function FieldingPage() {
           </StatGroup>
         </Card>
       )}
+      <PlayerPeek tab="fielding" name={peek.name} order={order} onPick={peek.open} />
     </>
   )
 }

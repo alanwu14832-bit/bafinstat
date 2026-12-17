@@ -2,6 +2,7 @@ import { ARCHIVE, LIVE_BASE } from '../../config/archive'
 import { useEffect, type ReactNode } from 'react'
 import { MobileDrawer, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
+import { BottomNav } from './BottomNav'
 import { useFilterUrlSync } from './FilterChips'
 import { useSeasonDefault } from '../../hooks/useSeasonDefault'
 import { usePageViews } from '../../lib/pageViews'
@@ -11,6 +12,7 @@ import { PageTransition } from '../motion/Reveal'
 import { useDataStore } from '../../store/data'
 import { CloudOff, History } from 'lucide-react'
 import { useLiveGames } from '../../hooks/useLiveGames'
+import { cx } from '../../lib/format'
 
 export interface AppShellProps {
   children: ReactNode
@@ -31,6 +33,8 @@ export function AppShell({ children, filters }: AppShellProps) {
   const cloud = useDataStore((s) => s.cloud)
   const hasCache = useDataStore((s) => s.base.games.length > 0)
   const stale = cloud.configured && cloud.status === 'error' && hasCache
+  // 球員快看 open: a wide screen leaves the right edge to its panel (components/ui/PlayerPeek)
+  const peekOpen = useUiStore((s) => !!s.peek)
 
   // Phone: a swipe that starts on the left edge opens the drawer (10 px hysteresis, horizontal wins)
   useEffect(() => {
@@ -67,9 +71,10 @@ export function AppShell({ children, filters }: AppShellProps) {
       <LiveGamesPoller />
       <Sidebar />
       <MobileDrawer />
+      <BottomNav />
       <div className="min-w-0 flex flex-col">
         {filters === undefined ? <TopBar /> : <TopBar>{filters}</TopBar>}
-        <main id="main" tabIndex={-1} className="flex-1 min-w-0 focus:outline-none max-md:overflow-x-clip">
+        <main id="main" tabIndex={-1} className={cx('flex-1 min-w-0 focus:outline-none max-md:overflow-x-clip', peekOpen && 'xl:pr-[360px]')}>
           {ARCHIVE && (
             <div role="status" className="print:hidden max-w-[var(--content-max)] mx-auto px-4 md:px-10 pt-4 -mb-2">
               <div className="flex items-center gap-2 flex-wrap rounded-[12px] bg-[color-mix(in_srgb,var(--warning)_14%,var(--surface))] px-3 py-2 text-[13px] text-ink">
@@ -88,7 +93,7 @@ export function AppShell({ children, filters }: AppShellProps) {
               </div>
             </div>
           )}
-          <div className="max-w-[var(--content-max)] mx-auto px-4 py-6 md:px-10 md:py-10 print:max-w-none print:p-0"><PageTransition id={pathname}>{children}</PageTransition></div>
+          <div className="max-w-[var(--content-max)] mx-auto px-4 pt-6 pb-[calc(24px+var(--bottom-nav)+env(safe-area-inset-bottom))] md:px-10 md:py-10 print:max-w-none print:p-0"><PageTransition id={pathname}>{children}</PageTransition></div>
         </main>
       </div>
     </div>
