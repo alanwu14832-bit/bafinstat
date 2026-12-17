@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -9,9 +9,15 @@ import { useStats } from '../../hooks/useStats'
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { useUiStore } from '../../store/ui'
 import { peekData, type PeekData, type PeekTab } from '../../data/peek'
+import { pctTitle, type PctRow } from '../../data/playerMetrics'
+import type { PlayerPhoto } from '../../data/playerPhotos'
+import { usePlayerPhotos } from '../../hooks/usePlayerPhotos'
+import { useHistory } from '../../hooks/useHistory'
+import { FieldSlices } from '../charts/FieldSlices'
+import { PlateBadge } from './Scoreboard'
 import { paSummary, type PaCell } from '../../data/playerView'
 import { cx } from '../../lib/format'
-import { shortDate } from '../../lib/fmt'
+import { POSITION_LABEL, prInk, prMix, shortDate } from '../../lib/fmt'
 import { withViewTransition } from '../../lib/viewTransition'
 
 /** From this width the panel sits beside the page (the shell makes room: AppShell `xl:pr`); below it is a sheet. */
@@ -59,7 +65,35 @@ export function usePlayerPeek(tab: PeekTab): { name: string | null; open: (name:
 // (the squares of 球員 → 每一場的每一個打席, components/charts/PaGridCard)
 const sq = (c: PaCell) => c.kind === 'hit' ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : c.kind === 'reach' ? { background: 'var(--surface)', boxShadow: 'inset 0 0 0 2px var(--accent)', color: 'var(--accent-text)' } : { background: 'var(--surface-3)', color: 'var(--ink-2)' }
 
-function PeekBody({ data, order, onPick, onClose, docked }: { data: PeekData; order: string[]; onPick: (name: string) => void; onClose: () => void; docked: boolean }) {
+const Head = ({ children, note }: { children: ReactNode; note?: ReactNode }) => (
+  <div className="flex items-baseline justify-between gap-2">
+    <h3 className="text-[13px] font-semibold text-ink">{children}</h3>
+    {note && <span className="text-[11px] text-muted">{note}</span>}
+  </div>
+)
+
+/** 隊內百分位, the short form: the name, a track filled to the PR with the PR in a circle, the value (球員 has the full card). */
+function PctBar({ r }: { r: PctRow }) {
+  const at = r.pr === null ? 0 : Math.max(0, Math.min(100, r.pr))
+  const fill = r.small || r.pr === null ? 'var(--pr-mid)' : prMix(r.pr)
+  return (
+    <li className="grid grid-cols-[52px_minmax(0,1fr)_46px] items-center gap-2 h-7" title={pctTitle(r)}>
+      {/* (a long name gives way to its code: 每局被上壘 → WHIP) */}
+      <span className="text-[12px] text-ink-2 truncate">{r.name.length > 4 ? r.label : r.name}</span>
+      <span className="relative h-5 flex items-center">
+        <span aria-hidden className="absolute inset-x-0 h-1.5 rounded-full bg-surface-3" />
+        {r.pr !== null && <>
+          <span aria-hidden className={cx('absolute left-0 h-1.5 rounded-full', r.small && 'opacity-60')} style={{ width: `${at}%`, background: fill }} />
+          <span aria-label={`PR ${r.pr}，${pctTitle(r)}`} className={cx('absolute -translate-x-1/2 grid place-items-center size-5 rounded-full text-[10px] font-bold figure tnum', r.small && 'opacity-60')}
+            style={{ left: `clamp(10px, ${at}%, calc(100% - 10px))`, background: fill, color: r.small ? 'var(--ink)' : prInk(r.pr) }}>{r.pr}</span>
+        </>}
+      </span>
+      <span className={cx('text-right text-[13px] figure tnum', r.small ? 'text-muted' : 'text-ink font-semibold')}>{r.display}</span>
+    </li>
+  )
+}
+
+function PeekBody({ data, photo, order, onPick, onClose, docked }: { data: PeekData; photo?: PlayerPhoto; order: string[]; onPick: (name: string) => void; onClose: () => void; docked: boolean }) {
   const i = order.indexOf(data.name)
   const prev = i > 0 ? order[i - 1] : undefined, next = i >= 0 && i < order.length - 1 ? order[i + 1] : undefined
   const to = `/players?player=${encodeURIComponent(data.name)}${data.tab === 'fielding' ? '' : `&tab=${data.tab}`}`
@@ -71,66 +105,156 @@ function PeekBody({ data, order, onPick, onClose, docked }: { data: PeekData; or
     e.preventDefault()
     withViewTransition(() => navigate(to), () => !!document.getElementById('p-card'))
   }
+  const hasField = data.balls > 0
+  const badge = data.number ?? data.name.slice(0, 1)
   return (
-    <div className="relative flex flex-col gap-5 p-5 overflow-hidden">
-      {data.number && <span aria-hidden className="pointer-events-none absolute -top-7 right-10 figure font-bold leading-none text-accent opacity-[0.13] text-[150px] select-none" style={{ viewTransitionName: 'player-number' }}>{data.number}</span>}
-      <div className="relative flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="text-[12px] text-muted truncate min-h-4">{data.sub}</div>
-          <h2 className="font-display text-[26px] font-bold text-ink leading-tight truncate w-fit max-w-full" style={{ viewTransitionName: 'player-name' }}>{data.name}</h2>
-        </div>
-        <button type="button" onClick={onClose} aria-label="關閉球員摘要" className="tap-44 size-9 shrink-0 inline-flex items-center justify-center rounded-full bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink cursor-pointer"><X className="size-4" /></button>
-      </div>
-      <dl className="relative grid grid-cols-3 gap-2">
-        {data.headline.map((h, k) => (
-          <div key={h.label} className="min-w-0">
-            <dt className="text-[12px] text-muted">{h.label}</dt>
-            <dd className={cx('figure text-[30px] font-bold leading-none mt-1', k === data.headline.length - 1 && data.tab === 'batting' ? 'text-accent-text' : 'text-ink')}>{h.value}</dd>
+    <div className="relative flex flex-col">
+      {/* the head: with his photos (球員卡照片) they are the background — the photo, its dark, the cut-out player on the
+          right, a wash the words sit on, set light — and without them the team colour with his number drawn faint */}
+      <header data-photo={photo ? '' : undefined} className={cx('relative overflow-hidden flex flex-col justify-end gap-3 px-5 pb-4', photo ? 'on-photo min-h-[236px] pt-16 bg-[#141416]' : 'pt-5')}>
+        {photo ? (
+          <div aria-hidden className="pointer-events-none absolute inset-0">
+            {photo.bg && <img src={photo.bg} alt="" decoding="async" className="absolute inset-0 size-full object-cover" style={{ objectPosition: `${photo.look.bg.x}% ${photo.look.bg.y}%` }} />}
+            {photo.bg && <div className="absolute inset-0 bg-black" style={{ opacity: photo.look.bg.dim }} />}
+            {photo.fg && <img src={photo.fg} alt="" decoding="async" className="absolute bottom-0 right-0 h-[98%] w-auto max-w-none"
+              style={{ maskImage: 'linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.35) 18%, #000 42%)', WebkitMaskImage: 'linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.35) 18%, #000 42%)', filter: photo.look.fg.bright !== 1 ? `brightness(${photo.look.fg.bright})` : undefined }} />}
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgb(0 0 0 / 0.28) 0, rgb(0 0 0 / 0.12) 30%, rgb(0 0 0 / 0.62) 62%, rgb(0 0 0 / 0.86) 100%), linear-gradient(90deg, rgb(0 0 0 / 0.42) 0, transparent 62%)' }} />
           </div>
-        ))}
-      </dl>
-      {data.recent.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-[13px] font-medium text-ink">近 {data.recent.length} 場</h3>
-          {data.tab === 'batting' ? (
-            <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${data.recent.length}, minmax(0, 1fr))` }}>
-              {data.recent.map((g) => (
-                <Link key={g.id} to={`/games/${encodeURIComponent(g.id)}`} aria-label={`${shortDate(g.date)} 對 ${g.opponent}：${paSummary(g.cells ?? [])}`} title={`對 ${g.opponent}：${paSummary(g.cells ?? [])}`}
-                  className="flex flex-col items-center gap-1 py-1.5 rounded-[10px] hover:bg-surface-2 h-full">
-                  {(g.cells ?? []).slice(0, 6).map((c, k) => <span key={k} aria-hidden className="w-7 h-[18px] rounded-[4px] grid place-items-center text-[11px] font-semibold leading-none" style={sq(c)}>{c.label}</span>)}
-                  <span className="figure text-[11px] text-muted mt-auto pt-0.5">{shortDate(g.date)}</span>
-                </Link>
-              ))}
+        ) : (
+          <div aria-hidden className="pointer-events-none absolute inset-0">
+            <div className="absolute inset-0" style={{ background: 'radial-gradient(120% 110% at 100% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%)' }} />
+            {data.number && <span className="absolute -top-6 right-12 figure font-bold leading-none text-accent opacity-[0.14] text-[150px] select-none">{data.number}</span>}
+          </div>
+        )}
+        {/* (in a box of its own: .tap-44 makes the button position: relative on a touch screen) */}
+        <div className="absolute top-3 right-3 z-[1]">
+          <button type="button" onClick={onClose} aria-label="關閉球員摘要"
+            className={cx('tap-44 size-9 inline-flex items-center justify-center rounded-full cursor-pointer', photo ? 'bg-black/45 text-white hover:bg-black/60' : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink')}><X className="size-4" /></button>
+        </div>
+        <div className="relative flex items-center gap-3 min-w-0 pr-10">
+          <span className="flex shrink-0" style={{ viewTransitionName: 'player-number' }}><PlateBadge size={44} className="figure">{badge}</PlateBadge></span>
+          <div className="min-w-0">
+            <h2 className="font-display text-[26px] font-bold text-ink leading-tight truncate w-fit max-w-full" style={{ viewTransitionName: 'player-name' }}>{data.name}</h2>
+            <div className="text-[12px] text-ink-2 truncate min-h-4">{data.sub}</div>
+          </div>
+        </div>
+        <dl className="relative grid grid-cols-3 gap-2">
+          {data.headline.map((h, k) => (
+            <div key={h.label} className="min-w-0">
+              <dt className="text-[12px] text-muted">{h.label}</dt>
+              <dd className={cx('figure text-[32px] font-bold leading-none mt-1', !photo && k === data.headline.length - 1 && data.tab === 'batting' ? 'text-accent-text' : 'text-ink')}>{h.value}</dd>
             </div>
-          ) : (
+          ))}
+        </dl>
+      </header>
+
+      <div className="flex flex-col gap-5 px-5 pt-4 pb-5">
+        {data.stories.length > 0 && (
+          <ul className="grid gap-2" style={{ gridTemplateColumns: `repeat(${data.stories.length}, minmax(0, 1fr))` }} aria-label={`${data.name} 的看點`}>
+            {data.stories.map((st) => (
+              <li key={st.id} className="min-w-0 rounded-[12px] bg-accent-soft px-3 py-2.5">
+                <div className="text-[11px] font-semibold text-accent-text truncate">{st.kicker}</div>
+                {st.figure && <div className="figure text-[22px] font-bold text-ink leading-tight">{st.figure}</div>}
+                <div className="text-[11px] text-ink-2 leading-4 line-clamp-2">{st.text}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {data.recent.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <Head>近 {data.recent.length} 場</Head>
+            {data.tab === 'batting' ? (
+              <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${data.recent.length}, minmax(0, 1fr))` }}>
+                {data.recent.map((g) => {
+                  const cells = g.cells ?? [], h = cells.filter((c) => c.kind === 'hit').length
+                  return (
+                    <Link key={g.id} to={`/games/${encodeURIComponent(g.id)}`} aria-label={`${shortDate(g.date)} 對 ${g.opponent}：${paSummary(cells)}`} title={`對 ${g.opponent}：${paSummary(cells)}`}
+                      className="flex flex-col items-center gap-1 py-1.5 rounded-[10px] hover:bg-surface-2 h-full">
+                      {cells.slice(0, 6).map((c, k) => <span key={k} aria-hidden className="w-8 h-[18px] rounded-[4px] grid place-items-center text-[11px] font-semibold leading-none" style={sq(c)}>{c.label}</span>)}
+                      <span className="mt-auto pt-1 flex flex-col items-center leading-tight">
+                        <span className={cx('figure text-[12px] font-semibold', h ? 'text-ink' : 'text-muted')}>{h} 安</span>
+                        <span className="figure text-[11px] text-muted">{shortDate(g.date)}</span>
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            ) : (
+              <ul className="flex flex-col">
+                {[...data.recent].reverse().map((g) => (
+                  <li key={g.id}>
+                    <Link to={`/games/${encodeURIComponent(g.id)}`} className="flex items-center gap-2 min-h-9 px-2 -mx-2 rounded-[8px] hover:bg-surface-2 text-[13px] text-ink">
+                      <span className="figure text-muted w-10 shrink-0">{shortDate(g.date)}</span>
+                      <span className="min-w-0 flex-1 truncate">{g.opponent}</span>
+                      {(g.line ?? []).map((x) => <span key={x.label} className="shrink-0 text-[12px] text-muted"><span className="figure text-[14px] font-semibold text-ink">{x.value}</span> {x.label}</span>)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        {data.pct.length > 0 && (
+          <section className="flex flex-col gap-1.5">
+            <Head note={`和 ${data.pctAmong} 人比・100 最佳`}>隊內百分位</Head>
+            <ul className="flex flex-col">{data.pct.map((r) => <PctBar key={r.key} r={r} />)}</ul>
+          </section>
+        )}
+        {(hasField || data.splits.length > 0) && (
+          <section className="flex flex-col gap-2">
+            <Head note={hasField ? `${data.balls} 球` : undefined}>{data.tab === 'pitching' ? '被擊球落點' : '落點'}</Head>
+            <div className="flex items-center gap-4">
+              {hasField && <div className={cx('shrink-0', data.splits.length ? 'w-[168px]' : 'w-[240px] mx-auto')}><FieldSlices zones={data.zones} label={`${data.name} 的${data.tab === 'pitching' ? '被擊球' : '擊球'}落點`} /></div>}
+              {data.splits.length > 0 && (
+                <dl className="min-w-0 flex-1 flex flex-col gap-3">
+                  {data.splits.map((x) => (
+                    <div key={x.label} className="min-w-0">
+                      <dt className="text-[11px] text-muted truncate">{x.label}</dt>
+                      <dd className="figure text-[22px] font-bold text-ink leading-tight">{x.value}</dd>
+                      <dd className="text-[11px] text-muted">{x.note}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+          </section>
+        )}
+        {data.positions.length > 0 && (
+          <section className="flex flex-col gap-1.5">
+            <Head>各守位</Head>
             <ul className="flex flex-col">
-              {[...data.recent].reverse().map((g) => (
-                <li key={g.id}>
-                  <Link to={`/games/${encodeURIComponent(g.id)}`} className="flex items-center gap-2 min-h-9 px-2 -mx-2 rounded-[8px] hover:bg-surface-2 text-[13px] text-ink">
-                    <span className="figure text-muted w-10 shrink-0">{shortDate(g.date)}</span>
-                    <span className="min-w-0 flex-1 truncate">{g.opponent}</span>
-                    {(g.line ?? []).map((x) => <span key={x.label} className="shrink-0 text-[12px] text-muted"><span className="figure text-[14px] font-semibold text-ink">{x.value}</span> {x.label}</span>)}
-                  </Link>
+              {data.positions.map((x) => (
+                <li key={x.pos} className="flex items-center gap-2 min-h-8 text-[13px] border-b border-border last:border-b-0">
+                  <span className="figure font-semibold text-ink w-9 shrink-0">{x.pos}</span>
+                  <span className="min-w-0 flex-1 truncate text-ink-2">{POSITION_LABEL[x.pos] ?? ''}</span>
+                  {[[x.games, '場'], [x.chances, '次機會'], [x.errors, '失誤']].map(([n, unit]) => <span key={String(unit)} className="shrink-0 text-[12px] text-muted"><span className="figure text-[14px] font-semibold text-ink">{n}</span> {unit}</span>)}
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-      )}
-      <dl className="grid grid-cols-4 gap-2 rounded-[14px] bg-surface-2 px-2 py-3">
-        {data.facts.map((f) => (
-          <div key={f.label} className="min-w-0 text-center">
-            <dd className="figure text-[20px] font-bold text-ink leading-none">{f.value}</dd>
-            <dt className="text-[11px] text-muted mt-1 truncate">{f.label}</dt>
-          </div>
-        ))}
-      </dl>
-      <div className="flex items-center gap-2">
-        <Button variant="outline" aria-label={prev ? `上一位：${prev}` : '上一位'} disabled={!prev} onClick={() => prev && onPick(prev)} icon={<ChevronLeft />} className="size-11 px-0 shrink-0" />
-        <Button variant="primary" to={to} onClick={go} className="flex-1 min-w-0 h-11">看完整球員頁</Button>
-        <Button variant="outline" aria-label={next ? `下一位：${next}` : '下一位'} disabled={!next} onClick={() => next && onPick(next)} icon={<ChevronRight />} className="size-11 px-0 shrink-0" />
+          </section>
+        )}
+        <section className="flex flex-col gap-2">
+          <Head>累計</Head>
+          <dl className="grid grid-cols-4 gap-x-2 gap-y-3 rounded-[14px] bg-surface-2 px-2 py-3">
+            {data.facts.map((f) => (
+              <div key={f.label} className="min-w-0 text-center">
+                <dd className="figure text-[20px] font-bold text-ink leading-none">{f.value}</dd>
+                <dt className="text-[11px] text-muted mt-1 truncate">{f.label}</dt>
+              </div>
+            ))}
+          </dl>
+        </section>
       </div>
-      {docked && <div className="hidden pointer-fine:block text-[11px] text-muted text-center -mt-2">↑ ↓ 換球員・Esc 關閉</div>}
+
+      {/* the way on stays in reach however long the summary is */}
+      <div className="sticky bottom-0 z-[1] flex flex-col gap-1.5 px-5 pt-3 pb-4 bg-surface border-t border-border">
+        <div className="flex items-center gap-2">
+          <Button variant="outline" aria-label={prev ? `上一位：${prev}` : '上一位'} disabled={!prev} onClick={() => prev && onPick(prev)} icon={<ChevronLeft />} className="size-11 px-0 shrink-0" />
+          <Button variant="primary" to={to} onClick={go} className="flex-1 min-w-0 h-11">看完整球員頁</Button>
+          <Button variant="outline" aria-label={next ? `下一位：${next}` : '下一位'} disabled={!next} onClick={() => next && onPick(next)} icon={<ChevronRight />} className="size-11 px-0 shrink-0" />
+        </div>
+        {docked && <div className="hidden pointer-fine:block text-[11px] text-muted text-center">↑ ↓ 換球員・Esc 關閉</div>}
+      </div>
     </div>
   )
 }
@@ -147,7 +271,10 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   const s = useStats()
   const docked = useMediaQuery(PEEK_DOCKED)
   const reduced = usePrefersReducedMotion()
-  const data = useMemo(() => (name ? peekData(s, name, tab) : null), [s, name, tab])
+  const history = useHistory()
+  const data = useMemo(() => (name ? peekData({ ...s, history }, name, tab) : null), [s, history, name, tab])
+  // 球員卡照片: where he has any, they are the summary's head
+  const photo = usePlayerPhotos().photos.get(name ?? '')
   const box = useRef<HTMLDivElement>(null)
   // a player the filter no longer has: close
   useEffect(() => { if (name && !data) onPick(null) }, [name, data, onPick])
@@ -196,7 +323,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   const close = () => onPick(null)
   const body = data ? (
     <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
-      <PeekBody data={data} order={order} onPick={onPick} onClose={close} docked={docked} />
+      <PeekBody data={data} photo={photo} order={order} onPick={onPick} onClose={close} docked={docked} />
     </motion.div>
   ) : null
 
@@ -213,7 +340,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
         <motion.aside key="peek" ref={box} tabIndex={-1} aria-label={`${data.name} 的摘要`} data-testid="player-peek"
           initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28, y: startY, scale: 0.97 }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
           transition={reduced ? { duration: 0.12 } : { type: 'spring', visualDuration: 0.28, bounce: 0.12 }}
-          className="print:hidden fixed z-20 right-4 top-[72px] w-[344px] max-h-[calc(100vh-88px)] overflow-y-auto rounded-[var(--radius)] bg-surface shadow-[var(--shadow-hover)] outline-none [overscroll-behavior:contain]">
+          className="print:hidden fixed z-20 right-4 top-[72px] w-[380px] max-h-[calc(100vh-88px)] overflow-y-auto rounded-[var(--radius)] bg-surface shadow-[var(--shadow-hover)] outline-none [overscroll-behavior:contain]">
           {body}
         </motion.aside>
       )}

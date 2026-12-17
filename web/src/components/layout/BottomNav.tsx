@@ -18,11 +18,12 @@ export const DATA_PAGES = [
 export const dataPageOf = (pathname: string): string | null => (pathname === '/' ? '/' : DATA_PAGES.find((p) => p.to !== '/' && pathname === p.to)?.to ?? null)
 
 type TabKey = 'live' | 'games' | 'players' | 'data' | 'more'
+// (the order is the user's, 2026-12-17: the numbers first, then the people, then the games)
 const TABS: Array<{ key: TabKey; label: string; to?: string; icon: NavIcon }> = [
+  { key: 'data', label: '數據', to: '/', icon: BarChart3 },
+  { key: 'players', label: '球員', to: '/players', icon: IconJersey },
   { key: 'live', label: '即時', to: '/live', icon: Radio },
   { key: 'games', label: '比賽', to: '/games', icon: IconScoreboard },
-  { key: 'players', label: '球員', to: '/players', icon: IconJersey },
-  { key: 'data', label: '數據', to: '/', icon: BarChart3 },
   { key: 'more', label: '更多', icon: Ellipsis },
 ]
 export function tabOf(pathname: string): TabKey {
@@ -36,7 +37,7 @@ export function tabOf(pathname: string): TabKey {
 export const hasBottomNav = (pathname: string) => !pathname.startsWith('/record') && !pathname.startsWith('/print')
 
 /**
- * 手機底部分頁 (2026-12-17, design C): 即時・比賽・球員・數據・更多, under the thumb on a phone (below md). 更多 opens the
+ * 手機底部分頁 (2026-12-17, design C): 數據・球員・即時・比賽・更多, under the thumb on a phone (below md). 更多 opens the
  * full menu (the drawer the ☰ button used to open, which the top bar no longer shows at this width). The bar is the same
  * glass as the top bar (index.css `.glass`) and its lit pill slides from tab to tab; `data-bottom-nav` tells index.css to keep the page's end and the toasts clear of it (--bottom-nav).
  */
