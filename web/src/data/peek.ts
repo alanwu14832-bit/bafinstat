@@ -37,6 +37,8 @@ export interface PeekData {
   stories: Story[]
   /** 隊內百分位 of the rates that say the most, and how many teammates they are measured among */
   pct: PctRow[]; pctAmong: number
+  /** no percentile under the pool's minimum (PCT_POOL_MIN): what he has and what it takes (the user's list, item 1) */
+  pctNote?: string
   /** where his batted balls went (投球: the balls hit off him), by slice of the field; `balls` = how many have a 落點 */
   zones: Record<FieldZone, number>; balls: number
   /** 打擊: his OPS against left- and right-handed pitchers (only when both have plate appearances) */
@@ -92,7 +94,9 @@ export function peekData(s: PeekSource, name: string, tab: PeekTab): PeekData | 
         { label: '得分', value: String(b.r) }, { label: '保送', value: String(b.bb) }, { label: '三振', value: String(b.so) }, { label: '盜壘', value: String(b.sb) },
       ],
       recent,
-      pct: percentileRows(b, pool, BAT_PCT.filter((m) => PEEK_BAT_PCT.includes(m.key))), pctAmong: pool.length,
+      ...(b.pa >= PCT_POOL_MIN.bat
+        ? { pct: percentileRows(b, pool, BAT_PCT.filter((m) => PEEK_BAT_PCT.includes(m.key))), pctAmong: pool.length }
+        : { pctNote: `樣本還小：${b.pa} 打席，滿 ${PCT_POOL_MIN.bat} 打席才排` }),
       splits: L && R && L.pa > 0 && R.pa > 0 ? [{ label: '對左投 OPS', value: f3(L.ops), note: `${L.pa} 打席` }, { label: '對右投 OPS', value: f3(R.ops), note: `${R.pa} 打席` }] : [],
     }
   }
@@ -114,7 +118,9 @@ export function peekData(s: PeekSource, name: string, tab: PeekTab): PeekData | 
         { label: '被安打', value: String(p.h) }, { label: '保送', value: String(p.bb) }, { label: '用球數', value: String(p.pc) }, { label: '好球率', value: pct0(p.strikePct) },
       ],
       recent,
-      pct: percentileRows(p, pool, PIT_PCT.filter((m) => PEEK_PIT_PCT.includes(m.key))), pctAmong: pool.length,
+      ...(p.bf >= PCT_POOL_MIN.pit
+        ? { pct: percentileRows(p, pool, PIT_PCT.filter((m) => PEEK_PIT_PCT.includes(m.key))), pctAmong: pool.length }
+        : { pctNote: `樣本還小：面對 ${p.bf} 位打者，滿 ${PCT_POOL_MIN.pit} 位才排` }),
     }
   }
   const f = s.fielders.find((x) => x.name === name)

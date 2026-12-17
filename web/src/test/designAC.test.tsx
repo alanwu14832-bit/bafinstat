@@ -96,7 +96,8 @@ describe('球員快看 on the 打擊 page', () => {
     expect(rows.length).toBeGreaterThan(2)
     const name = rows[1].dataset.rowKey!
     fireEvent.click(rows[1])
-    expect(screen.getByTestId('where').textContent).toBe('/batting')
+    // the page stays; the open summary is in the address (?peek=)
+    expect(screen.getByTestId('where').textContent).toBe(`/batting?peek=${encodeURIComponent(name)}`)
     const dialog = screen.getByRole('dialog', { name: `${name} 的摘要` })
     expect(within(dialog).getByRole('heading', { name })).toBeInTheDocument()
     expect(document.querySelector('#stats tr[data-highlight]')?.getAttribute('data-row-key')).toBe(name)
@@ -142,8 +143,8 @@ describe('手機底部分頁', () => {
   it('five tabs, the current one marked; 更多 opens the menu', () => {
     render(<MemoryRouter initialEntries={['/pitching']}><BottomNav /></MemoryRouter>)
     const nav = screen.getByRole('navigation', { name: '主要分頁' })
-    // the user's order (2026-12-17): the numbers, the people, then the games
-    expect([...nav.querySelectorAll('a, button')].map((a) => a.textContent)).toEqual(['數據', '球員', '即時', '比賽', '更多'])
+    // the user's order (2026-12-17): the numbers, the people, then the games; 紀錄 for a 紀錄員 (this site with no cloud is one)
+    expect([...nav.querySelectorAll('a, button')].map((a) => a.textContent)).toEqual(['數據', '球員', '即時', '比賽', '紀錄', '更多'])
     expect(within(nav).getByRole('link', { name: '數據' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: '球員' })).not.toHaveAttribute('aria-current')
     fireEvent.click(within(nav).getByRole('button', { name: '更多' }))
@@ -181,7 +182,9 @@ describe('卡片 view of a stats table', () => {
     const cards = () => [...document.querySelectorAll<HTMLElement>('[data-row-key]')].map((c) => c.dataset.rowKey)
     expect(cards()).toEqual(['乙', '甲', '丙'])
     expect(onOrder).toHaveBeenLastCalledWith(['乙', '甲', '丙'])
-    expect(screen.getByText(/全隊 OPS/)).toHaveTextContent('全隊 OPS .700')
+    // the team's line is the 球隊合計 card at the end (since the user's list, item 10), the dashed mark named on it
+    expect(screen.getByTestId('team-card')).toHaveTextContent('.700')
+    expect(screen.getByTestId('team-card')).toHaveTextContent('虛線是全隊 OPS')
     // a rate's team number is marked on every bar that is drawn; a count's (the sum of them all) is not
     const marks = () => document.querySelectorAll('ol .border-dashed').length
     expect(marks()).toBe(2)

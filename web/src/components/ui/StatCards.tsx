@@ -63,6 +63,8 @@ export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSo
   const teamMark = teamValue !== null && teamValue >= 0 && teamValue <= best + 1e-9 ? teamValue : null
   const top = best * 1.08
   const show = (c: Column<Row>, r: Row) => (c.format ? c.format(get(r, c.key) as Row[keyof Row], r) : String(get(r, c.key) ?? ''))
+  // (the team line may not have every column: a blank, not a broken card)
+  const showTeam = (c: Column<Row>) => (get(team as Row, c.key) === undefined ? '—' : show(c, team as Row))
 
   // (a long list stays still: forty cards all moving is noise, and work for a phone)
   const moves = !reduced && sorted.length <= MOVING_CARDS
@@ -117,10 +119,27 @@ export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSo
           })}
         </ol>
       )}
-      {sortCol && teamValue !== null && (
-        <div className="flex items-center justify-center gap-1.5 text-[12px] text-muted">
-          {teamMark !== null && <span aria-hidden className="h-3 border-l-2 border-dashed border-ink-2" />}
-          全隊 {String(sortCol.header)} <span className="figure text-ink-2">{sortCol.format ? sortCol.format(teamLine?.[sortKey] as Row[keyof Row], team as Row) : String(teamValue)}</span>
+      {/* 球隊合計, as the table's last row (the user's list, item 10): the same numbers, and the dashed mark explained */}
+      {team && sorted.length > 0 && (
+        <div data-testid="team-card" className="flex flex-col gap-2 rounded-[16px] px-3.5 py-3 bg-surface-3/60 ring-1 ring-[var(--border)]">
+          <span className="flex items-start gap-2.5">
+            <span aria-hidden className="w-5 shrink-0" />
+            <span className="min-w-0 flex-1 text-[15px] font-semibold text-ink">球隊合計</span>
+            {sample && <span className="shrink-0 text-[12px] text-muted pt-0.5"><span className="figure text-ink-2">{showTeam(sample)}</span> {String(sample.header)}</span>}
+          </span>
+          <span className="grid gap-1.5 pl-[30px]" style={{ gridTemplateColumns: `repeat(${Math.max(1, figures.length)}, minmax(0, 1fr))` }}>
+            {figures.map((c) => (
+              <span key={c.key} className="min-w-0 flex flex-col">
+                <span className="text-[11px] text-muted truncate">{String(c.header)}</span>
+                <span className={cx('figure text-[22px] font-bold leading-tight', c.key === sortKey ? 'text-accent-text' : 'text-ink')}>{showTeam(c)}</span>
+              </span>
+            ))}
+          </span>
+          {teamMark !== null && sortCol && (
+            <span className="flex items-center gap-1.5 pl-[30px] text-[12px] text-muted">
+              <span aria-hidden className="h-3 border-l-2 border-dashed border-ink-2" />虛線是全隊 {String(sortCol.header)}
+            </span>
+          )}
         </div>
       )}
     </div>

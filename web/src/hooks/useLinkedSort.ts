@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 
 /**
@@ -30,7 +30,11 @@ export function useLinkedSort<V extends string>(views: readonly V[], fallback: V
     requestAnimationFrame(() => el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }))
   }, [location.key, location.hash])
 
-  // Every click on a tile is a new navigation, so the table re-sorts even when the URL is unchanged.
-  const tableKey = `${view}-${sortKey ? `${sortKey}-${dir}-${location.key}` : ''}`
+  // Every click on a tile is a new navigation, so the table re-sorts even when the URL is unchanged. Opening or closing
+  // 球員快看 (?peek=, a history entry of its own) is not: the table keeps the order the reader gave it.
+  const peek = params.get('peek')
+  const nav = useRef({ key: location.key, peek })
+  if (nav.current.key !== location.key) nav.current = nav.current.peek === peek ? { key: location.key, peek } : { ...nav.current, peek }
+  const tableKey = `${view}-${sortKey ? `${sortKey}-${dir}-${nav.current.key}` : ''}`
   return { view, setView, sortKey, dir, tableKey }
 }

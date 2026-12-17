@@ -12,7 +12,7 @@ import { SectionNav } from '../components/layout/SectionNav'
 import { Card } from '../components/ui/Card'
 import { DataTable, type Column } from '../components/ui/DataTable'
 import { StatCards } from '../components/ui/StatCards'
-import { PlayerPeek, usePlayerPeek } from '../components/ui/PlayerPeek'
+import { PlayerPeek, usePeekNarrow, usePlayerPeek } from '../components/ui/PlayerPeek'
 import { StatGroup, StatTile } from '../components/ui/StatTile'
 import { DemoBanner } from '../components/ui/DemoBanner'
 import { compactColumns, Inferred, tagNameColumn, useTableView, withJerseyColumn } from '../components/ui/jerseyColumn'
@@ -89,7 +89,9 @@ export function FieldingPage() {
   const tableView = useTableView({ cards: true })
   const inferredTag = (r: FieldingStat) => (r.inferred ? <Inferred /> : null)
   const full = withJerseyColumn(columns)
-  const tableColumns = tableView.compact ? compactColumns(full, ['tc', 'e', 'fpct'], inferredTag) : tagNameColumn(full, inferredTag)
+  // beside an open, docked 球員快看 the table is narrower: the columns people look up
+  const narrow = usePeekNarrow(peek.name)
+  const tableColumns = tableView.compact ? compactColumns(full, ['tc', 'e', 'fpct'], inferredTag) : narrow ? compactColumns(full, ['g', 'innings', 'tc', 'po', 'a', 'e', 'dp', 'fpct'], inferredTag) : tagNameColumn(full, inferredTag)
   // 匯出 CSV: the full table of this tab (every column), with what it covers on top
   const csvFilters = usePageFilters()
   const csvButton = <Button size="sm" variant="ghost" icon={<Download />} title="把目前的表格（全部欄位）下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`守備成績.csv`, full, withNumbers(s.fielders, s.dataset.roster), [`${TEAM_NAME} 守備成績`, scopeText(csvFilters, s.games), `標「推定」者有比賽未填守備紀錄，數字由打席紀錄推算`, `來源：${window.location.href}`])}>CSV</Button>
@@ -108,7 +110,7 @@ export function FieldingPage() {
       </StatGroup>
       <Card id="stats" title="守備成績" subtitle="「推定」：有比賽沒填守備紀錄，刺殺／助殺／阻殺等由打席紀錄推算" flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}</span>}>
         {tableView.cards
-          ? <StatCards columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} highlightKey={peek.name ?? undefined} onRowClick={openPlayer} onOrder={setOrder} emptyTitle="還沒有守備紀錄" />
+          ? <StatCards columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} team={{ name: '球隊合計', tc, e: totals.e, fpct: tc ? (totals.po + totals.as) / tc : null }} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} highlightKey={peek.name ?? undefined} onRowClick={openPlayer} onOrder={setOrder} emptyTitle="還沒有守備紀錄" />
           : <DataTable columns={tableColumns} rows={withNumbers(s.fielders, s.dataset.roster)} rowKey={(r) => r.name} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columns.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc', dir: 'desc' }} highlightKey={peek.name ?? undefined} scrollToHighlight="nearest" onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={480} emptyTitle="還沒有守備紀錄" emptyDescription="在總表的『守備紀錄』填入每場守備數據後匯入。" />}
       </Card>
       <div id="errors" className="scroll-mt-28 grid grid-cols-1 gap-4 md:gap-5">

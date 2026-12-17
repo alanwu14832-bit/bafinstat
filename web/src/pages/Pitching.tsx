@@ -15,7 +15,7 @@ import { Section, SectionNav } from '../components/layout/SectionNav'
 import { Card } from '../components/ui/Card'
 import { DataTable, type Column } from '../components/ui/DataTable'
 import { StatCards } from '../components/ui/StatCards'
-import { PlayerPeek, usePlayerPeek } from '../components/ui/PlayerPeek'
+import { PlayerPeek, usePeekNarrow, usePlayerPeek } from '../components/ui/PlayerPeek'
 import { Tabs } from '../components/ui/Tabs'
 import { Checkbox } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
@@ -181,7 +181,10 @@ export function PitchingPage() {
   const below = (r: PitchingLine) => (r.outs < minOuts ? <BelowMinimum gap={college ? outsGapText(r.outs, minOuts) : undefined} /> : null)
   const COMPACT: Record<View, string[]> = { basic: ['outs', 'era', 'whip', 'k'], advanced: ['outs', 'era', 'fip', 'k7'], process: ['pc', 'strikePct', 'cswPct', 'whiffPct'], batted: ['bip', 'gbPct', 'fbPct', 'hardPct'] }
   const full = withJerseyColumn(columnsFor(view))
-  const tableColumns = tableView.compact ? compactColumns(full, COMPACT[view], below) : tagNameColumn(full, below)
+  // beside an open, docked 球員快看 the table is narrower: the columns people look up, not all twenty
+  const NARROW: Record<View, string[]> = { basic: ['outs', 'era', 'whip', 'k', 'bb', 'h', 'r', 'er'], advanced: ['outs', 'era', 'fip', 'whip', 'k7', 'kPct', 'bbPct', 'oppAvg'], process: ['pc', 'strikePct', 'fStrikePct', 'cswPct', 'whiffPct', 'pPerIP'], batted: ['bip', 'gbPct', 'fbPct', 'ldPct', 'hardPct'] }
+  const narrow = usePeekNarrow(peek.name)
+  const tableColumns = tableView.compact ? compactColumns(full, COMPACT[view], below) : narrow ? compactColumns(full, NARROW[view], below) : tagNameColumn(full, below)
   // 匯出 CSV: the full table of this tab (every column), with what it covers on top
   const csvFilters = usePageFilters()
   const csvButton = <Button size="sm" variant="ghost" icon={<Download />} title="把目前的表格（全部欄位）下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`投手成績.csv`, full, withNumbers(rows, s.dataset.roster), [`${TEAM_NAME} 投手成績`, scopeText(csvFilters, s.games), `ERA、FIP 以每場 ${params.inningsPerGame} 局換算；FIP 常數 ${params.fipConstant.toFixed(3)}；未達門檻（${college ? '大專規程' : '隊內'}）：IP < ${minIP}`, winNote, `來源：${window.location.href}`])}>CSV</Button>
