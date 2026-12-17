@@ -61,7 +61,8 @@ export function FilterBar({ className, layout = 'row', keys = ALL_FILTERS }: Fil
   const seasonFrom = useDataStore((s) => s.seasonFrom)
   const opts = useFilterOptions()
   const on = new Set(keys)
-  const isDefault = activeFilterCount(maskFilters(filters, keys), on.has('period') ? seasonFrom : '') === 0
+  const active = activeFilterCount(maskFilters(filters, keys), on.has('period') ? seasonFrom : '')
+  const isDefault = active === 0
   // 重設: only what this page offers (a 守位 picked on 打擊 stays for 打擊); the period goes back to 本季 where that is the default
   const resetShown = () => setFilters(Object.fromEntries(Object.entries(maskFilters({ ...DEFAULT_FILTERS, from: seasonFrom }, ALL_FILTERS)).filter(([k]) => on.has((k === 'from' || k === 'to' ? 'period' : k) as FilterKey))) as Partial<Filters>)
   void resetFilters
@@ -137,7 +138,8 @@ export function FilterBar({ className, layout = 'row', keys = ALL_FILTERS }: Fil
       </>}
       {rowSelects}
       {/* (an icon only: with a word it would push the row past the room it has and into the 篩選 button) */}
-      {!isDefault && <Button variant="ghost" size="sm" icon={<RotateCcw />} onClick={resetShown} aria-label="重設篩選" title="重設篩選" className="px-2" />}
+      {/* (the count of filters in force rides on it: 「↺ 2」) */}
+      {!isDefault && <Button variant="ghost" size="sm" icon={<RotateCcw />} onClick={resetShown} aria-label={`重設篩選（${active} 項生效）`} title={`重設篩選（${active} 項生效）`} className="px-2"><span className="tnum text-[12px]">{active}</span></Button>}
     </div>
   )
 }

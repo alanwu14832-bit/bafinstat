@@ -505,6 +505,27 @@ A database change needs a migration in both repos, and the user must run it in b
   stylesheet, `linkPreviewFonts`). The 王漢宗 files (隸書, 勘亭流, 綜藝體; the backup's 魏碑 is the simplified one and draws 臺灣擊
   as 台湾击, so none) wait for a public font repo: `FONT_FILES` '' hides them; 顏楷 keeps `YANKAI_URL` and stays with the posters.
 
+- 球員快看＋手機底部分頁 (2026-12-17, designs A＋C, the user's pick 「先做A/C」 from a canvas of three drawn with the
+  ui-ux-pro-max plugin; all three sites; the look stays the site's own — the plugin's blue / Fira Code palette was not taken):
+  A — a row (or a name on a chart) on 打擊／投球／守備 no longer leaves the page: `usePlayerPeek(tab)` + `<PlayerPeek>`
+  (components/ui/PlayerPeek.tsx; the player open is `peek` in store/ui) show `data/peek.ts` `peekData` — three main numbers,
+  four counts, his last 5 games (打擊: a square a plate appearance; 投球: 局／失分／三振 a game), 看完整球員頁, 上一位／下一位
+  in the table's own order (`DataTable onOrder`, rows carry `data-row-key`). From 1280 px (`PEEK_DOCKED`) it is a panel fixed on
+  the right, not modal: the shell gives it room (`xl:pr-[360px]` on main), the picked row is held where it was on the screen
+  while the page settles (charts above re-measure a frame later), ↑ ↓ step and Esc closes while the focus is on the panel or
+  a row, the table scrolls only inside itself (`scrollToHighlight="nearest"`). Below 1280 it is the site's `Sheet` (bottom
+  sheet on a phone, a dialog on a tablet). The filter row's 重設 carries the count of filters in force (「↺ 2」).
+  C — below md the site has bottom tabs (components/layout/BottomNav.tsx: 即時・比賽・球員・數據・更多; 更多 opens the
+  drawer, so the ☰ is hidden there; no tabs on 紀錄比賽 and print pages: `hasBottomNav`), frosted like the top bar and plain
+  under `prefers-reduced-transparency`; `--bottom-nav` (tokens.css, set in index.css while `[data-bottom-nav]` is on the page)
+  keeps the page's end and the toasts clear of it. On 總覽／打擊／投球／守備 the top bar shows `DataSwitch` (the four as
+  links) instead of the page's name — not a second sticky row, so SectionNav's offsets stand. The stats tables' phone toggle
+  gains 卡片 (`useTableView({ cards: true })`, `components/ui/StatCards.tsx`: place, name, sample, the 精簡 columns large,
+  a bar of the sorted number with the team's as a dashed mark, a 排序 dropdown; tables that cannot be cards read the stored
+  choice as 精簡). The 球員 card swipes sideways for the next / previous player (`hooks/useSwipeStep`: not from the left
+  edge — that opens the menu —, not on a row that scrolls sideways) and shows 「3 / 23」 between the arrows.
+  Not built: B (every chart against a reference line, 百分位 cell colours). `src/test/designAC.test.tsx`.
+
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;
   binding by the admin's `admin_bind_editor`, a 邀請碼 or an email code — `supabase/migrations/2026-10-08_security.sql`),

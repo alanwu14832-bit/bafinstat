@@ -18,7 +18,7 @@ export function Toast({ toast, onDone, ms = 4500, placement = 'bottom' }: { toas
     return () => window.clearTimeout(t)
   }, [toast, ms, onDone])
   return createPortal(
-    <div className={`pointer-events-none fixed inset-x-0 z-[80] flex justify-center px-4 ${placement === 'top' ? 'top-[calc(8px+env(safe-area-inset-top))]' : 'bottom-[calc(16px+env(safe-area-inset-bottom))]'}`} aria-live="polite" role="status">
+    <div className={`pointer-events-none fixed inset-x-0 z-[80] flex justify-center px-4 ${placement === 'top' ? 'top-[calc(8px+env(safe-area-inset-top))]' : 'bottom-[calc(16px+var(--bottom-nav,0px)+env(safe-area-inset-bottom))]'}`} aria-live="polite" role="status">
       <AnimatePresence mode="popLayout">
         {toast && (
           <motion.div key={toast.id} layout initial={reduced ? { opacity: 0 } : { opacity: 0, y: placement === "top" ? -16 : 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: placement === "top" ? -8 : 8, scale: 0.98 }}

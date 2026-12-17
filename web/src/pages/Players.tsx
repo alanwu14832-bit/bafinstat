@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { useSearchParams } from 'react-router-dom'
+import { useSwipeStep } from '../hooks/useSwipeStep'
 import { useOpenGame } from '../hooks/useOpenGame'
 import { median, previousSeason, sameGroup } from '../data/radar'
 import { SEASON_START, seasonHeader } from '../data/seasons'
@@ -493,6 +494,8 @@ export function PlayersPage() {
     setOpen(false)
   }
   const step = (d: number) => { const n = names[(index + d + names.length) % names.length]; if (n) choose(n) }
+  const swipeBox = useRef<HTMLDivElement>(null)
+  useSwipeStep(swipeBox, step, names.length > 1 && !open)
   // 報名名單 of the tournament picked in the 杯賽 filter, for the years the filtered games are in (every year when no game
   // matches yet). null = no filter or no list, and then the panel shows nothing extra.
   const registered = useMemo(() => {
@@ -525,6 +528,8 @@ export function PlayersPage() {
 
       {/* 球員卡: the player as the page's main character (jersey number, name, the three numbers that matter, his
           看點), with the homepage hero's glow. The name is the switcher: tap it to pick someone else. */}
+      {/* a phone: swipe the card sideways for the next / previous player (hooks/useSwipeStep) */}
+      <div ref={swipeBox} className="min-w-0">
       <Card id="p-card" className="overflow-hidden relative" bodyClassName="p-0">
         {!photo && <PlayerBackdrop number={player?.number} />}
         {/* with photos they fill the whole card (滿版, 2026-12-05) and the words over them are set light */}
@@ -584,6 +589,7 @@ export function PlayersPage() {
               {player && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張成績圖，分享到 Instagram 限時動態（單場或本季）">限動</Button>}
               {player && (bat || pit) && <Button variant="ghost" size="sm" icon={<Download />} onClick={sharePlayer} title="下載這位球員的成績卡（PNG），標明期間與樣本">成績卡</Button>}
               <Button variant="ghost" aria-label="上一位" className="size-10 pointer-fine:size-9" icon={<ChevronLeft />} onClick={() => step(-1)} disabled={names.length < 2} />
+              {index >= 0 && names.length > 1 && <span aria-label={`第 ${index + 1} 位，共 ${names.length} 位`} className="figure text-[12px] text-muted whitespace-nowrap -mx-0.5">{index + 1} / {names.length}</span>}
               <Button variant="ghost" aria-label="下一位" className="size-10 pointer-fine:size-9" icon={<ChevronRight />} onClick={() => step(1)} disabled={names.length < 2} />
             </div>
           </div>
@@ -605,6 +611,7 @@ export function PlayersPage() {
             {canEdit && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => { setEditingRoster(true); setOpen(false) }}>編輯名單</Button>}
           </>} />
       </Card>
+      </div>
 
       {editingRoster && (
         <Card title="編輯球員名單" subtitle="背號、姓名、守位、慣用手、狀態；儲存後全站更新">

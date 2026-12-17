@@ -343,3 +343,12 @@ html.record-large .record-zoom { zoom: 1.2; }
   }
 }
 
+/* 手機底部分頁 (components/layout/BottomNav): while the bar is on the page, the page's end and the toasts keep clear of it */
+@media (max-width: 767px) {
+  :root:has([data-bottom-nav]) { --bottom-nav: 61px; }
+}
+@media print { :root { --bottom-nav: 0px !important; } }
+/* (a device asked for less see-through: the bar is plain) */
+@media (prefers-reduced-transparency: reduce) {
+  [data-bottom-nav] { background: var(--bg) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}

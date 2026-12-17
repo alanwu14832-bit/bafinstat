@@ -1,16 +1,18 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { Download, Printer } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { downloadCsv } from '../lib/csv'
 import { scopeText } from '../components/layout/FilterChips'
 import { TEAM_NAME } from '../data/seed'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useLinkedSort } from '../hooks/useLinkedSort'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Section, SectionNav } from '../components/layout/SectionNav'
 import { Card } from '../components/ui/Card'
 import { DataTable, type Column } from '../components/ui/DataTable'
+import { StatCards } from '../components/ui/StatCards'
+import { PlayerPeek, usePlayerPeek } from '../components/ui/PlayerPeek'
 import { Tabs } from '../components/ui/Tabs'
 import { Checkbox } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
@@ -70,13 +72,17 @@ function columnsFor(view: View): Column<BattingLine>[] {
 
 export function BattingPage() {
   const s = useStats()
-  const navigate = useNavigate()
   const linked = useLinkedSort<View>(['basic', 'advanced', 'process', 'batted'], 'basic')
   const { view, setView } = linked
   // a player's tile linked here (球員頁「全隊排行」): mark his row
   const { search } = useLocation()
   const hl = new URLSearchParams(search).get('hl') ?? undefined
-  const openPlayer = (d: { name: string }) => navigate(`/players?player=${encodeURIComponent(d.name)}&tab=batting`)
+  // a row (or a name on a chart) opens 球員快看 beside the page; its 「看完整球員頁」 goes to the player
+  const peek = usePlayerPeek('batting')
+  const [order, setOrder] = useState<string[]>([])
+  const peeked = useRef(false)
+  if (peek.name) peeked.current = true
+  const openPlayer = (d: { name: string }) => peek.open(d.name)
   const [qualifiedOnly, setQualifiedOnly] = useState(false)
   const [rule, setRule] = useQualRule()
   const college = rule === 'college'
@@ -163,7 +169,7 @@ export function BattingPage() {
   }, [s.batters, minPA, college])
 
   // phones: 精簡 shows the name and four columns of the tab being read; 完整 is the whole table
-  const tableView = useTableView()
+  const tableView = useTableView({ cards: true })
   const below = (r: BattingLine) => (r.pa < minPA ? <BelowMinimum gap={college ? paGapText(r.pa, minPA) : undefined} /> : null)
   const COMPACT: Record<View, string[]> = { basic: ['pa', 'avg', 'obp', 'ops'], advanced: ['pa', 'ops', 'wrcPlus', 'woba'], process: ['pa', 'whiffPct', 'hardPct', 'gbPct'], batted: ['bip', 'gbPct', 'fbPct', 'hardPct'] }
   const full = withJerseyColumn(columnsFor(view))
@@ -215,7 +221,9 @@ export function BattingPage() {
       <Card id="stats" title="打擊成績" subtitle={`OPS+、wRC+ 以目前篩選範圍的全隊為 100${minPA > 1 ? `；PA < ${minPA} 標${college ? '還差幾個打席' : '「未達門檻」'}，不列入打擊率、OPS 領先者` : '；率值旁的小字是分子／分母，樣本少時請一起看'}${view === 'advanced' ? `。${winNote}` : view === 'batted' ? '。每個比率只算有記那一項的擊球，小字是 分子/分母；GB＋LD＋FB＋PU＝100%（PU 是內野飛球），Pull／Center／Oppo 用球員名單的打擊慣用加落點；BABIP 不含全壘打與觸擊' : ''}`} flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}{printButton}{qualSelect}<Checkbox label="只看達門檻" checked={qualifiedOnly} onChange={setQualifiedOnly} /></span>}>
         {/* the column set sits right on the table it changes (on a phone the table is screens below the page title) */}
         <div className="px-5 py-3 border-b border-border"><Tabs size="sm" aria-label="欄位組" value={view} onChange={setView} items={[{ value: 'basic', label: '基本' }, { value: 'advanced', label: '進階' }, { value: 'process', label: '過程指標' }, { value: 'batted', label: '擊球剖面' }]} /></div>
-        <DataTable columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'process' ? 'pa' : view === 'batted' ? 'bip' : 'ops', dir: 'desc' }} highlightKey={hl} onRowClick={openPlayer} dense maxHeight={520} />
+        {tableView.cards
+          ? <StatCards columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} key={`cards-${view}`} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'process' ? 'pa' : view === 'batted' ? 'bip' : 'ops', dir: 'desc' }} team={{ ...s.team, wpa: teamWin.wpa, re24: teamWin.re24 }} highlightKey={peek.name ?? hl} onRowClick={openPlayer} onOrder={setOrder} />
+          : <DataTable columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'process' ? 'pa' : view === 'batted' ? 'bip' : 'ops', dir: 'desc' }} highlightKey={peek.name ?? hl} scrollToHighlight={peeked.current ? 'nearest' : true} onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={520} />}
       </Card>
       <PlatoonCard id="platoon" side="bat" rows={s.batting} />
       <SplitsCard id="splits" side="bat" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} perPlayer={!!splitWho} />
@@ -230,6 +238,7 @@ export function BattingPage() {
         <BarChartCard title="選球紀律" subtitle={`三振率 K% 與保送率 BB%，打席多的在上面（${chartNote}，前 12 名）；名字下面是打席數`} emptyText="還沒有打者打滿 5 個打席" data={discipline} onBarClick={openPlayer} series={[{ key: 'K%', label: 'K%', color: 'var(--series-2)' }, { key: 'BB%', label: 'BB%', color: 'var(--series-1)' }]} layout="horizontal" showLabels xSubKey="pa" categoryWidth={64} formatValue={(v) => `${v.toFixed(1)}%`} />
       </div>
       </Section>
+      <PlayerPeek tab="batting" name={peek.name} order={order} onPick={peek.open} />
     </>
   )
 }

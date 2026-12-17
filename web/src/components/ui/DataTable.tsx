@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { cx } from '../../lib/format'
 import { EmptyState } from './EmptyState'
@@ -39,8 +39,11 @@ export interface DataTableProps<Row> {
   revealSort?: boolean
   /** rowKey of a row to mark and scroll to (a player's tile linked here: 「看全隊排行」 shows where he stands) */
   highlightKey?: string
-  /** false: mark the highlighted row without scrolling to it (a live table that changes under the reader: 即時比分) */
-  scrollToHighlight?: boolean
+  /** false: mark the highlighted row without scrolling to it (a live table that changes under the reader: 即時比分);
+   *  'nearest': scroll only as far as it takes to show it, each time it changes (球員快看 stepping with ↑ ↓) */
+  scrollToHighlight?: boolean | 'nearest'
+  /** told the row keys in the order shown, whenever the sort changes (球員快看's 上一位／下一位 follow the table) */
+  onOrder?: (keys: string[]) => void
   className?: string
 }
 
@@ -59,7 +62,7 @@ function compare(a: unknown, b: unknown): number {
  * The first column is pinned so names stay visible while wide stat tables scroll sideways.
  */
 export function DataTable<Row extends object>({
-  columns, rows, rowKey, onRowClick, footer, emptyTitle = '沒有資料', emptyDescription, maxHeight, defaultSort, dense, revealSort, highlightKey, scrollToHighlight = true, className,
+  columns, rows, rowKey, onRowClick, footer, emptyTitle = '沒有資料', emptyDescription, maxHeight, defaultSort, dense, revealSort, highlightKey, scrollToHighlight = true, onOrder, className,
 }: DataTableProps<Row>) {
   const [sort, setSort] = useState(defaultSort ?? null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -78,8 +81,18 @@ export function DataTable<Row extends object>({
   // bring the highlighted row into view inside the table (and the table into view on the page)
   useLayoutEffect(() => {
     if (!highlightKey || !scrollToHighlight) return
-    const row = scroller.current?.querySelector<HTMLElement>('tr[data-highlight]')
-    if (row) requestAnimationFrame(() => row.scrollIntoView({ block: 'center', behavior: 'auto' }))
+    const box = scroller.current
+    const row = box?.querySelector<HTMLElement>('tr[data-highlight]')
+    if (!box || !row) return
+    if (scrollToHighlight === 'nearest') {
+      // inside the table only (the page stays where it is: the row may have been picked from a chart far above)
+      const head = box.querySelector<HTMLElement>('thead')?.offsetHeight ?? 0, foot = box.querySelector<HTMLElement>('tfoot')?.offsetHeight ?? 0
+      const top = row.offsetTop - head, bottom = row.offsetTop + row.offsetHeight + foot
+      if (top < box.scrollTop) box.scrollTop = top
+      else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight
+      return
+    }
+    requestAnimationFrame(() => row.scrollIntoView({ block: 'center', behavior: 'auto' }))
   }, [highlightKey, scrollToHighlight])
 
   const sorted = useMemo(() => {
@@ -93,6 +106,12 @@ export function DataTable<Row extends object>({
       return compare(x, y) * (dir === 'asc' ? 1 : -1)
     })
   }, [rows, sort])
+
+  const orderRef = useRef(onOrder)
+  useEffect(() => { orderRef.current = onOrder })
+  const orderKey = sorted.map((r, i) => rowKey(r, i)).join('\u0000')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { orderRef.current?.(orderKey ? orderKey.split('\u0000') : []) }, [orderKey])
 
   const toggleSort = (key: keyof Row & string) =>
     setSort((s) => (s && s.key === key ? (s.dir === 'desc' ? { key, dir: 'asc' } : null) : { key, dir: 'desc' }))
@@ -146,6 +165,7 @@ export function DataTable<Row extends object>({
             sorted.map((row, i) => (
               <tr
                 key={rowKey(row, i)}
+                data-row-key={onRowClick ? rowKey(row, i) : undefined}
                 data-highlight={highlightKey !== undefined && rowKey(row, i) === highlightKey ? '' : undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 tabIndex={onRowClick ? 0 : undefined}
