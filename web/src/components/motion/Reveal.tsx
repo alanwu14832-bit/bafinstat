@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { motion, type HTMLMotionProps } from 'framer-motion'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
+import { viewTransitionActive } from '../../lib/viewTransition'
 
 export const EASE = [0.23, 1, 0.32, 1] as const
 
@@ -22,7 +23,9 @@ export function Reveal({ delay = 0, y = 8, x = 0, as = 'div', ...rest }: HTMLMot
     if (top < 0 || top < window.innerHeight * 0.85) setAnimated(false)
   }, [])
   const Tag = as === 'section' ? motion.section : motion.div
-  if (reduced) return <Tag {...rest} />
+  // arriving inside a view transition (lib/viewTransition): the browser is already carrying the page in
+  const [carried] = useState(viewTransitionActive)
+  if (reduced || carried) return <Tag {...rest} />
   if (!animated) return <Tag ref={ref} initial={{ opacity: 0, y: y * 0.5, x: x * 0.5 }} animate={{ opacity: 1, y: 0, x: 0 }} transition={{ duration: 0.3, ease: EASE, delay }} {...rest} />
   return (
     <Tag
@@ -42,7 +45,7 @@ export function PageTransition({ id, children }: { id: string; children: React.R
   const cls = 'flex flex-col gap-6 md:gap-8'
   if (reduced) return <div className={cls}>{children}</div>
   return (
-    <motion.div key={id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, ease: EASE }} className={cls}>
+    <motion.div key={id} initial={viewTransitionActive() ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, ease: EASE }} className={cls}>
       {children}
     </motion.div>
   )

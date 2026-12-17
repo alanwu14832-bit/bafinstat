@@ -1,9 +1,11 @@
+import { motion } from 'framer-motion'
 import { BarChart3, Ellipsis, Radio } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { IconJersey, IconScoreboard } from '../icons/baseball'
 import type { NavIcon } from './nav'
 import { useUiStore } from '../../store/ui'
 import { cx } from '../../lib/format'
+import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 
 /** 數據: the four stats pages behind one tab; the top bar's 總覽｜打擊｜投球｜守備 switch moves between them (DataSwitch). */
 export const DATA_PAGES = [
@@ -35,25 +37,27 @@ export const hasBottomNav = (pathname: string) => !pathname.startsWith('/record'
 
 /**
  * 手機底部分頁 (2026-12-17, design C): 即時・比賽・球員・數據・更多, under the thumb on a phone (below md). 更多 opens the
- * full menu (the drawer the ☰ button used to open, which the top bar no longer shows at this width). The bar is frosted
- * like the top bar; `data-bottom-nav` tells index.css to keep the page's end and the toasts clear of it (--bottom-nav).
+ * full menu (the drawer the ☰ button used to open, which the top bar no longer shows at this width). The bar is the same
+ * glass as the top bar (index.css `.glass`) and its lit pill slides from tab to tab; `data-bottom-nav` tells index.css to keep the page's end and the toasts clear of it (--bottom-nav).
  */
 export function BottomNav() {
   const { pathname } = useLocation()
   const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen)
   const drawerOpen = useUiStore((s) => s.mobileNavOpen)
+  const reduced = usePrefersReducedMotion()
   if (!hasBottomNav(pathname)) return null
   const active = tabOf(pathname)
   const item = (on: boolean) => cx('tap-44 relative flex-1 min-w-0 h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer select-none transition-colors motion-reduce:transition-none',
     on ? 'text-accent-text font-semibold' : 'text-ink-2 font-medium')
+  // the lit pill is one element that moves to the tab now open (framer's shared layout), not five that switch on and off
   const mark = (on: boolean, Icon: NavIcon) => (
-    <span className={cx('inline-flex items-center justify-center h-7 w-[52px] rounded-full transition-colors motion-reduce:transition-none', on && 'bg-accent-soft')}>
-      <Icon className="size-[22px]" strokeWidth={on ? 2.1 : 1.8} />
+    <span className="relative inline-flex items-center justify-center h-7 w-[52px]">
+      {on && <motion.span layoutId="bottom-tab-pill" className="absolute inset-0 rounded-full bg-accent-soft" transition={reduced ? { duration: 0 } : { type: 'spring', visualDuration: 0.28, bounce: 0.15 }} />}
+      <Icon className="relative size-[22px]" strokeWidth={on ? 2.1 : 1.8} />
     </span>
   )
   return (
-    <nav aria-label="主要分頁" data-bottom-nav className="md:hidden print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[color-mix(in_srgb,var(--bg)_78%,transparent)] backdrop-blur-xl backdrop-saturate-150 pb-[env(safe-area-inset-bottom)]"
-      style={{ WebkitBackdropFilter: 'blur(20px) saturate(150%)' }}>
+    <nav aria-label="主要分頁" data-bottom-nav className="glass md:hidden print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-stretch px-1.5 pt-1 pb-1">
         {TABS.map(({ key, label, to, icon }) => {
           const on = key === active

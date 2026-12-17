@@ -540,11 +540,12 @@ export function PlayersPage() {
           <div className="flex flex-col-reverse sm:flex-row sm:items-start gap-1 sm:gap-3">
             <button ref={nameBtn} type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="dialog" aria-controls="roster-panel"
               className={cx(photo && 'max-sm:mt-[220px]', 'group flex items-center gap-3.5 md:gap-5 min-w-0 flex-1 text-left rounded-[var(--radius-sm)] -ml-1.5 pl-1.5 pr-2 py-1.5 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] cursor-pointer transition-colors motion-reduce:transition-none')}>
-              <span className="md:hidden flex"><PlateBadge size={56} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
-              <span className="hidden md:flex"><PlateBadge size={76} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
+              {/* (the name and the badge carry the view-transition names 球員快看 hands over: lib/viewTransition) */}
+              <span className="md:hidden flex" style={{ viewTransitionName: 'player-number' }}><PlateBadge size={56} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
+              <span className="hidden md:flex" style={{ viewTransitionName: 'player-number' }}><PlateBadge size={76} className="figure">{player?.number ?? player?.name.slice(0, 1) ?? '–'}</PlateBadge></span>
               <span className="min-w-0">
                 <span className="flex items-center gap-2 min-w-0">
-                  <span className="font-display text-[28px] md:text-[40px] font-bold text-ink leading-tight tracking-[-0.01em] truncate">{player?.name ?? '請選擇球員'}</span>
+                  <span className="font-display text-[28px] md:text-[40px] font-bold text-ink leading-tight tracking-[-0.01em] truncate" style={{ viewTransitionName: 'player-name' }}>{player?.name ?? '請選擇球員'}</span>
                   <ChevronDown aria-hidden className={cx('size-5 text-muted shrink-0 transition-transform motion-reduce:transition-none group-hover:text-ink', open && 'rotate-180')} />
                 </span>
                 <span className="block text-[13px] text-ink-2 truncate mt-0.5">{player ? [`${posLabel(player.primaryPos)}${player.secondaryPos ? ` / ${player.secondaryPos}` : ''}`, player.bats && hand(player.bats), player.status && player.status !== '現役' ? player.status : ''].filter(Boolean).join('・') : ''}</span>

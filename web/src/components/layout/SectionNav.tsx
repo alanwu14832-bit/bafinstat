@@ -63,7 +63,7 @@ export function SectionNav({ items, label = '本頁區塊' }: { items: SectionLi
     document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
   }
   return (
-    <nav aria-label={label} className="lg:hidden print:hidden sticky top-14 z-20 -mx-4 md:-mx-10 -my-2 border-b border-border bg-[color-mix(in_srgb,var(--bg)_80%,transparent)] backdrop-blur-xl" style={{ WebkitBackdropFilter: 'blur(20px)' }}>
+    <nav aria-label={label} className="glass lg:hidden print:hidden sticky top-14 z-20 -mx-4 md:-mx-10 -my-2 border-b border-border">
       <div ref={row} className="flex gap-1.5 overflow-x-auto px-4 md:px-10 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shown.map((i) => {
           const on = active === i.id

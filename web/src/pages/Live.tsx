@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PushButton } from '../components/ui/PushButton'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -633,8 +633,8 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
     <div className="lg:hidden fixed inset-x-0 top-14 z-20 px-3 pt-2 pointer-events-none">
       <button type="button" onClick={() => boardRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })}
         aria-label={`比分 ${top.name} ${top.r} 比 ${bottom.name} ${bottom.r}，${inPlay ? boardInning(s.inning, s.half) : '比賽結束'}，回到計分板`}
-        className="pointer-events-auto w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-stretch h-14 rounded-[14px] overflow-hidden text-left cursor-pointer"
-        style={{ background: BOARD.bg, color: BOARD.ink, fontFamily: 'var(--font-sans)', boxShadow: '0 10px 24px -12px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.06)' }}>
+        className="glass-dark pointer-events-auto w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-stretch h-14 rounded-[14px] overflow-hidden text-left cursor-pointer"
+        style={{ '--glass-bg': BOARD.bg, color: BOARD.ink, fontFamily: 'var(--font-sans)' } as CSSProperties}>
         {[top, bottom].map((t, i) => (
           <span key={i} aria-hidden className="flex items-center gap-2 px-3 min-w-0" style={(i === 0) === (s.half === 'top') && inPlay ? { background: `color-mix(in srgb, ${BOARD_ACCENT} 16%, transparent)` } : undefined}>
             {t.us ? markUs(22) : markOpp(22)}

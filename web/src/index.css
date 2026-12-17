@@ -348,7 +348,31 @@ html.record-large .record-zoom { zoom: 1.2; }
   :root:has([data-bottom-nav]) { --bottom-nav: 61px; }
 }
 @media print { :root { --bottom-nav: 0px !important; } }
-/* (a device asked for less see-through: the bar is plain) */
-@media (prefers-reduced-transparency: reduce) {
-  [data-bottom-nav] { background: var(--bg) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* 玻璃 (2026-12-17, the user: 「做玻璃統一」): the one frosted material of the bars that float over the page — the top bar,
+   the 區塊快捷鈕 row, the phone's bottom tabs (.glass) and 即時比分's pinned score bar (.glass-dark, the board's own dark,
+   `--glass-bg`). The page shows through blurred, a thin light line runs along the top edge. Only for those bars: cards,
+   tables, charts and the scoreboard stay solid. True refraction (an SVG filter in backdrop-filter) is Chromium-only and no
+   iPhone browser draws it, so it is not used. */
+.glass {
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 70%, transparent);
 }
+.glass-dark {
+  background: color-mix(in srgb, var(--glass-bg, #141517) 84%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+/* no blur in this browser: nearly solid, so the words stay readable over the page */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: color-mix(in srgb, var(--bg) 96%, transparent); }
+  .glass-dark { background: var(--glass-bg, #141517); }
+}
+/* a device asked for less see-through: plain */
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass-dark { background: var(--glass-bg, #141517); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media print { .glass, .glass-dark { -webkit-backdrop-filter: none; backdrop-filter: none; } }
