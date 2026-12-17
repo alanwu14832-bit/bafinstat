@@ -515,7 +515,7 @@ A database change needs a migration in both repos, and the user must run it in b
   while the page settles (charts above re-measure a frame later), ↑ ↓ step and Esc closes while the focus is on the panel or
   a row, the table scrolls only inside itself (`scrollToHighlight="nearest"`). Below 1280 it is the site's `Sheet` (bottom
   sheet on a phone, a dialog on a tablet). The filter row's 重設 carries the count of filters in force (「↺ 2」).
-  C — below md the site has bottom tabs (components/layout/BottomNav.tsx: 即時・比賽・球員・數據・更多; 更多 opens the
+  C — below md the site has bottom tabs (components/layout/BottomNav.tsx: 數據・球員・即時・比賽・更多 since the same day's reorder; 更多 opens the
   drawer, so the ☰ is hidden there; no tabs on 紀錄比賽 and print pages: `hasBottomNav`), frosted like the top bar and plain
   under `prefers-reduced-transparency`; `--bottom-nav` (tokens.css, set in index.css while `[data-bottom-nav]` is on the page)
   keeps the page's end and the toasts clear of it. On 總覽／打擊／投球／守備 the top bar shows `DataSwitch` (the four as
@@ -543,6 +543,16 @@ A database change needs a migration in both repos, and the user must run it in b
   motion: the plain link. The panel also leaves from the height of the picked row and the next player's numbers come in
   from his side of the list (↑ ↓). `Button` passes `onClick` to its link form. Not built: the 球員 card as a carousel with
   the neighbours showing. `src/test/glassMotion.test.tsx`; checked in Chromium (the three transition groups run, 1440 and 390).
+- 球員快看更完整＋底部分頁順序 (2026-12-17, the user after seeing A＋C live: 「右邊顯示出來的概覽資訊太少、太陽春。另外背景如果該球員
+  有上傳圖片幫我直接用他的圖片」, 「順序由左到右我希望是數據、球員、即時、比賽、更多」; all three sites): the summary's head is his
+  球員卡照片 where he has any (`usePlayerPhotos`: the background photo at the place the admin set, its dark, the cut-out player on
+  the right, a wash, the words light by `.on-photo`; `header[data-photo]`), else the team colour with his number faint; the
+  badge and the name carry the view-transition names. Under it (`data/peek.ts`): up to two 看點 (`playerStories`, good news
+  only), 近 5 場 with the hits a game, 隊內百分位 of five rates (`percentileRows` on `teamPool`, the short `PctBar`; 打擊: 打擊率
+  上壘率 長打率 三振率 保送率; 投球: ERA WHIP 被打擊率 K% BB%), 落點 / 被擊球落點 on `FieldSlices` with 對左投／對右投 OPS beside it
+  when both hands have plate appearances, 守備: a line a position (場・次機會・失誤), and 累計 as eight counts (a catcher gets 阻殺
+  被盜 阻殺率 捕逸). 看完整球員頁 and 上一位／下一位 are a sticky foot. The panel is 380 px (`xl:pr-[396px]` on main).
+  The bottom tabs run 數據・球員・即時・比賽・更多 (`TABS` in BottomNav.tsx). `src/test/peekPhoto.test.tsx`.
 
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;

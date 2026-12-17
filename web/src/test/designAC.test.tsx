@@ -38,7 +38,7 @@ const source = () => {
   const dataset = mergeDatasets(SEED_DATASET, generateDemo(SEED_DATASET.roster))
   const fd = applyFilters(dataset, DEFAULT_FILTERS)
   const params = resolveParams(useDataStore.getState().params, dataset.pitching)
-  return { dataset, batters: battingLines(dataset, fd.batting, params), pitchers: pitchingLines(fd.pitching, fd.games, params), fielders: fieldingLines(fd.fielding), batting: fd.batting, pitching: fd.pitching, allSummaries: fd.allSummaries, params }
+  return { dataset, batters: battingLines(dataset, fd.batting, params), pitchers: pitchingLines(fd.pitching, fd.games, params), fielders: fieldingLines(fd.fielding), batting: fd.batting, pitching: fd.pitching, fielding: fd.fielding, summaries: fd.summaries, allSummaries: fd.allSummaries, params }
 }
 
 describe('球員快看: what the panel says', () => {
@@ -48,6 +48,13 @@ describe('球員快看: what the panel says', () => {
     const d = peekData(s, b.name, 'batting')!
     expect(d.headline.map((h) => h.label)).toEqual(['打擊率', '上壘率', 'OPS'])
     expect(d.facts.find((f) => f.label === '打席')?.value).toBe(String(b.pa))
+    // the fuller summary (the user: 「資訊太少、太陽春」): eight counts, 隊內百分位 of five rates, where his balls went
+    expect(d.facts.map((f) => f.label)).toEqual(['打席', '安打', '全壘打', '打點', '得分', '保送', '三振', '盜壘'])
+    expect(d.pct.map((r) => r.name)).toEqual(['打擊率', '上壘率', '長打率', '三振率', '保送率'])
+    expect(d.pctAmong).toBeGreaterThan(0)
+    expect(Object.values(d.zones).reduce((a, n) => a + n, 0)).toBe(d.balls)
+    expect(d.balls).toBeGreaterThan(0)
+    expect(d.stories.length).toBeLessThanOrEqual(2)
     expect(d.recent.length).toBeGreaterThan(0)
     expect(d.recent.length).toBeLessThanOrEqual(PEEK_GAMES)
     expect([...d.recent].map((g) => g.date)).toEqual([...d.recent].map((g) => g.date).sort())
@@ -65,6 +72,11 @@ describe('球員快看: what the panel says', () => {
     const fd = peekData(s, f.name, 'fielding')!
     expect(fd.headline[0].label).toBe('守備率')
     expect(fd.recent).toEqual([])
+    // a line a position he played, their chances adding up to his
+    expect(fd.positions.length).toBeGreaterThan(0)
+    expect(fd.positions.reduce((a, x) => a + x.chances, 0)).toBe(f.tc)
+    expect(d.facts).toHaveLength(8)
+    expect(d.pct.map((r) => r.label)).toEqual(['ERA', 'WHIP', '被打擊率', 'K%', 'BB%'])
     expect(peekData(s, '沒有這個人', 'batting')).toBeNull()
   })
 })
@@ -105,7 +117,7 @@ describe('球員快看 on the 打擊 page', () => {
     const panel = screen.getByTestId('player-peek')
     expect(panel).toHaveAttribute('aria-label', `${rows[0].dataset.rowKey} 的摘要`)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.getElementById('main')!.className).toContain('xl:pr-[360px]')
+    expect(document.getElementById('main')!.className).toContain('xl:pr-[396px]')
     panel.focus()
     fireEvent.keyDown(document, { key: 'ArrowDown' })
     expect(useUiStore.getState().peek?.name).toBe(rows[1].dataset.rowKey)
@@ -113,7 +125,7 @@ describe('球員快看 on the 打擊 page', () => {
     expect(useUiStore.getState().peek?.name).toBe(rows[0].dataset.rowKey)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(useUiStore.getState().peek).toBeNull()
-    expect(document.getElementById('main')!.className).not.toContain('xl:pr-[360px]')
+    expect(document.getElementById('main')!.className).not.toContain('xl:pr-[396px]')
   })
 })
 
@@ -130,7 +142,8 @@ describe('手機底部分頁', () => {
   it('five tabs, the current one marked; 更多 opens the menu', () => {
     render(<MemoryRouter initialEntries={['/pitching']}><BottomNav /></MemoryRouter>)
     const nav = screen.getByRole('navigation', { name: '主要分頁' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['即時', '比賽', '球員', '數據'])
+    // the user's order (2026-12-17): the numbers, the people, then the games
+    expect([...nav.querySelectorAll('a, button')].map((a) => a.textContent)).toEqual(['數據', '球員', '即時', '比賽', '更多'])
     expect(within(nav).getByRole('link', { name: '數據' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: '球員' })).not.toHaveAttribute('aria-current')
     fireEvent.click(within(nav).getByRole('button', { name: '更多' }))
