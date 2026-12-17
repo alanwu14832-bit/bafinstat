@@ -1,3 +1,4 @@
+import { viewTransitionActive } from '../../lib/viewTransition'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { SeamMark } from './HeroGlow'
 import { useDepthScroll } from '../../hooks/useDepthScroll'
@@ -54,7 +55,8 @@ export function PlayerPhotoPlanes({ photo, number, playKey, text, phone, onSlack
     const root = ref.current, words = text?.current
     if (!root) return
     const show = () => { root.style.opacity = ''; if (words) words.style.opacity = '' }
-    if (reduced || typeof root.animate !== 'function') { show(); return }
+    // (arriving inside a view transition, lib/viewTransition: the card is carried in whole, no entrance of its own)
+    if (reduced || viewTransitionActive() || typeof root.animate !== 'function') { show(); return }
     root.style.opacity = '0'; if (words) words.style.opacity = '0'
     let live = true
     const loaded = (src?: string) => (src ? new Promise<void>((done) => { const i = new Image(); i.onload = i.onerror = () => done(); i.src = src }) : Promise.resolve())

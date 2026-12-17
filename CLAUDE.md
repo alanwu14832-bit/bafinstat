@@ -525,6 +525,24 @@ A database change needs a migration in both repos, and the user must run it in b
   choice as 精簡). The 球員 card swipes sideways for the next / previous player (`hooks/useSwipeStep`: not from the left
   edge — that opens the menu —, not on a row that scrolls sideways) and shows 「3 / 23」 between the arrows.
   Not built: B (every chart against a reference line, 百分位 cell colours). `src/test/designAC.test.tsx`.
+- 玻璃統一＋有意義的動態 (2026-12-17, the user: 「做玻璃統一和動態」, after an evaluation of Liquid Glass and motion; all three sites):
+  玻璃 — one frosted material, index.css `.glass` (the page's ground at 76% over blur(20px) saturate(160%), a thin light line on
+  the top edge), for the bars that float over the page and nothing else: the top bar, the 區塊快捷鈕 row, the phone's bottom
+  tabs, and 即時比分's pinned score bar as `.glass-dark` (the board's own dark through `--glass-bg`). Cards, tables, charts,
+  the scoreboard and the recording screens stay solid. Without backdrop-filter the bars are nearly solid; under
+  `prefers-reduced-transparency` they are plain. True refraction (an SVG filter in backdrop-filter) is Chromium-only — no
+  iPhone browser draws it — so it was not built. **A new floating bar takes `.glass`, not its own blur.**
+  動態 — three, each says where something goes: the bottom tabs' lit pill is one element that slides to the open tab
+  (`layoutId="bottom-tab-pill"`); the 卡片 list moves each card to its new place on a new order (`motion.li layout="position"`,
+  up to `MOVING_CARDS` 40); 球員快看 → 球員 goes through the browser's View Transition (`lib/viewTransition.ts`
+  `withViewTransition(update, ready)`): the summary's name and number and the 球員 card's name and badge carry the same
+  `view-transition-name` (`player-name`, `player-number`), so they travel and resize into place. The update waits (a timer,
+  not an animation frame: frames are held back inside the callback) until `#p-card` is there, since the page is lazy;
+  while a transition runs `viewTransitionActive()` makes PageTransition, Reveal and the photo card skip their own entrances
+  (an ancestor still fading in when the browser hands the element back would dim it). No View Transitions, or reduced
+  motion: the plain link. The panel also leaves from the height of the picked row and the next player's numbers come in
+  from his side of the list (↑ ↓). `Button` passes `onClick` to its link form. Not built: the 球員 card as a carousel with
+  the neighbours showing. `src/test/glassMotion.test.tsx`; checked in Chromium (the three transition groups run, 1440 and 390).
 
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;

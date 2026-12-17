@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from './Button'
@@ -12,6 +12,7 @@ import { peekData, type PeekData, type PeekTab } from '../../data/peek'
 import { paSummary, type PaCell } from '../../data/playerView'
 import { cx } from '../../lib/format'
 import { shortDate } from '../../lib/fmt'
+import { withViewTransition } from '../../lib/viewTransition'
 
 /** From this width the panel sits beside the page (the shell makes room: AppShell `xl:pr`); below it is a sheet. */
 export const PEEK_DOCKED = '(min-width: 1280px)'
@@ -62,13 +63,21 @@ function PeekBody({ data, order, onPick, onClose, docked }: { data: PeekData; or
   const i = order.indexOf(data.name)
   const prev = i > 0 ? order[i - 1] : undefined, next = i >= 0 && i < order.length - 1 ? order[i + 1] : undefined
   const to = `/players?player=${encodeURIComponent(data.name)}${data.tab === 'fielding' ? '' : `&tab=${data.tab}`}`
+  // to his page: the name and the number travel there (the same view-transition names on the 球員 card), where the
+  // browser can; a new tab or window is the plain link
+  const navigate = useNavigate()
+  const go = (e: MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    withViewTransition(() => navigate(to), () => !!document.getElementById('p-card'))
+  }
   return (
     <div className="relative flex flex-col gap-5 p-5 overflow-hidden">
-      {data.number && <span aria-hidden className="pointer-events-none absolute -top-7 right-10 figure font-bold leading-none text-accent opacity-[0.13] text-[150px] select-none">{data.number}</span>}
+      {data.number && <span aria-hidden className="pointer-events-none absolute -top-7 right-10 figure font-bold leading-none text-accent opacity-[0.13] text-[150px] select-none" style={{ viewTransitionName: 'player-number' }}>{data.number}</span>}
       <div className="relative flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[12px] text-muted truncate min-h-4">{data.sub}</div>
-          <h2 className="font-display text-[26px] font-bold text-ink leading-tight truncate">{data.name}</h2>
+          <h2 className="font-display text-[26px] font-bold text-ink leading-tight truncate w-fit max-w-full" style={{ viewTransitionName: 'player-name' }}>{data.name}</h2>
         </div>
         <button type="button" onClick={onClose} aria-label="關閉球員摘要" className="tap-44 size-9 shrink-0 inline-flex items-center justify-center rounded-full bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink cursor-pointer"><X className="size-4" /></button>
       </div>
@@ -118,7 +127,7 @@ function PeekBody({ data, order, onPick, onClose, docked }: { data: PeekData; or
       </dl>
       <div className="flex items-center gap-2">
         <Button variant="outline" aria-label={prev ? `上一位：${prev}` : '上一位'} disabled={!prev} onClick={() => prev && onPick(prev)} icon={<ChevronLeft />} className="size-11 px-0 shrink-0" />
-        <Button variant="primary" to={to} className="flex-1 min-w-0 h-11">看完整球員頁</Button>
+        <Button variant="primary" to={to} onClick={go} className="flex-1 min-w-0 h-11">看完整球員頁</Button>
         <Button variant="outline" aria-label={next ? `下一位：${next}` : '下一位'} disabled={!next} onClick={() => next && onPick(next)} icon={<ChevronRight />} className="size-11 px-0 shrink-0" />
       </div>
       {docked && <div className="hidden pointer-fine:block text-[11px] text-muted text-center -mt-2">↑ ↓ 換球員・Esc 關閉</div>}
@@ -167,10 +176,29 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   }, [open, docked])
   // docked: the panel takes the focus when it opens (Tab then reaches its buttons); a sheet handles its own
   useEffect(() => { if (open && docked) box.current?.focus({ preventScroll: true }) }, [open, docked])
+  // his page's file is fetched while the summary is read, so 看完整球員頁 has it at hand
+  useEffect(() => { if (open) void import('../../pages/Players').catch(() => undefined) }, [open])
+
+  // motion that says where things come from: the panel leaves from the height of the picked row, and the next
+  // player's numbers come in from the side of the list he is on (below → from below)
+  const startY = useMemo(() => {
+    const r = open && name && typeof document !== 'undefined' ? rowOf(name)?.getBoundingClientRect() : null
+    return r ? Math.max(-24, Math.min(180, (r.top - 72) * 0.45)) : 0
+    // (only when it opens: stepping keeps the panel where it is)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const at = name ? order.indexOf(name) : -1
+  const last = useRef(at)
+  const dir = at >= 0 && last.current >= 0 && at !== last.current ? (at > last.current ? 1 : -1) : 0
+  useEffect(() => { last.current = at }, [at])
 
   if (typeof document === 'undefined') return null
   const close = () => onPick(null)
-  const body = data ? <PeekBody data={data} order={order} onPick={onPick} onClose={close} docked={docked} /> : null
+  const body = data ? (
+    <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
+      <PeekBody data={data} order={order} onPick={onPick} onClose={close} docked={docked} />
+    </motion.div>
+  ) : null
 
   if (!docked) {
     return (
@@ -183,7 +211,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
     <AnimatePresence>
       {data && (
         <motion.aside key="peek" ref={box} tabIndex={-1} aria-label={`${data.name} 的摘要`} data-testid="player-peek"
-          initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
+          initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28, y: startY, scale: 0.97 }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
           transition={reduced ? { duration: 0.12 } : { type: 'spring', visualDuration: 0.28, bounce: 0.12 }}
           className="print:hidden fixed z-20 right-4 top-[72px] w-[344px] max-h-[calc(100vh-88px)] overflow-y-auto rounded-[var(--radius)] bg-surface shadow-[var(--shadow-hover)] outline-none [overscroll-behavior:contain]">
           {body}

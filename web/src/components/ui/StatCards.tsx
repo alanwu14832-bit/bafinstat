@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Column } from './DataTable'
 import { EmptyState } from './EmptyState'
 import { Select } from './Select'
 import { cx } from '../../lib/format'
+import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 
 export interface StatCardsProps<Row> {
   /** the 精簡 columns (jerseyColumn compactColumns): the name, then the sample (PA, IP, TC), then the numbers shown large */
@@ -19,6 +21,8 @@ export interface StatCardsProps<Row> {
   emptyTitle?: string
 }
 
+/** up to this many cards travel to their new places when the order changes */
+const MOVING_CARDS = 40
 const blank = (v: unknown) => v === null || v === undefined || (typeof v === 'number' && Number.isNaN(v))
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
@@ -28,6 +32,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
  * picked from a dropdown (the columns shown); blanks stay last, like the table.
  */
 export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSort, onRowClick, highlightKey, team, onOrder, emptyTitle = '沒有資料' }: StatCardsProps<Row>) {
+  const reduced = usePrefersReducedMotion()
   const [name, sample, ...figures] = columns
   const sortable = columns.slice(1)
   const first = sortable.some((c) => c.key === defaultSort?.key) ? defaultSort!.key : (figures[figures.length - 1] ?? sample)?.key
@@ -59,6 +64,8 @@ export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSo
   const top = best * 1.08
   const show = (c: Column<Row>, r: Row) => (c.format ? c.format(get(r, c.key) as Row[keyof Row], r) : String(get(r, c.key) ?? ''))
 
+  // (a long list stays still: forty cards all moving is noise, and work for a phone)
+  const moves = !reduced && sorted.length <= MOVING_CARDS
   if (!name) return null
   return (
     <div className="flex flex-col gap-2.5 px-3 pt-3 pb-4 bg-surface-2/60">
@@ -100,11 +107,12 @@ export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSo
             )
             const cls = cx('w-full text-left flex flex-col gap-2 rounded-[16px] px-3.5 py-3 shadow-[var(--shadow-sm)]', on ? 'bg-[color-mix(in_srgb,var(--accent)_14%,var(--surface))]' : 'bg-surface')
             return (
-              <li key={k}>
+              // a new order: each card travels to its new place, so the eye can follow who went up and who went down
+              <motion.li key={k} layout={moves ? 'position' : false} transition={{ type: 'spring', visualDuration: 0.38, bounce: 0.1 }}>
                 {onRowClick
                   ? <button type="button" data-row-key={k} data-highlight={on ? '' : undefined} onClick={() => onRowClick(r)} className={cx(cls, 'cursor-pointer active:bg-surface-3')}>{inner}</button>
                   : <div data-highlight={on ? '' : undefined} className={cls}>{inner}</div>}
-              </li>
+              </motion.li>
             )
           })}
         </ol>
