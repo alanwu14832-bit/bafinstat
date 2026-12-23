@@ -2,6 +2,8 @@
  * 球速 (km/h), one per pitch: `speeds[k]` goes with `pitches[k]` (null = not measured). Stored only when at least one
  * pitch has a speed, and always as long as `pitches` (padded with null, cut to length).
  */
+import { pitchesByPitcher, type PriorPitch } from './types'
+
 export const SPEED_MIN = 40
 export const SPEED_MAX = 170
 /** A typed speed as stored: a whole number in range, else null. */
@@ -37,6 +39,18 @@ export interface SpeedSummary extends SpeedLine {
   byInning: Array<SpeedLine & { inning: number }>
 }
 type SpeedRow = { gameId: string; inning: number; pitches: string[]; speeds?: Array<number | null> }
+/** The pitches `name` threw himself: after a pitching change in the middle of a count the row carries both men's
+ *  (PitchingPA.priorPitchers), and the one who left threw part of a plate appearance another man finished. */
+export function pitchesOf(rows: ReadonlyArray<SpeedRow & { pitcher: string; priorPitchers?: PriorPitch[] }>, name: string): SpeedRow[] {
+  return rows.flatMap((r) => {
+    let from = 0
+    return pitchesByPitcher(r).flatMap((part) => {
+      const at = from
+      from += part.pitches.length
+      return part.pitcher === name ? [{ gameId: r.gameId, inning: r.inning, pitches: part.pitches, ...(r.speeds ? { speeds: r.speeds.slice(at, from) } : {}) }] : []
+    })
+  })
+}
 const line = (vs: number[]): SpeedLine => ({ n: vs.length, max: Math.max(...vs), avg: Math.round((vs.reduce((a, v) => a + v, 0) / vs.length) * 10) / 10 })
 
 /**

@@ -121,6 +121,8 @@ describe('item 7: beside a docked summary the table shows fewer columns', () => 
     const before = heads()
     fireEvent.click(rows()[0])
     expect(heads()).toBe(10)
+    // in the narrower cells: at 1280 px the ten were 51 px too wide, and OPS, the sorted one, was the one cut off
+    expect(document.querySelector('#stats tbody td')?.className.split(' ')).toContain('px-2')
     expect(before).toBeGreaterThan(15)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(heads()).toBe(before)

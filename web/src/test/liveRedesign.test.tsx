@@ -53,7 +53,7 @@ describe('本打席 card under the board', () => {
     expect(within(card).getByText('1局下・1 出局')).toBeTruthy()
     expect(within(card).getByText('投手', { selector: 'span' }).nextElementSibling?.textContent).toBe('壬')
     const rows = within(within(card).getByRole('table', { name: '本打席 2 球' })).getAllByRole('row').slice(1)
-    expect(rows.map((r) => r.textContent)).toEqual(['1壞球1-0未測', '2壞球2-0未測'])
+    expect(rows.map((r) => r.textContent)).toEqual(['1壞球1-0', '2壞球2-0'])
     expect(within(card).getByText('下一棒', { selector: 'span' }).nextElementSibling?.textContent).toBe('第 3、4 棒')
   })
 })

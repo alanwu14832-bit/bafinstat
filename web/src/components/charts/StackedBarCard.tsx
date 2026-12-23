@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { axisCommon, chartClick, ChartFrame, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
+import { axisCommon, chartClick, ChartFrame, chartName, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
 
 export interface StackedDatum {
   name: string
@@ -32,6 +32,7 @@ export function StackedBarCard({ data, series, layout = 'vertical', formatValue,
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
+          {...chartName(frame.title)}
           layout={horizontal ? 'vertical' : 'horizontal'}
           stackOffset={percent ? 'expand' : 'none'}
           margin={{ top: 6, right: 8, bottom: 0, left: horizontal ? 0 : -12 }}

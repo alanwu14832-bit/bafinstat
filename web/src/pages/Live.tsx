@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PushButton } from '../components/ui/PushButton'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -7,6 +7,7 @@ import { Diamond } from '../record/Diamond'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BOARD, CountLights, OutfieldLineScore, type BoardTeam } from '../components/ui/Scoreboard'
 import { TeamLogo } from '../components/ui/TeamLogo'
+import { useOutings } from '../components/ui/RestHint'
 import { oppErrorCount, ourErrorCount } from '../data/errors'
 import { OppMark } from '../components/ui/GameCard'
 import { Broadcast, ScoreChip } from '../components/ui/Broadcast'
@@ -17,20 +18,27 @@ import { Maximize2, Minimize2 } from 'lucide-react'
 import { useMediaQuery, usePrefersReducedMotion } from '../hooks/useMediaQuery'
 import { RollingNumber } from '../components/motion/RollingNumber'
 import { EASE } from '../components/motion/Reveal'
-import { count, liveSplit, offense, oppBatterOf, oppPitchCount, score, type RecordState } from '../record/model'
+import { count, liveSplit, offense, oppBatterOf, oppPitchCount, score, speedAsked, type RecordState } from '../record/model'
 import { oppPitcherText } from '../record/OppParts'
+import { agoText, useMinutesSince } from '../hooks/useMinutesSince'
 import { hhmm, localDate } from '../lib/dates'
-import { useLiveGames } from '../hooks/useLiveGames'
-import { useDataStore } from '../store/data'
+import { refreshLiveGames, useLiveGames } from '../hooks/useLiveGames'
+import { readsStarted, useDataStore } from '../store/data'
 import { TEAM_NAME } from '../data/seed'
 import { withSideNames } from '../data/intrasquad'
 import { HIT_BASE_COUNT, OPP_BATS_LABEL, oppBatterName, type Game } from '../data/types'
 import { cx } from '../lib/format'
 import { NON_AB_RESULTS, ipDisplay, pitchingLines, resultText, summarizeGame, type GameSummary } from '../data/stats'
 import { playedGames } from '../data/filters'
+import { useArrival } from '../hooks/useArrival'
+import { canCoach, useAccess } from '../hooks/useAccess'
+import { liveRestHint, pitchesToday } from '../data/pitchRest'
+import { usePageTitle } from '../lib/pageTitle'
+import { isOffline } from '../lib/errorText'
+import { NoData, SlowNote } from '../components/layout/PageData'
 import { Button } from '../components/ui/Button'
 import { f3 } from '../lib/fmt'
-import { alignSpeeds, kmhText, speedClass, speedFacts, speedTone } from '../data/speeds'
+import { alignSpeeds, kmhText, pitchesOf, speedClass, speedFacts, speedTone } from '../data/speeds'
 import { TEAM } from '../config/team'
 import { gridCell, type GridTone } from '../data/gameText'
 import { dueUp, halfPlayed, oppFrom, ourFrom, onDeckOf, type UpBatter } from '../record/upNext'
@@ -75,7 +83,7 @@ function IdleCard({ error, next, last }: { error: string | null; next?: Game; la
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2 text-[13px] text-ink-2"><span aria-hidden className="size-2 rounded-full bg-[var(--border-strong)]" />目前沒有進行中的比賽</div>
-      {error && <p className="text-[13px] text-critical-text">{error}</p>}
+      {error && <p className="text-[13px] text-critical-text">{isOffline(error) ? '網路不穩，會自動再讀。' : error}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start">
         {last && usTeam && oppTeam && (
           <section aria-label="最近一場" className="@container relative overflow-hidden rounded-[var(--radius)]"
@@ -111,23 +119,66 @@ function IdleCard({ error, next, last }: { error: string | null; next?: Game; la
   )
 }
 
+/** The board's place while the first list of games is on its way: the two teams' rows and the line score, no text. */
+function BoardWaiting() {
+  const bar = 'block rounded-[8px] bg-[rgba(247,245,240,0.1)]'
+  return (
+    <>
+      <div aria-busy="true" aria-label="載入中" className="min-h-[300px] rounded-[var(--radius)] p-4 sm:p-5 flex flex-col gap-4 animate-pulse motion-reduce:animate-none" style={{ background: BOARD.bg }}>
+        <span className={cx(bar, 'h-4 w-40')} />
+        {[0, 1].map((i) => (
+          <div key={i} className="flex items-center gap-3">
+            <span className={cx(bar, 'size-9')} /><span className={cx(bar, 'h-5 w-32')} /><span className={cx(bar, 'h-10 w-12 ml-auto')} />
+          </div>
+        ))}
+        <span className={cx(bar, 'h-24 w-full mt-auto')} />
+      </div>
+      <SlowNote />
+    </>
+  )
+}
+
+const readAgain = () => Promise.all([refreshLiveGames(), useDataStore.getState().loadCloud()])
+
 /** Public live scoreboard. Reads the in-progress state the recorder's device keeps in sync (cloud), or this device's own draft. */
 export function LivePage() {
   // (the shared list of games in progress with their recording states, read every 5 s while this page is open:
   // hooks/useLiveGames.ts)
-  const { drafts, error } = useLiveGames({ pollMs: POLL_MS, full: true })
+  const { drafts, ids, loaded, known, error } = useLiveGames({ pollMs: POLL_MS, full: true })
   const base = useDataStore((s) => s.base)
+  const at = useArrival()
   const live = drafts[0] ?? null
   // the last game played (with its rows: a game entered with nothing recorded is not one) and the next one on the schedule
   const lastFinal = useMemo(() => { const g = playedGames(base).slice(-1)[0]; return g ? summarizeGame(base, g, new Set()) : undefined }, [base])
   const today = localDate()
   const nextGame = useMemo(() => base.games.filter((g) => g.status === 'scheduled' && g.date >= today).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''))[0], [base.games, today])
 
+  // nothing is said before it is known (2026-12-22: a first visit during a game read 「目前沒有進行中的比賽」 until the
+  // list came): the list is on its way, or its first read brought only the ids and the recording itself is still coming
+  // (…or a game has just left the list: it is over, and its rows are read again before the FINAL board is drawn from
+  // them, 2026-12-23: with the live channel down the board ended on the score this device had read in the 3rd inning).
+  // Any read started since then will do: the one asked for here may be the one that gets no answer
+  const seen = useRef(ids), settle = useRef(0)
+  const [since, setSince] = useState<number | null>(null)
+  const onScreen = useDataStore((s) => s.cloud.read ?? 0)
+  const settling = since !== null && onScreen <= since
+  useLayoutEffect(() => {
+    const gone = [...seen.current].some((id) => !ids.has(id))
+    seen.current = ids
+    if (!gone) return
+    const mine = ++settle.current
+    setSince(readsStarted())
+    void Promise.resolve(useDataStore.getState().loadCloud()).finally(() => { if (settle.current === mine) setSince(null) })
+  }, [ids])
+  const waiting = !loaded || at === 'waiting' || settling || (ids.size > 0 && !error)
+  // the list itself could not be read: whether a game is on is not known (2026-12-23: it said 「目前沒有進行中的比賽」, and
+  // a game being recorded stood there as FINAL). Read again by itself every 5 s
+  const unread = !!error && (!known || ids.size > 0)
   if (!live) {
     return (
       <>
         <PageHeader title="即時比分" description="每 5 秒自動更新，不用登入。" actions={<PushButton />} />
-        <IdleCard error={error} next={nextGame} last={lastFinal} />
+        {waiting ? <BoardWaiting /> : at === 'failed' || unread ? <NoData again={readAgain} /> : <IdleCard error={error} next={nextGame} last={lastFinal} />}
       </>
     )
   }
@@ -250,6 +301,14 @@ function LRow({ label, value, num, sub, subNum, wrap = false }: { label: string;
     </div>
   )
 }
+/** Under our pitcher in the 本打席 card, for 教練以上: 「再投 5 球就要多休一天」 near the next rest tier or the daily limit
+ *  (2026-12-22: only the recorder saw it). `pc`: his pitches this game; another game that day counts too, as on 紀錄比賽. */
+function RestWarn({ name, pc, game }: { name: string; pc: number; game: { id: string; date: string } }) {
+  const other = pitchesToday(name, game.date, useOutings(), game.id)
+  const { warn, tone } = liveRestHint(pc + other)
+  if (!warn) return null
+  return <p className={cx('mt-1 pl-[52px] text-[12px] leading-snug', tone === 'critical' ? 'text-critical-text' : 'text-warning-text')}>{warn}{other ? `（今天共 ${pc + other} 球）` : ''}</p>
+}
 /** A runner play between two pitches of the 本打席 list, in the feed's words. */
 const PlayRow = ({ text }: { text: string }) => <div role="row" className="px-3 py-1.5 pl-[48px] text-[12px] text-ink-2 border-t border-[var(--border)] bg-surface-2/40"><span role="cell">{text}</span></div>
 /** today's plate appearances in the 本打席 card: hits in the team colour, outs muted */
@@ -264,6 +323,8 @@ const scoringText = (it: FeedItem): string => (it.kind === 'live' ? it.plays.fil
  * it). 大螢幕 fills the whole screen (a laptop or TV at the field), the Box Score beside the board when the screen is
  * about 1920 px wide. A run or a home run flashes across the score.
  */
+/** minutes without a save after which the board says how old it is (a change of sides or a talk at the mound is shorter) */
+const QUIET_MIN = 5
 function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: string; by?: string | null }; error: string | null }) {
   const s = live.state
   const reduced = usePrefersReducedMotion()
@@ -298,6 +359,8 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   const usTeam: BoardTeam = { name: names.us, line: lineOf(sc.lineUs, usHalf), r: sc.us, h: hitsUs, e: errorsUs, us: true, mark: markUs(18) }
   const oppTeam: BoardTeam = { name: s.game.opponent, line: lineOf(sc.lineOpp, oppHalf), r: sc.opp, h: hitsOpp, e: errorsOpp, us: false, mark: markOpp(18) }
   const top = weTop ? usTeam : oppTeam, bottom = weTop ? oppTeam : usTeam
+  // (a tab left open in the background still tells the score)
+  usePageTitle(`${top.r}:${bottom.r} ${top.name} vs ${bottom.name}｜即時比分`)
 
   // 本季 (this season's earlier games plus today so far), who is up next, the half-inning's card. The polled state is
   // a new object every 5 s, so the memos key on its fields (and the draft's time), never on `s` itself.
@@ -362,8 +425,14 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   const pitcherLine = side === 'opp' ? ourP.line : oppPitcherToday(oppStintRows(s.batting, s.oppPitcher, s.oppPitcherFrom))
   // 球速: the pitcher's fastest today (his finished plate appearances and the one in progress) and the last pitch measured
   const now = { pitches: s.pitches, speeds: s.speeds }
-  const pitcherSpeed = speedFacts([...(side === 'opp' ? s.pitching.filter((p) => p.pitcher === s.pitcher) : oppStintRows(s.batting, s.oppPitcher, s.oppPitcherFrom)), now])
+  // (a pitcher who came in during this count: only what he threw of it)
+  const before = side === 'opp' ? s.pitches.length - liveSplit(s).current : 0
+  const nowHis = { pitches: s.pitches.slice(before), speeds: s.speeds?.slice(before) }
+  const pitcherSpeed = speedFacts([...(side === 'opp' ? pitchesOf(s.pitching, s.pitcher) : oppStintRows(s.batting, s.oppPitcher, s.oppPitcherFrom)), nowHis])
   const lastSpeed = speedFacts([now]).last
+  // the 球速 column of 本打席: only while speeds are taken for the pitcher on the mound, or one of his was measured today
+  const speedCol = speedAsked(s) || pitcherSpeed.max !== null
+  const access = useAccess()
   const mine = batterRowsToday(s)
   const ab = mine.filter((p) => !NON_AB_RESULTS.has(p.result)).length, hits = mine.filter((p) => p.result in HIT_BASE_COUNT).length
   const batterName = side === 'us' ? slot?.name ?? '' : oppBatterName(oppBatterOf(s)) || (s.intra ? `${names.opp}第 ${s.oppOrder} 棒` : `對方第 ${s.oppOrder} 棒`)
@@ -390,6 +459,21 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
     const id = window.setTimeout(() => setFlash(null), 3600)
     return () => window.clearTimeout(id)
   }, [sc.us, sc.opp, s.batting.length, s.pitching.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // read aloud (one hidden polite line): the score and the inning when a run scores or the sides change, not every pitch
+  // and not what was there when the page opened
+  const aloud = `${inPlay ? boardInning(s.inning, s.half) : '比賽結束'}，${top.name} ${top.r} 比 ${bottom.name} ${bottom.r}`
+  const [said, setSaid] = useState('')
+  const heard = useRef(aloud)
+  useEffect(() => { if (heard.current !== aloud) { heard.current = aloud; setSaid(aloud) } }, [aloud])
+
+  // the recorder's last save: past five minutes the board says how old it is, in its own yellow, and the light stops
+  // blinking (2026-12-22: with no signal at the field the board read 「LIVE」 the same after eleven minutes, or an hour)
+  const quiet = useMinutesSince(live.updatedAt)
+  // 保留比賽: put off to another day, so nobody is at bat and nobody's connection is lost (2026-12-23: it read LIVE, 3 天前
+  // 更新 and 「紀錄的裝置可能暫時沒有網路」)
+  const held = !!s.suspended
+  const old = inPlay && !held && quiet >= QUIET_MIN
 
   // B's pinned score bar (phones): once the board has scrolled away under the top bar, a slim copy of the score stays on top
   const boardRef = useRef<HTMLDivElement>(null)
@@ -419,14 +503,15 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   const board = (
     <div className={cx('@container relative overflow-hidden', big ? 'rounded-[22px] min-h-full flex flex-col' : 'rounded-[var(--radius)]')}
       style={{ background: `linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 30%), ${BOARD.bg}`, color: BOARD.ink, fontFamily: 'var(--font-sans)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), inset 0 0 0 1px rgba(255,255,255,0.06), 0 22px 50px -20px rgba(0,0,0,0.55)' }}>
+      <div className="sr-only" aria-live="polite">{said}</div>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-40" style={{ background: `radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, ${BOARD_ACCENT} 14%, transparent), transparent 70%)` }} />
       {/* A: LIVE, where, the last update, 大螢幕 (the inning sits in the middle of the face-off) */}
       <div className={cx('relative flex items-center gap-3 px-3 @xl:px-6 border-b', big ? 'h-14' : 'h-12')} style={{ borderColor: line }}>
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-bold tracking-[0.14em] shrink-0" style={{ color: BOARD.out }}>
-          <span className="relative inline-flex size-2"><span className={cx('absolute inset-0 rounded-full', !reduced && 'animate-ping')} style={{ background: BOARD.out, opacity: 0.6 }} /><span className="relative size-2 rounded-full" style={{ background: BOARD.out }} /></span>LIVE
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-bold tracking-[0.14em] shrink-0" style={{ color: held ? BOARD.strike : old ? BOARD.muted : BOARD.out }}>
+          {held ? '保留中' : <><span className="relative inline-flex size-2"><span className={cx('absolute inset-0 rounded-full', !reduced && !old && 'animate-ping')} style={{ background: old ? 'transparent' : BOARD.out, opacity: 0.6 }} /><span className="relative size-2 rounded-full" style={{ background: old ? BOARD.off : BOARD.out }} /></span>LIVE</>}
         </span>
         {where && <span className={cx('min-w-0 truncate', big ? 'text-[15px]' : 'text-[12px] @4xl:text-[14px]')} style={{ color: BOARD.muted }}>{where}</span>}
-        <span className="ml-auto figure text-[12px] @4xl:text-[14px] tabular-nums whitespace-nowrap" style={{ color: BOARD.muted }}>{error ? '重新連線中…' : `${hhmm(live.updatedAt)} 更新`}</span>
+        <span className="ml-auto figure text-[12px] @4xl:text-[14px] tabular-nums whitespace-nowrap" style={{ color: old && !error ? BOARD.strike : BOARD.muted }} title={old ? '紀錄的裝置可能暫時沒有網路' : undefined}>{error ? '重新連線中…' : held ? '改天繼續' : old ? `${agoText(quiet)}更新` : `${hhmm(live.updatedAt)} 更新`}</span>
         <button type="button" onClick={big ? closeBig : openBig} aria-label={big ? '離開大螢幕' : '大螢幕'} title={big ? '離開大螢幕（Esc）' : '全螢幕投影在球場'}
           className="inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2 rounded-[8px] text-[12px] font-medium cursor-pointer transition-colors hover:bg-white/10 shrink-0" style={{ color: BOARD.ink, boxShadow: `inset 0 0 0 1px ${line}` }}>
           {big ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}{!narrow && <span>{big ? '離開大螢幕' : '大螢幕'}</span>}
@@ -434,7 +519,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
       </div>
       {/* B: the face-off (scoreboard E) — away | the inning, the bases, S/B/O | home */}
       <div className={cx('relative grid items-center grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] gap-2 px-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(220px,auto)_minmax(0,1fr)] @2xl:gap-6 @2xl:px-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(280px,auto)_minmax(0,1fr)] @4xl:px-12', big ? '@min-[1500px]:grid-cols-[minmax(0,1fr)_minmax(380px,auto)_minmax(0,1fr)] @min-[1500px]:gap-10 @min-[1500px]:px-16 flex-1' : '@min-[1500px]:grid-cols-[minmax(0,1fr)_minmax(320px,auto)_minmax(0,1fr)] @min-[1500px]:gap-7 @min-[1500px]:px-14', big ? (tight ? 'py-3' : 'py-6 @2xl:py-10') : 'py-4 @2xl:py-8')}>
-        <FaceTeam side="left" name={top.name} mark={top.us ? markUs : markOpp} runs={top.r} us={!!top.us} batting={inPlay && s.half === 'top'} big={big} tight={tight} />
+        <FaceTeam side="left" name={top.name} mark={top.us ? markUs : markOpp} runs={top.r} us={!!top.us} batting={inPlay && !held && s.half === 'top'} big={big} tight={tight} />
         <div className="flex flex-col items-center gap-1.5 @2xl:gap-3 @2xl:py-1 @2xl:border-x @2xl:px-6" style={{ borderColor: 'rgba(255,255,255,0.10)' }}>
           <span className={cx('figure font-bold whitespace-nowrap tabular-nums leading-none', big ? 'text-[24px] @2xl:text-[38px] @min-[1500px]:text-[44px]' : 'text-[18px] @2xl:text-[30px] @min-[1500px]:text-[34px]')} aria-label={`第 ${s.inning} 局${s.half === 'top' ? '上' : '下'}`}>
             {ended || !inPlay ? '比賽結束' : <><span style={{ color: BOARD.strike }}>{s.half === 'top' ? '▲' : '▼'}</span>{boardInning(s.inning, s.half)}</>}
@@ -445,10 +530,10 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
           <span className="@2xl:hidden"><CountLights balls={c.balls} strikes={c.strikes} outs={s.outs} order="SBO" size={big ? 'md' : 'sm'} onBoard /></span>
           <span className="hidden @2xl:inline-flex"><CountLights inline balls={c.balls} strikes={c.strikes} outs={s.outs} order="SBO" size="lg" onBoard /></span>
         </div>
-        <FaceTeam side="right" name={bottom.name} mark={bottom.us ? markUs : markOpp} runs={bottom.r} us={!!bottom.us} batting={inPlay && s.half === 'bottom'} big={big} tight={tight} />
+        <FaceTeam side="right" name={bottom.name} mark={bottom.us ? markUs : markOpp} runs={bottom.r} us={!!bottom.us} batting={inPlay && !held && s.half === 'bottom'} big={big} tight={tight} />
         <AnimatePresence>
           {flash && (
-            <motion.div key={flash.key} role="status" className="absolute inset-0 grid place-items-center pointer-events-none"
+            <motion.div key={flash.key} aria-hidden className="absolute inset-0 grid place-items-center pointer-events-none"
               initial={reduced ? false : { opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35, ease: EASE }}
               style={{ background: 'radial-gradient(closest-side, rgba(20,21,23,0.94), rgba(20,21,23,0.6))' }}>
               <span className={cx('figure font-bold tracking-[0.04em] px-6 text-center', big ? 'text-[88px] @xl:text-[140px]' : 'text-[34px] @xl:text-[64px]')}
@@ -539,6 +624,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   // after it and its 球速, the runner plays where they happened, who is on base and who is up next
   const pitchRows = pitchList(s.pitches, s.speeds)
   const playsAt = (at: (n: number) => boolean) => pills.filter((p) => at(p.at))
+  const pitchCols = cx('grid items-center', speedCol ? 'grid-cols-[36px_minmax(0,1fr)_56px_76px]' : 'grid-cols-[36px_minmax(0,1fr)_56px]')
   const situation = inPlay ? `${boardInning(s.inning, s.half)}・${s.outs ? `${s.outs} 出局` : '無人出局'}` : ''
   const atBat = (
     <Card title="本打席" still action={situation ? <span className="text-[13px] text-muted tnum">{situation}</span> : undefined}>
@@ -550,22 +636,25 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
               num={mine.length ? `今日 ${ab} 打數 ${hits} 安` : '今日首打席'}
               sub={mine.length ? <span className="inline-flex flex-wrap gap-1">{mine.map((p, i) => { const g = gridCell(p); return <span key={i} title={g.title} className={cx('figure font-semibold', LIGHT_TONE[g.tone])}>{g.text}</span> })}</span> : undefined}
               subNum={season && season.ab >= 1 ? `本季 ${f3(season.avg)} OPS ${f3(season.ops)}` : undefined} />
-            <LRow label="投手" value={pitcherName} num={`${pitchCount} 球`} sub={pitcherLine}
-              subNum={pitcherSpeed.max !== null ? <>最快 <span className={cx('font-semibold', speedClass(pitcherSpeed.max) || 'text-ink-2')}>{kmhText(pitcherSpeed.max)}</span></> : undefined} />
+            <div className="min-w-0">
+              <LRow label="投手" value={pitcherName} num={`${pitchCount} 球`} sub={pitcherLine}
+                subNum={pitcherSpeed.max !== null ? <>最快 <span className={cx('font-semibold', speedClass(pitcherSpeed.max) || 'text-ink-2')}>{kmhText(pitcherSpeed.max)}</span></> : undefined} />
+              {side === 'opp' && s.pitcher && canCoach(access) && <RestWarn name={s.pitcher} pc={pitchCount} game={s.game} />}
+            </div>
           </div>
           <div role="table" aria-label={`本打席 ${s.pitches.length} 球`} className="rounded-[var(--radius-sm)] border border-[var(--border)] overflow-hidden text-[14px]">
-            <div role="row" className="grid grid-cols-[36px_minmax(0,1fr)_56px_76px] items-center h-8 px-3 bg-surface-2/70 text-[12px] text-muted">
-              <span role="columnheader">球</span><span role="columnheader">結果</span><span role="columnheader" className="text-right">球數</span><span role="columnheader" className="text-right">球速</span>
+            <div role="row" className={cx(pitchCols, 'h-8 px-3 bg-surface-2/70 text-[12px] text-muted')}>
+              <span role="columnheader">球</span><span role="columnheader">結果</span><span role="columnheader" className="text-right">球數</span>{speedCol && <span role="columnheader" className="text-right">球速</span>}
             </div>
             {!pitchRows.length && !pills.length && <div role="row" className="px-3 py-2.5 text-[13px] text-muted border-t border-[var(--border)]"><span role="cell">還沒投球</span></div>}
             {playsAt((at) => at <= 0).map((p, i) => <PlayRow key={`p0${i}`} text={p.title} />)}
             {pitchRows.map((p, i) => (
               <Fragment key={p.n}>
-                <div role="row" className="grid grid-cols-[36px_minmax(0,1fr)_56px_76px] items-center h-9 px-3 border-t border-[var(--border)]">
+                <div role="row" className={cx(pitchCols, 'h-9 px-3 border-t border-[var(--border)]')}>
                   <span role="cell" className="tnum text-muted">{p.n}</span>
                   <span role="cell" className="flex items-center gap-2 font-semibold text-ink min-w-0"><span aria-hidden className="size-2.5 rounded-full shrink-0" style={{ background: PITCH_COLOR[p.code] === BOARD.ink ? 'var(--ink-2)' : PITCH_COLOR[p.code] ?? 'var(--muted)' }} /><span className="truncate">{p.word}</span></span>
                   <span role="cell" className="tnum text-right font-semibold">{p.count}</span>
-                  <span role="cell" className={cx('tnum text-right', p.kmh ? speedClass(p.kmh) || 'text-ink' : 'text-muted')}>{p.kmh ? kmhText(p.kmh) : '未測'}</span>
+                  {speedCol && <span role="cell" className={cx('tnum text-right', p.kmh ? speedClass(p.kmh) || 'text-ink' : 'text-muted')}>{p.kmh ? kmhText(p.kmh) : '未測'}</span>}
                 </div>
                 {playsAt((at) => at === i + 1 || (i === pitchRows.length - 1 && at > i + 1)).map((x, k) => <PlayRow key={`p${i}-${k}`} text={x.title} />)}
               </Fragment>
@@ -636,7 +725,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
         className="glass-dark pointer-events-auto w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-stretch h-14 rounded-[14px] overflow-hidden text-left cursor-pointer"
         style={{ '--glass-bg': BOARD.bg, color: BOARD.ink, fontFamily: 'var(--font-sans)' } as CSSProperties}>
         {[top, bottom].map((t, i) => (
-          <span key={i} aria-hidden className="flex items-center gap-2 px-3 min-w-0" style={(i === 0) === (s.half === 'top') && inPlay ? { background: `color-mix(in srgb, ${BOARD_ACCENT} 16%, transparent)` } : undefined}>
+          <span key={i} aria-hidden className="flex items-center gap-2 px-3 min-w-0" style={(i === 0) === (s.half === 'top') && inPlay && !held ? { background: `color-mix(in srgb, ${BOARD_ACCENT} 16%, transparent)` } : undefined}>
             {t.us ? markUs(22) : markOpp(22)}
             {/* (the name only where it fits: below 420 px the marks say who is who) */}
             <span className="hidden min-[420px]:inline min-w-0 truncate text-[13px] font-semibold" style={{ color: t.us ? BOARD_ACCENT : BOARD.ink }}>{t.name}</span>
@@ -650,8 +739,10 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
                 <span className="figure text-[14px] font-bold" style={{ color: BOARD.strike }}>{s.half === 'top' ? '▲' : '▼'}{s.inning}</span>
                 <span className="flex gap-0.5">{[0, 1].map((k) => <span key={k} className="size-1.5 rounded-full" style={{ background: k < s.outs ? BOARD.out : BOARD.off }} />)}</span>
               </span>
-              <Diamond runners={s.runners} size={34} onBoard />
-              <span className="figure text-[15px] font-semibold tabular-nums">{c.balls}-{c.strikes}</span>
+              {old || held ? <span className="text-[12px] font-medium whitespace-nowrap" style={{ color: BOARD.strike }}>{held ? '保留中' : agoText(quiet)}</span> : <>
+                <Diamond runners={s.runners} size={34} onBoard />
+                <span className="figure text-[15px] font-semibold tabular-nums">{c.balls}-{c.strikes}</span>
+              </>}
             </>
           ) : <span className="text-[12px]" style={{ color: BOARD.muted }}>比賽結束</span>}
         </span>
@@ -666,13 +757,14 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
       <PageHeader title="即時比分" actions={<PushButton />} />
       <div ref={boardRef} className="scroll-mt-20">{board}</div>
       {bar}
-      <div className="mt-4 xl:mt-6 grid gap-4 xl:gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
-        <div className="min-w-0 flex flex-col gap-4 xl:gap-6">
+      {/* (on an iPad the pinned score bar is above the side column: it stops under it) */}
+      <div className="mt-4 roomy:mt-6 grid gap-4 roomy:gap-6 roomy:grid-cols-[minmax(0,1fr)_360px] roomy:items-start">
+        <div className="min-w-0 flex flex-col gap-4 roomy:gap-6">
           {atBat}
           <Tabs aria-label="看文字轉播或 Box Score" value={panel} onChange={pickPanel} items={PANELS} className="self-start" />
-          {panel === 'feed' ? <Broadcast halves={feed} weTop={weTop} opponent={s.game.opponent} storageKey={FEED_FILTER_KEY} innings={reg} /> : boxCard}
+          {panel === 'feed' ? <Broadcast halves={feed} weTop={weTop} opponent={s.game.opponent} storageKey={FEED_FILTER_KEY} innings={reg} quiet={old} /> : boxCard}
         </div>
-        <div className="min-w-0 flex flex-col gap-4 xl:gap-6 xl:sticky xl:top-[68px]">
+        <div className="min-w-0 flex flex-col gap-4 roomy:gap-6 roomy:sticky roomy:top-[68px] roomy:app:top-[132px]">
           {scoringCard}
           {pitchersCard}
         </div>

@@ -31,18 +31,19 @@ export function FindingTiles({ title = '重點', items, id, note }: { title?: st
   return (
     <section id={id} aria-label={title} className={cx('flex flex-col gap-2.5 min-w-0', id && 'scroll-mt-28')}>
       <div className="flex items-baseline justify-between gap-3 px-1 flex-wrap"><h2 className="text-[16px] text-ink leading-6 m-0">{title}</h2>{note}</div>
-      <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(14.5rem, 1fr))' }}>
+      {/* (a phone: two a row, the last of an odd number across both — one a row, a game's four took most of a screen, half of it blank) */}
+      <div className="grid gap-2.5 sm:gap-3 md:gap-4 grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(14.5rem,1fr))] max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
         {items.map((f) => {
           const body = (
             <>
-              <span className="flex items-center justify-between gap-2"><span className="text-[12px] font-medium text-accent-text">{f.tag}</span>{(f.to || f.onPick || f.href) && <span className="text-[12px] text-muted">{f.hint ?? '看圖 ↓'}</span>}</span>
-              {f.name && <span className="font-display text-[20px] text-ink leading-tight font-bold">{f.name}</span>}
-              <span className="figure-body text-[32px] font-bold text-ink leading-none">{f.figure}{f.unit && <span className="text-[14px] font-medium text-ink-2 ml-1.5" >{f.unit}</span>}</span>
+              <span className="flex items-center justify-between gap-2"><span className="text-[12px] font-medium text-accent-text">{f.tag}</span>{(f.to || f.onPick || f.href) && <span className="text-[12px] text-muted"><span className="max-sm:hidden">{f.hint ?? '看圖 ↓'}</span><span aria-hidden className="sm:hidden">{f.to && !f.onPick && !f.href ? '↓' : '›'}</span></span>}</span>
+              {f.name && <span className="font-display text-[18px] sm:text-[20px] text-ink leading-tight font-bold">{f.name}</span>}
+              <span className="figure-body text-[26px] sm:text-[32px] font-bold text-ink leading-none">{f.figure}{f.unit && <span className="text-[14px] font-medium text-ink-2 ml-1.5" >{f.unit}</span>}</span>
               {f.rail && <Ruler rail={f.rail} />}
               <span className="text-[13px] text-ink-2 leading-snug">{f.facts.map((x, i) => (x.b ? <b key={i} className="figure-body text-ink">{x.t}</b> : <span key={i}>{x.t}</span>))}</span>
             </>
           )
-          const cls = 'bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-2.5 text-left min-w-0 border-0'
+          const cls = 'bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] p-3.5 sm:p-4 md:p-5 flex flex-col gap-2 sm:gap-2.5 text-left min-w-0 border-0'
           const key = f.tag + (f.name ?? '')
           if (f.href) return <Link key={key} to={f.href} aria-label={`${label(f)}，${f.hint ?? '看詳細'}`} className={cx(cls, 'no-underline hover:bg-surface-2')}>{body}</Link>
           return f.to || f.onPick

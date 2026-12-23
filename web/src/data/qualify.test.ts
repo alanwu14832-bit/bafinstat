@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { careerMinOuts, careerMinPA, minOutsPitched, minPlateAppearances, outsGapText, paGapText } from './qualify'
 
-describe('規定打席／規定投球局', () => {
+describe('規定打席／規定局數', () => {
   it('大專規程: PA ≥ 2.1 × games, rounded up (integer math: 2.1 × 10 is 21, not 22); 隊內: PA ≥ 1', () => {
     expect([0, 1, 3, 7, 10].map((g) => minPlateAppearances('college', g))).toEqual([1, 3, 7, 15, 21])
     expect([0, 1, 3, 7, 10, 30].map((g) => minPlateAppearances('team', g))).toEqual([1, 1, 1, 1, 1, 1])

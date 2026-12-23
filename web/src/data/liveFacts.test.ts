@@ -130,7 +130,7 @@ describe('本半局看點', () => {
   it('里程碑: career hits from every earlier season', () => {
     const old = game('G20240501-01', '2024-05-01')
     const ctx = (n: number) => liveContext(ds([old], Array.from({ length: n }, () => bat(old.id, '甲', '一安'))), LIVE, DEFAULT_PARAMS)
-    expect(currentHalfCard(start(), ctx(48))).toMatchObject({ id: 'milestone:甲', kicker: '里程碑', figure: '50', text: '1 棒 甲 再 2 支安打就生涯 50 安' })
+    expect(currentHalfCard(start(), ctx(48))).toMatchObject({ id: 'milestone:甲', kicker: '里程碑', figure: '50', text: '1 棒 甲 再 2 支安打，有紀錄以來滿 50 安' })
     expect(currentHalfCard(start(), ctx(46))).toBeNull()
   })
 

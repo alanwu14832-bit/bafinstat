@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download } from 'lucide-react'
+import { Download, Share2 } from 'lucide-react'
 import { Card } from './Card'
 import { Button } from './Button'
 import { Input } from './Input'
@@ -10,6 +10,7 @@ import type { CompareRow } from '../../data/playerMetrics'
 import { prMix } from '../../lib/fmt'
 import { cx } from '../../lib/format'
 import { downloadCompareImage } from '../../lib/shareImage'
+import { canSharePicture } from '../../lib/savePicture'
 import { ScrollX } from './ScrollFade'
 
 export interface ComparePlayer {
@@ -40,6 +41,7 @@ export interface CompareGridProps {
  *  best of each row bold and outlined. The label column stays put while the table scrolls inside the card. */
 export function CompareGrid({ kind, players, rows, onPick, scope, poolNote, footer }: CompareGridProps) {
   const [title, setTitle] = useState('')
+  const share = canSharePicture()
   const what = kind === 'batting' ? '打擊' : '投球'
   const save = () => downloadCompareImage({
     title: title.trim() || `${players[0]?.name ?? ''} 等 ${players.length} 人${what}比較`,
@@ -52,7 +54,7 @@ export function CompareGrid({ kind, players, rows, onPick, scope, poolNote, foot
       action={(
         <>
           <Input size="sm" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="圖片標題（選填）" placeholder="例如：2026 大專盃 內野手比較" className="w-full sm:w-[220px]" maxLength={40} />
-          <Button variant="ghost" size="sm" icon={<Download />} onClick={save} title="把這張比較表存成 PNG 圖片">存成圖片</Button>
+          <Button variant="ghost" size="sm" icon={share ? <Share2 /> : <Download />} onClick={save} title={`把這張比較表${share ? '分享成' : '存成'} PNG 圖片`}>{share ? '分享圖片' : '存成圖片'}</Button>
         </>
       )}>
       {/* relative: the sr-only 「（最佳）」 spans are absolutely positioned; this makes the scroller clip them instead of
@@ -87,7 +89,7 @@ export function CompareGrid({ kind, players, rows, onPick, scope, poolNote, foot
                       c.best ? 'font-bold text-ink ring-2 ring-ink' : c.more ? 'font-bold text-ink' : c.small ? 'text-muted' : 'text-ink-2')}
                       style={c.pr !== null && !c.small ? { background: `color-mix(in oklab, ${prMix(c.pr)} 22%, transparent)` } : undefined}
                       title={c.pr !== null ? `隊內 PR ${c.pr}${c.small ? '（樣本少）' : ''}` : undefined}>
-                      {c.text}{c.best && <span className="sr-only">（最佳）</span>}{c.more && <span className="sr-only">（較多）</span>}
+                      {c.text.replace(/^-(?=[\d.])/, '−')}{c.best && <span className="sr-only">（最佳）</span>}{c.more && <span className="sr-only">（較多）</span>}
                     </span>
                   </td>
                 ))}

@@ -15,10 +15,13 @@ export function VersusCard({ title = '我隊和對手', subtitle, rows, usName, 
           const max = Math.max(us, opp, 1e-9) * 1.08
           const usBetter = r.low ? us < opp : us > opp, oppBetter = r.low ? opp < us : opp > us
           return (
-            <div key={r.label} role="listitem" aria-label={`${r.label}：${usName} ${r.format(us)}，${oppName} ${r.format(opp)}`} className="grid grid-cols-[minmax(0,1fr)_6.5rem_minmax(0,1fr)] items-center gap-x-2.5 h-10 border-t border-border first:border-t-0">
-              <span className="flex items-center justify-end gap-2"><span className={`text-[14px] ${usBetter ? 'font-bold text-ink' : 'text-ink-2'}`}>{r.format(us)}</span><span className="h-4 rounded-l-[4px]" style={{ width: `${(us / max) * 100}%`, background: 'var(--accent)' }} /></span>
+            <div key={r.label} role="listitem" aria-label={`${r.label}：${usName} ${r.format(us)}，${oppName} ${r.format(opp)}`} className="grid grid-cols-[2.6rem_minmax(0,1fr)_4.75rem_minmax(0,1fr)_2.6rem] sm:grid-cols-[3rem_minmax(0,1fr)_6.5rem_minmax(0,1fr)_3rem] items-center gap-x-2 h-10 border-t border-border first:border-t-0">
+              {/* (the number has a column of its own: beside its bar in one row, the longer bar was squeezed and .483 looked like .341) */}
+              <span className={`text-right text-[14px] ${usBetter ? 'font-bold text-ink' : 'text-ink-2'}`}>{r.format(us)}</span>
+              <span className="flex justify-end"><span className="h-4 rounded-l-[4px]" data-bar="us" style={{ width: `${(us / max) * 100}%`, background: 'var(--accent)' }} /></span>
               <span className="text-center text-[13px] text-ink" >{r.label}</span>
-              <span className="flex items-center gap-2"><span className="h-4 rounded-r-[4px]" style={{ width: `${(opp / max) * 100}%`, background: 'var(--series-2)' }} /><span className={`text-[14px] ${oppBetter ? 'font-bold text-ink' : 'text-ink-2'}`}>{r.format(opp)}</span></span>
+              <span className="flex"><span className="h-4 rounded-r-[4px]" data-bar="opp" style={{ width: `${(opp / max) * 100}%`, background: 'var(--series-2)' }} /></span>
+              <span className={`text-[14px] ${oppBetter ? 'font-bold text-ink' : 'text-ink-2'}`}>{r.format(opp)}</span>
             </div>
           )
         })}

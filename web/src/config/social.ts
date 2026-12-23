@@ -26,9 +26,10 @@ export function pictureUrl(siteUrl: string, file: string, base: string): string 
   return local
 }
 
-/** The description under a preview: the team's own, or a sentence built from its names. */
-export const socialDescription = (team: Pick<TeamConfig, 'description' | 'org' | 'name'>) =>
-  team.description || `${team.org}（${team.name}）的比賽紀錄、即時比分與球員數據，逐球紀錄、免費公開。`
+/** The description under a preview: the team's own, or a sentence built from its names. 「免費公開」 only where the stats
+ *  need no account (openStats): the other teams' stats pages ask for a sign-in (2026-12-22). */
+export const socialDescription = (team: Pick<TeamConfig, 'description' | 'org' | 'name' | 'openStats'>) =>
+  team.description || `${team.org}（${team.name}）的比賽紀錄、即時比分與球員數據，逐球紀錄${team.openStats ? '、免費公開' : ''}。`
 
 /** The <meta> tags of a link preview (one per line). hasOgImage = the 1200×630 picture exists; without it the logo
  *  goes in a small 'summary' card. */

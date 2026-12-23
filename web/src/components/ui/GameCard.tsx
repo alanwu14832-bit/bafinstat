@@ -1,14 +1,13 @@
 import { cx } from '../../lib/format'
+import { readerDate } from '../../lib/dates'
 import { Badge } from './Badge'
 import { HeroGlow } from './HeroGlow'
 import { TeamLogo } from './TeamLogo'
-import { battingLines, boardLine, resultText, type BattingLine, type GameSummary } from '../../data/stats'
+import { battingLines, boardLine, liveText, resultText, type BattingLine, type GameSummary } from '../../data/stats'
 import { LiveBadge } from './ResultBadge'
 import type { Dataset } from '../../data/types'
 import { isIntra, sideNames, storedId } from '../../data/intrasquad'
 
-const WEEK = ['日', '一', '二', '三', '四', '五', '六']
-const dayLabel = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? iso : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）` }
 
 /** 勝 / 敗 / 和 as a small scoreboard plate: the team colour carries the wins (as on the homepage). A game still being
  *  recorded has no result yet: 「比賽進行中」 with the live dot. */
@@ -64,12 +63,12 @@ export function GameCard({ s, teamName, star, onOpen, className, issues = 0 }: {
   const cols = `repeat(${n}, minmax(0, 1.5rem)) minmax(0.25rem, 1fr) 1.6rem 1.6rem 1.6rem`
   const decided = [g.winningPitcher && `勝投 ${g.winningPitcher}`, g.losingPitcher && `敗投 ${g.losingPitcher}`, g.savePitcher && `救援 ${g.savePitcher}`].filter(Boolean).join('・')
   return (
-    <button type="button" onClick={onOpen} aria-label={`${g.date} ${intra ? '隊內賽 ' : ''}${names.us} ${s.runsUs} 比 ${s.runsOpp} ${g.opponent}，${live ? '比賽進行中，目前比分' : intra ? '比賽結束' : resultText(s.result)}，看這場`}
+    <button type="button" onClick={onOpen} aria-label={`${g.date} ${intra ? '隊內賽 ' : ''}${names.us} ${s.runsUs} 比 ${s.runsOpp} ${g.opponent}，${live ? `${liveText(g.id)}，目前比分` : intra ? '比賽結束' : resultText(s.result)}，看這場`}
       className={cx('lift group relative overflow-hidden text-left rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-3.5 cursor-pointer min-w-0', className)}>
       {win && <HeroGlow size="sm" strength={0.75} />}
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[12px] text-ink-2 tnum">{dayLabel(g.date)}</div>
+          <div className="text-[12px] text-ink-2 tnum">{readerDate(g.date)}</div>
           <div className="text-[11px] text-muted mt-0.5 truncate">{[g.tournament, intra ? `${names.us}${g.homeAway === '主' ? '後攻' : '先攻'}` : g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・')}</div>
         </div>
         {/* (a game being recorded: its wider 比賽進行中 plate goes under the other badges, so the date line keeps its width) */}

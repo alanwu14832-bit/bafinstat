@@ -3,7 +3,7 @@
  * 即時比分 shows the 球速 (each pitch, the last one, the pitcher's fastest) lit 黃 at 125–134 and 紅 at 135 and up;
  * the 打擊 page's 擊球強度 is a 強擊率 (Hard Hit%) bar chart.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { GameView } from '../pages/GameView'
@@ -12,12 +12,15 @@ import { BattingPage } from '../pages/Batting'
 import { writeDraft } from '../record/draft'
 import { addPitch, newGame } from '../record/model'
 import { useDataStore } from '../store/data'
+import { fetchEditor } from '../components/ui/lazy'
 import { summarizeGame } from '../data/stats'
 import { speedFacts, speedTone } from '../data/speeds'
 import { DEFAULT_FILTERS, EMPTY_DATASET, type BattingPA, type Dataset, type Game } from '../data/types'
 import { SEED_DATASET } from '../data/seed'
 
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)))
+// (修改資料 is a file of its own since 2026-12-23: on a recorder's device it is there before the tap)
+beforeAll(() => fetchEditor())
 afterEach(() => { cleanup(); writeDraft(null) })
 
 describe('球速 colours', () => {

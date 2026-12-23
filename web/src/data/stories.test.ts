@@ -21,6 +21,10 @@ function season(results: Array<[number, number]>): Dataset {
   })
   return { ...EMPTY_DATASET, games, batting, pitching }
 }
+/** `n` hits and `outs` groundouts in the first game: a teammate over 規定打席 to be ranked with */
+const bats = (gameId: string, name: string, n: number, outs: number) => [...Array.from({ length: n }, () => bat(gameId, name, '一安')), ...Array.from({ length: outs }, () => bat(gameId, name, '內滾'))]
+/** `outs` outs and `er` earned runs on hits: a teammate over 規定局數 */
+const arm = (gameId: string, name: string, outs: number, er: number) => [...Array.from({ length: outs }, (_, k) => pit(gameId, name, '內滾', ['I', 'II', 'III'][k % 3])), ...Array.from({ length: er }, () => pit(gameId, name, '一安', 'ER'))]
 const input = (ds: Dataset) => ({ dataset: ds, summaries: ds.games.map((g) => summarizeGame(ds, g)), batting: ds.batting, pitching: ds.pitching })
 
 describe('數據故事：基本判斷', () => {
@@ -61,23 +65,44 @@ describe('數據故事：個人', () => {
   it('describes a player through streaks and team ranks', () => {
     const base = season([[3, 1], [4, 2], [5, 0], [2, 1], [1, 3], [2, 2]])
     // (規定打席 is 2.1 × 6 games = 13: 甲 needs one more than his two a game to be ranked)
-    const ds = { ...base, batting: [...base.batting, bat(base.games[0].id, '甲', '保送')] }
+    const g = base.games[0].id
+    const ds = { ...base, batting: [...base.batting, bat(g, '甲', '保送'), ...bats(g, '己', 3, 11), ...bats(g, '庚', 4, 10)] }
     const s = playerStories('甲', input(ds), 5)
     expect(s[0]).toMatchObject({ kicker: '連續安打', figure: '6' })
-    expect(s.some((x) => x.kicker.startsWith('打擊率'))).toBe(true)
+    // (2026-12-22: the place names the group it is in)
+    expect(s.find((x) => x.id === 'avg')?.kicker).toBe('打擊率・規定打席第一')
+    // the last of the three is no story
+    expect(playerStories('己', input(ds), 9).some((x) => x.id === 'avg')).toBe(false)
+  })
+  it('nobody is first of one or two: under three at the minimum there is no place, for a player or on 總覽', () => {
+    const base = season([[3, 1], [4, 2], [5, 0], [2, 1], [1, 3], [2, 2]])
+    const g = base.games[0].id
+    const two = { ...base, batting: [...base.batting, bat(g, '甲', '保送'), ...bats(g, '己', 3, 11)] }
+    expect(playerStories('甲', input(two), 9).some((x) => /第一|最低|最佳/.test(x.kicker))).toBe(false)
+    expect(playerStories('丁', input(two), 9).some((x) => x.kicker.includes('防禦率'))).toBe(false)
+    expect(teamStories(input(two), 20).some((x) => /打擊率領先|OPS 領先|防禦率最佳/.test(x.kicker))).toBe(false)
+  })
+  it('a place no better than the team’s own number is no highlight (third of four with .167)', () => {
+    const g = game(1)
+    const ds = { ...EMPTY_DATASET, games: [g], batting: [...bats(g.id, '甲', 7, 7), ...bats(g.id, '乙', 6, 9), ...bats(g.id, '丙', 3, 15), ...bats(g.id, '丁', 1, 17)], pitching: arm(g.id, '戊', 9, 0) }
+    const kickers = (n: string) => playerStories(n, input(ds), 20).map((x) => x.kicker)
+    expect(kickers('丙').filter((x) => x.startsWith('打擊率') || x.startsWith('OPS') || x.startsWith('上壘率'))).toEqual([])
+    expect(kickers('乙')).toContain('打擊率・規定打席第 2')
   })
   it('names the best qualified pitcher by ERA', () => {
-    const s = playerStories('丁', input(season([[3, 1], [4, 2], [5, 0]])), 5)
-    expect(s.find((x) => x.id === 'era')).toMatchObject({ kicker: '防禦率隊內最佳', text: '投 9.0 局' })
+    const ds = season([[3, 1], [4, 2], [5, 0]]), g = ds.games[0].id
+    const s = playerStories('丁', input({ ...ds, pitching: [...ds.pitching, ...arm(g, '戊', 9, 6), ...arm(g, '己', 9, 8)] }), 9)
+    expect(s.find((x) => x.id === 'era')).toMatchObject({ kicker: '防禦率・規定局數第一', text: '投 9.0 局' })
+    expect(s.find((x) => x.id === 'pk')).toMatchObject({ kicker: '三振隊內最多' })
   })
   it('a pitcher gets up to three of his top-3 places (2026-12-05), and the fastest pitch among the team', () => {
     const ds = season([[3, 1], [4, 2], [5, 0]])
     const g = ds.games[0].id
     const pitching = ds.pitching.map((r, i) => (r.pitcher === '丁' && i === 0 ? { ...r, pitches: ['S', 'S', 'S'], result: '三振', speeds: [131, null, 128] } : r))
-      .concat({ ...pit(g, '戊', '三振'), pitches: ['S', 'S', 'S'], speeds: [118, 120, 119] })
+      .concat({ ...pit(g, '戊', '三振'), pitches: ['S', 'S', 'S'], speeds: [118, 120, 119] }, ...arm(g, '己', 9, 6), ...arm(g, '庚', 9, 8))
     const s = playerStories('丁', input({ ...ds, pitching }), 3)
     expect(s).toHaveLength(3)
-    expect(s.every((x) => /隊內/.test(x.kicker))).toBe(true)
+    expect(s.every((x) => /隊內|規定局數/.test(x.kicker))).toBe(true)
     const all = playerStories('丁', input({ ...ds, pitching }), 10)
     expect(all.find((x) => x.id === 'velo')).toMatchObject({ kicker: '最快球速隊內第一', figure: '131', text: 'km/h' })
   })
@@ -117,6 +142,9 @@ describe('數據故事：隊史（里程碑、連續安打排名）', () => {
   it('ranks a hitting streak against everyone’s longest', () => {
     const st = teamStories({ ...all, history }, 10)
     expect(st.find((x) => x.id === 'hit-甲')!.text).toBe('甲 連續 4 場有安打，有紀錄以來隊上最長')
+    // 乙 as long as his: neither is 「隊上最長」 alone (2026-12-22)
+    const both = { ...ds, batting: [...ds.batting, ...ds.games.map((g) => bat(g.id, '乙', '一安'))] }
+    expect(teamStories({ ...input(both), history: buildHistory(both) }, 10).find((x) => x.id.startsWith('hit-'))!.text).toMatch(/連續 4 場有安打，平隊上最長$/)
   })
   it('says nothing all-time about a streak the filter cuts short or stitches together', () => {
     // 甲 hits in games 1–5 (the team record, 5); 乙 in games 1–4 only (4, then hitless)
@@ -147,11 +175,11 @@ describe('數據故事：隊史（里程碑、連續安打排名）', () => {
     const ms = st.filter((x) => x.kicker.startsWith('里程碑'))
     expect(ms).toHaveLength(1)
     expect(ms[0]).toMatchObject({ kicker: '里程碑達成', player: '乙' })
-    expect(ms[0].text).toContain('生涯第一支全壘打')
+    expect(ms[0].text).toContain('有紀錄以來第一支全壘打')
     // a slice without the latest game says nothing all-time
     const past = { ...full, summaries: full.summaries.slice(0, 3), batting: full.batting.filter((p) => p.gameId !== last), pitching: full.pitching.filter((p) => p.gameId !== last) }
     expect(teamStories({ ...past, history: h }, 10).some((x) => x.kicker.startsWith('里程碑'))).toBe(false)
     // the player card gets its own
-    expect(playerStories('乙', { ...full, history: h }, 5).find((x) => x.kicker === '里程碑達成')?.text).toMatch(/^10\/04 對對手敲出生涯第一支全壘打$/)
+    expect(playerStories('乙', { ...full, history: h }, 5).find((x) => x.kicker === '里程碑達成')?.text).toMatch(/^10\/04 對對手敲出有紀錄以來第一支全壘打$/)
   })
 })

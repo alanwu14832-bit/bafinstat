@@ -13,6 +13,8 @@ export function DotRankCard({ title, subtitle, rows, avg, avgLabel, lo, hi, tick
   valueHeader: string; nHeader: string; onPick?: (name: string) => void; id?: string; className?: string; emptyText?: string; lowNote?: string
 }) {
   const at = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100))}%`
+  // how much of the scale lies between a figure and the team's label (on a phone the whole scale is about 106 px)
+  const gap = (v: number) => (avg === null ? 1 : Math.abs(v - avg) / (hi - lo))
   return (
     <Card id={id} title={title} subtitle={subtitle} className={className}>
       {rows.length === 0 ? <EmptyState title={emptyText} /> : (
@@ -20,7 +22,7 @@ export function DotRankCard({ title, subtitle, rows, avg, avgLabel, lo, hi, tick
           <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem_3rem] gap-x-3 text-[11px] text-muted pb-1">
             <span aria-hidden />
             <span className="relative h-4" aria-hidden>
-              {ticks.filter((v) => avg === null || Math.abs(v - avg) / (hi - lo) > 0.09).map((v) => <span key={v} className="absolute -translate-x-1/2" style={{ left: at(v) }}>{format(v)}</span>)}
+              {ticks.filter((v) => gap(v) > 0.12).map((v, i, all) => <span key={v} className={cx('absolute -translate-x-1/2', (gap(v) < 0.4 || (i > 0 && i < all.length - 1)) && 'max-sm:hidden')} style={{ left: at(v) }}>{format(v)}</span>)}
               {avg !== null && <span className="absolute -translate-x-1/2 text-accent-text font-semibold whitespace-nowrap bg-surface px-1" style={{ left: at(avg) }}>{avgLabel}</span>}
             </span>
             <span className="text-right">{valueHeader}</span><span className="text-right">{nHeader}</span>

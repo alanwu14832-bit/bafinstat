@@ -31,7 +31,7 @@ function message(team: string, url: string, email: string, role: string, code: s
   return [
     `${team} 數據網站幫你開好帳號了（${role}）。`,
     `1. 打開 ${url}`,
-    '2. 點「登入」（手機：左上角 ≡ 選單的最下面；電腦：左下角）→ 選「第一次使用」',
+    '2. 點「登入」（手機、iPad：最下面「更多」→「登入」；電腦：左下角「登入」）→ 選「第一次使用」',
     `3. 輸入 email：${email}、邀請碼：${pretty(code)}，再自己設定密碼`,
     '邀請碼 7 天內有效、只能用一次，請不要轉給別人。',
     '',

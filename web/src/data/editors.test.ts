@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkEditorEmail, checkNewPassword, inviteMessage, readMemberList, type Editor } from './editors'
 
@@ -43,6 +45,11 @@ describe('整批新增：a pasted list', () => {
     expect(m).toContain('https://bafinstat.vercel.app')
     expect(m).toContain('email：wang@gmail.com、邀請碼：K7Q2M-9XAPD')
     expect(m).toContain('「第一次使用」')
+    // where 登入 really is (2026-12-22: it still named the ≡ menu phones no longer have)
+    expect(m).toContain('手機、iPad：最下面「更多」→「登入」；電腦：左下角「登入」')
+    // the letter the Edge Function mails has the same steps
+    const line = m.split('\n')[2]
+    expect(readFileSync(resolve(__dirname, '../../../supabase/functions/send-invite/index.ts'), 'utf8')).toContain(line)
   })
 })
 

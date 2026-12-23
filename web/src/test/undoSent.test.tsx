@@ -29,4 +29,20 @@ describe('復原 after 送出', () => {
     expect(screen.getByRole('button', { name: /^送出/ })).toBeTruthy()
     expect(within(screen.getByRole('group', { name: '軌跡' })).getByRole('button', { name: '平飛 L' }).getAttribute('aria-pressed')).toBe('true')
   })
+
+  it('once more takes the pitch back, and the result with it', async () => {
+    start(newGame(game, lineup, '甲'))
+    const ball = () => screen.getByRole('button', { name: /^壞球/ })
+    for (let i = 0; i < 4; i++) { fireEvent.click(ball()); await wait(10) }
+    fireEvent.click(screen.getByRole('button', { name: /^送出/ }))
+    await wait(30)
+    const undo = () => fireEvent.click(screen.getByRole('button', { name: '復原上一步' }))
+    undo(); await wait(30)
+    expect(readDraft(PRACTICE_KEY)!.pitches).toHaveLength(4)
+    expect(screen.getByRole('button', { name: /^送出/ })).toBeTruthy()
+    undo(); await wait(30)
+    expect(readDraft(PRACTICE_KEY)!.pitches).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: /^送出/ })).toBeNull()
+    expect(ball()).toBeEnabled()
+  })
 })

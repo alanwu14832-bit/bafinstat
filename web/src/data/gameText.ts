@@ -3,11 +3,13 @@
  * recorder's helpers: 「右外野安打」 instead of 一安 + 落點 9, 「1-1 後」 for the count before the result, and the
  * short NPB-style grid cell 「中安②」.
  */
+import { readerDate } from '../lib/dates'
 import { count, impliedResult } from '../record/model'
 import { batterEndFor } from '../record/timeline'
 import { isHitResult, resultText } from './stats'
 import { isPlaced } from './types'
 import type { GameSummary } from './stats'
+import { sideNames } from './intrasquad'
 
 /** Where the ball went, by 落點 code: the fielder 1–9, or the gap a ball nobody touched went through. */
 export const WHERE: Record<number, string> = {
@@ -100,8 +102,6 @@ export function gridCell(pa: { result: string; loc?: number; traj?: string; pitc
   return { text, tone, title }
 }
 
-const WEEK = ['日', '一', '二', '三', '四', '五', '六']
-const weekdayOf = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); const t = Date.UTC(y, (m || 1) - 1, d || 1); return Number.isNaN(t) ? '' : WEEK[new Date(t).getUTCDay()] }
 
 export interface ShareInput {
   teamName: string
@@ -114,22 +114,35 @@ export interface ShareInput {
   issues?: number
 }
 
+/** One game in the browser's title: 「我隊 10:4 對手」, or 「我隊 vs 對手」 before it has a score. */
+export function gameTitle(summary: Pick<GameSummary, 'game' | 'runsUs' | 'runsOpp'>, teamName: string): string {
+  const g = summary.game
+  return `${sideNames(g, teamName).us} ${g.status ? 'vs' : `${summary.runsUs}:${summary.runsOpp}`} ${g.opponent}`
+}
+
 /**
- * The text 「分享」 copies for a LINE group: score, date and place, the recap, video links and the game page's address,
+ * What a finished game's shared address carries at its end (2026-12-22): LINE keeps the preview of an address it has
+ * seen, so a link shared during the game would go on without its score; with the final score in it the address is a new
+ * one. Ours first; the game page takes it off again.
+ */
+export const scoreQuery = (summary: Pick<GameSummary, 'runsUs' | 'runsOpp'>) => `?s=${summary.runsUs}-${summary.runsOpp}`
+
+/**
+ * The text 「分享」 copies for a LINE group: score, date and place, the recap, the game page's address and video links,
  * plus a warning when the game still has unchecked items.
  */
 export function gameShareText({ teamName, summary, recap, url, videos = [], issues = 0 }: ShareInput): string {
   const g = summary.game
-  const res = resultText(summary.result)
-  const day = weekdayOf(g.date)
+  const res = resultText(summary.result, g.id)
   const lines = [
     `${teamName} ${summary.runsUs}:${summary.runsOpp} ${g.opponent}（${res}）`,
-    `${g.date}${day ? `（${day}）` : ''}` + [g.tournament, g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・'),
+    readerDate(g.date) + [g.tournament, g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・'),
     '',
   ]
   if (recap.length) { for (const l of recap) lines.push(`・${l.label}：${l.text}`); lines.push('') }
-  for (const v of videos) lines.push(`比賽影片${v.note?.trim() ? `（${v.note.trim()}）` : ''}：${v.url}`)
+  // the game page first: a chat app may draw its card from the first link in the text
   lines.push(`完整紀錄：${url}`)
+  for (const v of videos) lines.push(`比賽影片${v.note?.trim() ? `（${v.note.trim()}）` : ''}：${v.url}`)
   if (issues > 0) lines.push(`（這場還有 ${issues} 項紀錄待核對，數字可能再修正）`)
   return lines.join('\n')
 }

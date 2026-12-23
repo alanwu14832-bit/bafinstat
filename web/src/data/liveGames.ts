@@ -55,7 +55,20 @@ export const isLiveGame = (id: string) => ids.has(id)
 // the ones of them suspended (保留比賽): shown as 保留中, not 比賽進行中
 let held: ReadonlySet<string> = EMPTY
 export const isSuspendedGame = (id: string) => held.has(id)
-export function setSuspendedGameIds(next: Iterable<string>) { const n = new Set(next); held = n.size ? n : EMPTY }
+export const suspendedGameIds = (): ReadonlySet<string> => held
+/** Replace the suspended ones. A game that was being recorded and is now 保留中 (or 恢復比賽) keeps its id in the list, so
+ *  the listeners are told here: what is on the screen says the other word (2026-12-23). */
+export function setSuspendedGameIds(next: Iterable<string>) {
+  const n = new Set(next)
+  if (n.size === held.size && [...n].every((id) => held.has(id))) return
+  const shown = [...n, ...held].some((id) => ids.has(id))
+  held = n.size ? n : EMPTY
+  if (!shown) return
+  ids = new Set(ids)
+  for (const fn of [...listeners]) fn()
+}
+/** Whether one of them is being played right now (保留中 is not): the 即時 tab's red dot. */
+export const anyPlaying = (of: ReadonlySet<string> = ids): boolean => [...of].some((id) => !held.has(id))
 /** A short key of the set, for cache keys. */
 export const liveKey = (s: ReadonlySet<string> = ids) => [...s].sort().join(',')
 

@@ -4,10 +4,11 @@
  * database (2026-12-11_push.sql); the sending side is the send-push Edge Function, which only a recorder can use.
  * On an iPhone or iPad the site must first be added to the home screen (iOS 16.4+): Safari itself gets no push.
  */
-import { FunctionsHttpError } from '@supabase/supabase-js'
+import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { ARCHIVE } from '../config/archive'
 import { TEAM, teamAsset } from '../config/team'
 import { supabase } from '../data/supabase'
+import { NO_NETWORK, isOffline } from './errorText'
 
 export type PushTopic = 'start' | 'score' | 'end'
 export const PUSH_TOPICS: Array<{ key: PushTopic; label: string }> = [
@@ -53,8 +54,8 @@ export function keyBytes(b64: string): Uint8Array {
 }
 const b64u = (buf: ArrayBuffer | null): string => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '')
 
-export type PushOff = 'missing' | 'no_push_config' | 'failed'
-/** The public key from send-push, or why there is none (no function yet, no keys set yet). */
+export type PushOff = 'missing' | 'no_push_config' | 'failed' | 'offline'
+/** The public key from send-push, or why there is none (no function yet, no keys set yet, the request never got out). */
 export async function pushPublicKey(): Promise<{ key: string } | { off: PushOff }> {
   try {
     const { data, error } = await supabase().functions.invoke('send-push', { body: { action: 'key' } })
@@ -65,14 +66,19 @@ export async function pushPublicKey(): Promise<{ key: string } | { off: PushOff 
       const body = await res.json().catch(() => ({})) as { error?: string }
       return { off: body.error === 'no_push_config' ? 'no_push_config' : 'failed' }
     }
+    if (error instanceof FunctionsFetchError || isOffline(error)) return { off: 'offline' }
     return { off: error && /not.?found|404/i.test(String(error.message)) ? 'missing' : 'failed' }
-  } catch { return { off: 'failed' } }
+  } catch (e) { return { off: isOffline(e) ? 'offline' : 'failed' } }
 }
+/** Why, for the 管理者 who can set it up (what a reader is told: PUSH_OFF_READER). */
 export const PUSH_OFF_TEXT: Record<PushOff, string> = {
   missing: '網站還沒設定好推播：管理者要在 Supabase 加上 send-push 函式。',
   no_push_config: '網站還沒設定好推播：管理者要在 Supabase 放推播金鑰（帳號管理 → 推播金鑰）。',
   failed: '比賽通知還沒設定好（管理者請看「帳號管理 → 推播金鑰」），或暫時連不上，請稍後再試。',
+  offline: NO_NETWORK,
 }
+/** The same for everyone else (2026-12-22: a parent was told to put a key into Supabase). */
+export const PUSH_OFF_READER: Record<PushOff, string> = { missing: '通知還沒開放', no_push_config: '通知還沒開放', failed: '現在讀不出來，請稍後再試。', offline: NO_NETWORK }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
   const url = `${import.meta.env.BASE_URL}${SW}`
@@ -98,10 +104,11 @@ async function save(sub: PushSubscription, topics: PushTopic[]) {
   if (error) throw new Error(/push_subscribe|function/i.test(error.message) && /not find|does not exist|schema cache/i.test(error.message) ? '資料庫還沒建立推播通知（管理者要先執行 2026-12-11_push.sql）。' : error.message)
 }
 
-/** Turn notifications on (or change which ones): asks the phone's permission the first time. */
-export async function subscribePush(topics: PushTopic[], publicKey: string): Promise<'on' | 'denied'> {
+/** Turn notifications on (or change which ones): asks the phone's permission the first time. 'unanswered': the question
+ *  was closed or timed out (Chrome on Android does that by itself), which is no refusal: it can be asked again. */
+export async function subscribePush(topics: PushTopic[], publicKey: string): Promise<'on' | 'denied' | 'unanswered'> {
   const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
-  if (perm !== 'granted') return 'denied'
+  if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'unanswered'
   const reg = await registration()
   let sub = await reg.pushManager.getSubscription()
   // a subscription made with another key (the keys were changed in Supabase) cannot receive: make a new one

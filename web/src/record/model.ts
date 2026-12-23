@@ -83,6 +83,8 @@ export interface RecordState {
   startedAt: string
   /** last local change (ISO); used to pick the newer of a local vs cloud draft */
   updatedAt?: string
+  /** the tag of the device that wrote this copy to the cloud (record/oneDevice) */
+  device?: string
   // 當日登錄名單. All optional: drafts started before these existed (this device, record_drafts, the public Live page)
   // lack them, so every reader goes through startersOf / appeared / … below, which fall back to the rows.
   /** the lineup as the game started (substitute() overwrites `lineup` in place) */
@@ -1463,4 +1465,9 @@ export function nextGameId(date: string, existing: string[]): string {
   let n = 1
   while (existing.includes(`${prefix}${String(n).padStart(2, '0')}`)) n++
   return `${prefix}${String(n).padStart(2, '0')}`
+}
+/** The game under another number (another game of the day has this one already): the game and every row of it. */
+export function renumbered(s: RecordState, id: string): RecordState {
+  const own = <T extends { gameId: string }>(rows: T[]): T[] => rows.map((r) => ({ ...r, gameId: id }))
+  return { ...s, game: { ...s.game, id }, batting: own(s.batting), pitching: own(s.pitching) }
 }

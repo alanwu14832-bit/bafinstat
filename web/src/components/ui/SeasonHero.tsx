@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, CalendarDays } from 'lucide-react'
 import { cx } from '../../lib/format'
@@ -10,24 +10,28 @@ import { HERO, heroArrived } from '../../config/hero'
 import { TEAM } from '../../config/team'
 import { useDepthScroll } from '../../hooks/useDepthScroll'
 import type { Story } from '../../data/stories'
-import { finishedSummaries, LIVE_TEXT, resultText, teamSummary, type GameSummary, type TeamSummary } from '../../data/stats'
+import { isSuspendedGame } from '../../data/liveGames'
+import { finishedSummaries, liveText, resultText, teamSummary, type GameSummary, type TeamSummary } from '../../data/stats'
 import { LiveDot } from './ResultBadge'
+import { Skeleton } from './Skeleton'
 import type { Game } from '../../data/types'
+import { useDataStore } from '../../store/data'
 
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
-const dayLabel = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）` }
+const md = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return `${d.getMonth() + 1}/${d.getDate()}` }
+const dayLabel = (iso: string) => `${md(iso)}（${WEEK[new Date(`${iso}T00:00:00`).getDay()]}）`
 
 function ResultChip({ s }: { s: GameSummary }) {
   const r = s.result
   // a game still being recorded: the live dot and 進行中 in the same small box as a 勝／敗 chip (the row of five
   // stays one line on a phone), the current score under it; the full words are in its label
   if (r === 'live') {
-    const label = `${s.game.date} vs ${s.game.opponent} ${LIVE_TEXT}，目前 ${s.runsUs}：${s.runsOpp}`
+    const label = `${s.game.date} vs ${s.game.opponent} ${liveText(s.game.id)}，目前 ${s.runsUs}：${s.runsOpp}`
     return (
       <Link to={`/games?game=${encodeURIComponent(s.game.id)}`} title={label} aria-label={label}
         className="press relative inline-flex flex-col items-center justify-center w-11 h-12 rounded-[10px] text-[11px] leading-none gap-1 bg-accent-soft text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]">
-        <span className="absolute top-1 right-1 inline-flex"><LiveDot /></span>
-        <span className="font-semibold whitespace-nowrap">進行中</span>
+        {!isSuspendedGame(s.game.id) && <span className="absolute top-1 right-1 inline-flex"><LiveDot /></span>}
+        <span className="font-semibold whitespace-nowrap">{isSuspendedGame(s.game.id) ? '保留中' : '進行中'}</span>
         <span className="figure tabular-nums">{s.runsUs}:{s.runsOpp}</span>
       </Link>
     )
@@ -113,10 +117,63 @@ function HeroPhoto({ onError }: { onError: () => void }) {
           className={cx('absolute left-0 -top-[7%] w-full h-[114%] max-w-none object-cover transition-opacity duration-700 motion-reduce:transition-none', loaded ? 'opacity-100' : 'opacity-0')}
           style={{ objectPosition: HERO.focus, translate: '0 calc(var(--hp, 0) * 5%)', scale: 'calc(1.03 + var(--hp, 0) * 0.04)' }} />
       </picture>
-      {/* the scrim only where the words are: the lower-left corner on a wide screen, a band across the bottom on a phone */}
+      {/* the scrim only where the words are: the lower-left corner on a wide screen; on a phone the words climb to the top of
+          the photo (it is 42svh tall), so the wash goes all the way up and stays the darkest behind them (2026-12-22) */}
       <div className="hidden sm:block absolute inset-0" style={{ background: `radial-gradient(108% 150% at 0% 100%, rgba(${HERO_SCRIM},0.9) 0%, rgba(${HERO_SCRIM},0.72) 36%, rgba(${HERO_SCRIM},0.3) 60%, rgba(${HERO_SCRIM},0) 80%)` }} />
-      <div className="sm:hidden absolute inset-0" style={{ background: `linear-gradient(to top, rgba(${HERO_SCRIM},0.93) 0%, rgba(${HERO_SCRIM},0.8) 42%, rgba(${HERO_SCRIM},0.42) 64%, rgba(${HERO_SCRIM},0) 88%)` }} />
+      <div className="sm:hidden absolute inset-0" style={{ background: `linear-gradient(to top, rgba(${HERO_SCRIM},0.93) 0%, rgba(${HERO_SCRIM},0.82) 45%, rgba(${HERO_SCRIM},0.72) 82%, rgba(${HERO_SCRIM},0.35) 100%)` }} />
     </>
+  )
+}
+
+/** the opening has been on the screen without its numbers: its words do not fade in a second time when they come */
+let opened = false
+
+/** The opening's dark stage: the planes, a small line, the team's name (the page's h1) and what is under it. */
+function HeroStage({ title, line, children }: { title: string; line?: ReactNode; children: ReactNode }) {
+  const stage = useRef<HTMLDivElement>(null)
+  useDepthScroll(stage)
+  const [photo, setPhoto] = useState(!!HERO.photo)
+  const [still] = useState(() => opened)
+  // over the photo a phone's small line is in light ink: amber and grey were lost in the trees
+  const light = photo && 'max-sm:text-[#f7f5f0]'
+  const words = (
+    <>
+      <div className={cx('flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]', HERO_INK_SOFT, light)}>
+        <span className={cx('font-semibold tracking-[0.14em] uppercase', HERO_KICKER, light)}>{TEAM.short}</span>
+        {line}
+      </div>
+      <h1 className={cx('mt-2 text-[30px] sm:text-[40px] lg:text-[52px] leading-[1.1] tracking-[-0.015em] text-balance max-w-[16em]', !photo && HERO_TITLE_DRAWN)}>{title}</h1>
+    </>
+  )
+  return (
+    <div ref={stage} data-hero={photo ? 'photo' : 'drawn'} className={cx('relative isolate flex flex-col justify-end', HERO_INK, photo ? 'min-h-[min(400px,42svh)] sm:min-h-[380px] lg:min-h-[420px]' : HERO_STAGE_DRAWN)}>
+      <HeroPlanes photo={photo ? <HeroPhoto onError={() => setPhoto(false)} /> : undefined} />
+      <div className={cx('relative p-5 md:p-8 lg:p-9 flex flex-col gap-3 md:gap-4', photo && '[text-shadow:0_1px_14px_rgba(0,0,0,0.5)]')}>
+        {still ? <div className="min-w-0">{words}</div> : <Reveal y={10} className="min-w-0">{words}</Reveal>}
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** The opening before the first data (2026-12-22): the team's picture and name need none, so a first visit starts with
+ *  them; the record's places are kept, so nothing moves when the numbers come. */
+export function SeasonHeroWaiting({ title }: { title: string }) {
+  useEffect(() => { opened = true }, [])
+  const bar = 'block rounded-[10px] bg-[rgba(247,245,240,0.14)] animate-pulse motion-reduce:animate-none'
+  return (
+    <section aria-label="球季概況" aria-busy="true" className={cx('relative overflow-hidden rounded-[var(--radius)]', HERO_SECTION)}>
+      <HeroStage title={title}>
+        <div aria-hidden className="flex items-end gap-4 md:gap-6 flex-wrap">
+          <span className={cx(bar, 'h-[60px] md:h-[84px] w-[150px] md:w-[210px]')} />
+          <span className={cx(bar, 'h-[44px] w-[180px] mb-1 md:mb-2')} />
+        </div>
+      </HeroStage>
+      <div aria-hidden className="relative p-5 md:px-8 md:py-6 lg:px-9 flex flex-col gap-5">
+        <Skeleton className="h-12 w-[250px] max-w-full" />
+        <Skeleton className="h-28 w-full" />
+      </div>
+    </section>
   )
 }
 
@@ -124,42 +181,36 @@ function HeroPhoto({ onError }: { onError: () => void }) {
  * Top of the overview, the site's opening (開場形象區): the team's name and its real record over the team photo (or
  * the drawn backdrop while there is none), in planes that part slightly as the page scrolls. Under it, on the card's
  * own surface: the last five games, the last and the next game, and the few numbers worth telling someone about.
+ * `links` off: the story cards lead nowhere (a reader the player pages are closed to, 2026-12-22).
  */
-export function SeasonHero({ summary, summaries, stories, next, title }: { summary: TeamSummary; summaries: GameSummary[]; stories: Story[]; next?: Game; title: string }) {
+export function SeasonHero({ summary, summaries, stories, next, title, links = true }: { summary: TeamSummary; summaries: GameSummary[]; stories: Story[]; next?: Game; title: string; links?: boolean }) {
   const last5 = summaries.slice(-5)
   const last = summaries[summaries.length - 1]
+  const canEdit = useDataStore((s) => s.canEdit)()
   const record = `${summary.w}-${summary.l}${summary.t ? `-${summary.t}` : ''}`
   // the numbers beside the record count the same games: a game being recorded is in none of them (戰績先不算)
   const done = useMemo(() => (summary.live ? teamSummary(finishedSummaries(summaries)) : summary), [summary, summaries])
-  const stage = useRef<HTMLDivElement>(null)
-  useDepthScroll(stage)
-  const [photo, setPhoto] = useState(!!HERO.photo)
+  const playing = summaries.some((s) => s.result === 'live' && !isSuspendedGame(s.game.id))
   return (
     <section aria-label="球季概況" className={cx('relative overflow-hidden rounded-[var(--radius)]', HERO_SECTION)}>
-      <div ref={stage} data-hero={photo ? 'photo' : 'drawn'} className={cx('relative isolate flex flex-col justify-end', HERO_INK, photo ? 'min-h-[min(400px,42svh)] sm:min-h-[380px] lg:min-h-[420px]' : HERO_STAGE_DRAWN)}>
-        <HeroPlanes photo={photo ? <HeroPhoto onError={() => setPhoto(false)} /> : undefined} />
-        <div className={cx('relative p-5 md:p-8 lg:p-9 flex flex-col gap-3 md:gap-4', photo && '[text-shadow:0_1px_14px_rgba(0,0,0,0.5)]')}>
-          <Reveal y={10} className="min-w-0">
-            <div className={cx('flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]', HERO_INK_SOFT)}>
-              <span className={cx('font-semibold tracking-[0.14em] uppercase', HERO_KICKER)}>{TEAM.short}</span>
-              <span aria-hidden className="opacity-50">·</span>
-              <span className="tnum">{summary.games} 場</span>
-              {summary.live > 0 && <span className={cx('inline-flex items-center gap-1', HERO_KICKER)}><LiveDot />{summary.live > 1 ? `${summary.live} 場` : ''}{LIVE_TEXT}，戰績先不算</span>}
-            </div>
-            <h1 className={cx('mt-2 text-[30px] sm:text-[40px] lg:text-[52px] leading-[1.1] tracking-[-0.015em] text-balance max-w-[16em]', !photo && HERO_TITLE_DRAWN)}>{title}</h1>
-          </Reveal>
-          <Reveal y={10} delay={0.08} className="flex items-end gap-4 md:gap-6 flex-wrap">
-            <div className={cx('figure font-bold leading-[0.85] text-[60px] md:text-[84px] tracking-[-0.01em]', HERO_RECORD)} aria-label={`戰績 ${summary.w} 勝 ${summary.l} 敗${summary.t ? ` ${summary.t} 和` : ''}`}>
-              <RollingNumber text={record} />
-            </div>
-            <dl className="flex gap-5 pb-1 md:pb-2">
-              <div><dt className={cx('text-[11px]', HERO_INK_SOFT)}>勝率</dt><dd className="figure text-[22px] font-semibold leading-tight">{f3(summary.winPct)}</dd></div>
-              <div><dt className={cx('text-[11px]', HERO_INK_SOFT)}>得失分差</dt><dd className={cx('figure text-[22px] font-semibold leading-tight', done.diff > 0 ? 'text-[#7fdc9b]' : done.diff < 0 ? 'text-[#ff9483]' : '')}>{signedInt(done.diff)}</dd></div>
-              <div><dt className={cx('text-[11px]', HERO_INK_SOFT)}>得分／失分</dt><dd className="figure text-[22px] font-semibold leading-tight">{done.rs}<span className="opacity-50 mx-0.5">/</span>{done.ra}</dd></div>
-            </dl>
-          </Reveal>
-        </div>
-      </div>
+      <HeroStage title={title} line={(
+        <>
+          <span aria-hidden className="opacity-50">·</span>
+          <span className="tnum">{summary.games} 場</span>
+          {summary.live > 0 && <span className={cx('inline-flex items-center gap-1', HERO_KICKER)}>{playing && <LiveDot />}{summary.live > 1 ? `${summary.live} 場` : ''}{playing ? liveText() : '保留中'}，戰績先不算</span>}
+        </>
+      )}>
+        <Reveal y={10} delay={0.08} className="flex items-end gap-4 md:gap-6 flex-wrap">
+          <div className={cx('figure font-bold leading-[0.85] text-[60px] md:text-[84px] tracking-[-0.01em]', HERO_RECORD)} aria-label={`戰績 ${summary.w} 勝 ${summary.l} 敗${summary.t ? ` ${summary.t} 和` : ''}`}>
+            <RollingNumber text={record} />
+          </div>
+          <dl className="flex gap-5 pb-1 md:pb-2">
+            <div><dt className={cx('text-[11px]', HERO_INK_SOFT)}>勝率</dt><dd className="figure text-[22px] font-semibold leading-tight">{f3(summary.winPct)}</dd></div>
+            <div><dt className={cx('text-[11px]', HERO_INK_SOFT)}>得失分差</dt><dd className={cx('figure text-[22px] font-semibold leading-tight', done.diff > 0 ? 'text-[#7fdc9b]' : done.diff < 0 ? 'text-[#ff9483]' : '')}>{signedInt(done.diff)}</dd></div>
+            <div><dt className={cx('text-[11px]', HERO_INK_SOFT)}>得分／失分</dt><dd className="figure text-[22px] font-semibold leading-tight">{done.rs}<span className="opacity-50 mx-0.5">/</span>{done.ra}</dd></div>
+          </dl>
+        </Reveal>
+      </HeroStage>
       <div className="relative p-5 md:px-8 md:py-6 lg:px-9 flex flex-col gap-5">
         {/* the first questions a visitor has after the record: how the last few went, the last game, the next one */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -172,19 +223,22 @@ export function SeasonHero({ summary, summaries, stories, next, title }: { summa
           <div className="flex flex-wrap gap-2 md:justify-end">
             {last && (
               <Link to={`/games/${encodeURIComponent(last.game.id)}`} className="press inline-flex items-center gap-2 text-[12px] text-ink-2 hover:text-ink rounded-full bg-surface-2 px-3 h-8">
-                <span>最近一場 <span className="tnum font-semibold text-ink">{last.runsUs}:{last.runsOpp}</span> <span className="font-medium text-ink">{last.game.opponent}</span>（{resultText(last.result)}）</span>
+                <span>最近一場 <span className="tnum">{md(last.game.date)}</span> <span className="tnum font-semibold text-ink">{last.runsUs}:{last.runsOpp}</span> <span className="font-medium text-ink">{last.game.opponent}</span>（{resultText(last.result)}）</span>
               </Link>
             )}
-            <Link to="/games?view=schedule" className="press inline-flex items-center gap-2 text-[12px] text-ink-2 hover:text-ink rounded-full bg-surface-2 px-3 h-8">
-              <CalendarDays className="size-3.5 text-accent-text" />
-              {next ? <span>下一場 <span className="tnum font-medium text-ink">{dayLabel(next.date)}{next.time ? ` ${next.time}` : ''}</span> vs <span className="font-medium text-ink">{next.opponent}</span></span> : <span>下一場 <span className="font-medium text-ink">未排定</span></span>}
-            </Link>
+            {/* (with a long place it takes two lines on a phone: min-h, not h) */}
+            {next || canEdit ? (
+              <Link to="/games?view=schedule" className="press inline-flex items-center gap-2 text-[12px] leading-snug text-ink-2 hover:text-ink rounded-[16px] bg-surface-2 px-3 py-1 min-h-8">
+                <CalendarDays className="size-3.5 shrink-0 text-accent-text" />
+                {next ? <span>下一場 <span className="tnum font-medium text-ink">{dayLabel(next.date)}{next.time ? ` ${next.time}` : ''}</span> vs <span className="font-medium text-ink">{next.opponent}</span>{next.venue && `・${next.venue}`}</span> : <span>下一場 <span className="font-medium text-ink">還沒排定</span></span>}
+              </Link>
+            ) : <span className="inline-flex items-center text-[12px] text-ink-2 h-8 px-1">下一場還沒排定</span>}
           </div>
         </div>
         {stories.length > 0 && (
           <>
             <div className="text-[12px] font-semibold text-ink-2 tracking-[0.08em] border-t border-border pt-5">本季看點</div>
-            <StoryRow stories={stories} className="-mt-2" />
+            <StoryRow stories={stories} link={links} className="-mt-2" />
           </>
         )}
       </div>

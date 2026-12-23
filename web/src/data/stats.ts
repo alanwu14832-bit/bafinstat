@@ -6,7 +6,7 @@ import { balksIn } from './plays'
 import { oppErrorCount, ourErrorCount } from './errors'
 import { countParts, countTrail, isTwoStrikeBattle } from './counts'
 import { pitcherSituations } from './pitchingSituations'
-import { liveGameIds } from './liveGames'
+import { isSuspendedGame, liveGameIds } from './liveGames'
 import { runnerPlays } from './baserunning'
 import { BATTER_OUT_BIP, DEFAULT_PARAMS, HIT_BASE_COUNT, isBattedBall, isDouble, isNoBatter, isPlaced, isSingle, pitchesByPitcher, LOC_CODES, QUALITIES, TRAJ_OF, type BattingPA, type Dataset, type FieldingLine, type Game, type GameResult, type Hand, type PitchingPA, type Player, type StatParams } from './types'
 
@@ -466,6 +466,9 @@ export function finalizePitching(l: PitchingLine, p: StatParams = DEFAULT_PARAMS
   l.pPerIP = l.outsPitched > 0 ? l.pc / (l.outsPitched / 3) : null; l.pPerBF = div(l.pc, l.bfPitched)
   const lobDen = l.h + l.bb + l.hbp - 1.4 * l.hr
   l.lobPct = lobDen > 0 ? (l.h + l.bb + l.hbp - l.r) / lobDen : null
+  // (outside 0–100% it is no rate: more runs than runners the formula knows — men who reached on errors, a game whose plate
+  // appearances are not all there — or nothing but solo home runs. The 總表's column does the same: tools/build_workbook.py)
+  if (l.lobPct !== null && (l.lobPct < 0 || l.lobPct > 1)) l.lobPct = null
   l.goAo = div(l.go, l.ao); l.bbScoredPct = div(l.bbScored, l.bb); l.leadoffOutPct = div(l.leadoffOuts, l.leadoffBf)
   l.inn13Pct = div(l.inn13, l.pitchInn); l.irsPct = div(l.irs, l.ir)
   return l
@@ -560,6 +563,27 @@ export function pitchingLines(pas: PitchingPA[], games: Game[], params = DEFAULT
   return [...map.values()].map((l) => { l.g = gameSets.get(l.name)!.size; return finalizePitching(l, params) }).sort((a, b) => b.outs - a.outs)
 }
 
+/**
+ * Each pitcher's line in each game, worked out from that game's every row (gameId → name → line). His own rows alone
+ * give other numbers than the box score: an out belongs to whoever was on the mound when it was made (outsCredited)
+ * and a change in the middle of a count splits it, so both need the rows around his (2026-12-22: 逐場投球 listed 14.2
+ * innings under a season line of 14.1).
+ */
+export function pitchingByGame(pas: PitchingPA[], games: Game[] = [], params = DEFAULT_PARAMS): Map<string, Map<string, PitchingLine>> {
+  const rows = new Map<string, PitchingPA[]>()
+  for (const pa of pas) { const a = rows.get(pa.gameId); if (a) a.push(pa); else rows.set(pa.gameId, [pa]) }
+  const game = new Map(games.map((g) => [g.id, g]))
+  return new Map([...rows].map(([id, list]) => [id, new Map(pitchingLines(list, game.has(id) ? [game.get(id)!] : [], params).map((l) => [l.name, l]))]))
+}
+
+const PITCHING_COUNTS = (Object.entries(emptyPitching('')) as Array<[keyof PitchingLine, unknown]>).filter(([, v]) => typeof v === 'number').map(([k]) => k)
+/** One pitcher's lines added up, the rates from the totals: his line over those games. */
+export function addPitchingLines(lines: PitchingLine[], params = DEFAULT_PARAMS): PitchingLine {
+  const t = emptyPitching(lines[0]?.name ?? '') as unknown as Record<string, number>
+  for (const l of lines) for (const k of PITCHING_COUNTS) t[k] += l[k] as number
+  return finalizePitching(t as unknown as PitchingLine, params)
+}
+
 /** The team's pitching line: every count summed (GS = games with a starter, W / L / SV / HLD from the games'
  *  decisions), G = games pitched, and the rates recomputed from the totals. */
 export function teamPitching(pas: PitchingPA[], params = DEFAULT_PARAMS, games: Game[] = [], ctx?: GameContext): PitchingLine {
@@ -636,8 +660,10 @@ export interface GameSummary {
 /** A game's outcome as the pages show it: W / L / T, or 'live' while it is still being recorded. */
 export type SummaryResult = GameResult | 'live'
 export const LIVE_TEXT = '比賽進行中'
+/** …of this game: 保留中 when it was suspended (保留比賽; 2026-12-23: it read 比賽進行中 for days) */
+export const liveText = (id?: string) => (id && isSuspendedGame(id) ? '保留中' : LIVE_TEXT)
 /** 勝 / 敗 / 和, or 比賽進行中 */
-export const resultText = (r: SummaryResult) => (r === 'W' ? '勝' : r === 'L' ? '敗' : r === 'live' ? LIVE_TEXT : '和')
+export const resultText = (r: SummaryResult, id?: string) => (r === 'W' ? '勝' : r === 'L' ? '敗' : r === 'live' ? liveText(id) : '和')
 /** The games with a result: every team tally (W-L-T, streaks, records) counts only these. */
 export const finishedSummaries = <S extends { result: SummaryResult }>(summaries: S[]): S[] => summaries.filter((s) => s.result !== 'live')
 

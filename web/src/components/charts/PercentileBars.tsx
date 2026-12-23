@@ -27,6 +27,9 @@ function Legend() {
   )
 }
 
+// a small sample's circle is paler, with its figure in full ink
+const SMALL_FILL = 'color-mix(in srgb, var(--pr-mid) 55%, var(--surface))'
+
 /** One bar: Chinese name (code under it), a track filled from 0 to the PR with the PR in a circle at its end, the value. */
 function Bar({ r }: { r: PctRow }) {
   const pr = r.pr
@@ -48,8 +51,8 @@ function Bar({ r }: { r: PctRow }) {
             <span className="absolute -translate-x-1/2" style={{ left: `clamp(12px, ${at}%, calc(100% - 12px))` }}>
               <StatHint hint={{ title: `${r.name} PR ${pr}`, text: pctTitle(r) }} className="no-underline!">
                 <span title={pctTitle(r)} aria-label={`PR ${pr}，${pctTitle(r)}`}
-                  className={cx('grid place-items-center size-6 rounded-full text-[11px] font-bold figure tnum shadow-[var(--shadow-sm)]', r.small && 'opacity-60')}
-                  style={{ background: fill, color: r.small ? 'var(--ink)' : prInk(pr) }}>{pr}</span>
+                  className="grid place-items-center size-6 rounded-full text-[11px] font-bold figure tnum shadow-[var(--shadow-sm)]"
+                  style={{ background: r.small ? SMALL_FILL : fill, color: r.small ? 'var(--ink)' : prInk(pr) }}>{pr}</span>
               </StatHint>
             </span>
           </>

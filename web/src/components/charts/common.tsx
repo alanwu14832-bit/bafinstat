@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, isValidElement, useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import { motion, useInView } from 'framer-motion'
 import type { ReactNode } from 'react'
 import type { TooltipPayloadEntry } from 'recharts'
@@ -100,6 +100,10 @@ export function useChartAnimation() {
 
 /** Shared axis props: tick text in --muted 12px, no axis line, no tick line. */
 export const axisTick = { fontSize: 11, fill: 'var(--muted)' }
+/** room on the right for half of the last date (it stands centred under the last point, and was cut there: 「12/13」, and twice as
+ *  wide 「2026/12/13」 across seasons) */
+export const endRoom = (data: ReadonlyArray<{ name?: unknown }>): number => Math.min(40, 4 + Math.ceil(String(data[data.length - 1]?.name ?? '').length * 3))
+
 export const axisCommon = { tickLine: false, axisLine: false, tick: axisTick }
 
 /** Subset of recharts' TooltipContentProps we render, plus our own formatters. */
@@ -113,8 +117,23 @@ export interface ChartTooltipProps {
   formatName?: (entry: TooltipPayloadEntry) => ReactNode
 }
 
+/** The words of a node (a card's title that is more than a string). */
+const wordsOf = (n: ReactNode): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(wordsOf).join('') : isValidElement<{ children?: ReactNode }>(n) ? wordsOf(n.props.children) : '')
+/** What a chart is called by a screen reader: its card's title (recharts makes the plot a stop of the keyboard, 「application」
+ *  with no name; 2026-12-22). Spread onto <LineChart>, <BarChart>, … */
+export const chartName = (title: ReactNode) => ({ 'aria-label': wordsOf(title) || '圖表' })
+
+/** The card's line for screen readers: the tooltip writes the point it shows there, so ← → through a chart is read aloud. */
+const ChartSay = createContext<RefObject<HTMLElement | null> | null>(null)
+
 /** Card-styled tooltip using text tokens; the swatch carries series identity. */
 export function ChartTooltip({ active, payload, label, formatValue, formatLabel, formatName }: ChartTooltipProps) {
+  const say = useContext(ChartSay)
+  const words = !active || !payload?.length ? '' : [wordsOf(formatLabel ? formatLabel(label) : label), ...payload.map((entry) => {
+    const num = Number(entry.value)
+    return `${wordsOf(formatName ? formatName(entry) : entry.name)} ${formatValue && Number.isFinite(num) ? formatValue(num, entry) : String(entry.value ?? '')}`
+  })].filter(Boolean).join('，')
+  useEffect(() => { if (say?.current && say.current.textContent !== words) say.current.textContent = words }, [say, words])
   if (!active || !payload || payload.length === 0) return null
   return (
     <div className="rounded-[var(--radius-sm)] bg-surface border border-border shadow-[var(--shadow-hover)] px-3 py-2 text-xs min-w-[132px]">
@@ -200,8 +219,10 @@ export function primeTouch(e: React.PointerEvent<HTMLDivElement>) {
 export function ChartFrame({ height = 260, legend, footer, children, wipe, ...card }: ChartFrameProps) {
   const reduced = usePrefersReducedMotion()
   const plot = useRef<HTMLDivElement>(null)
+  const say = useRef<HTMLParagraphElement>(null)
   const seen = useInView(plot, { once: true, amount: 0.35 })
   return (
+    <ChartSay.Provider value={say}>
     <motion.div
       initial={reduced ? false : { opacity: 0.01 }}
       animate={{ opacity: 1 }}
@@ -218,8 +239,10 @@ export function ChartFrame({ height = 260, legend, footer, children, wipe, ...ca
             </motion.div>
           ) : children}
         </div>
+        <p ref={say} aria-live="polite" className="sr-only" />
         {footer && <div className="mt-3 text-xs text-muted">{footer}</div>}
       </Card>
     </motion.div>
+    </ChartSay.Provider>
   )
 }

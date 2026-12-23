@@ -26,12 +26,16 @@ export function playerGamePAs(rows: BattingPA[], name: string): Map<string, PaCe
   return out
 }
 
-/** 「3 打數 2 安・1 全壘打・3 打點・1 保送」 */
+/** at-bats among a game's plate appearances (失誤 and 野選 are at-bats too: 1-for-3, not 1-for-1) */
+export const paAtBats = (cells: PaCell[]): number => cells.filter((c) => c.kind === 'hit' || (c.kind === 'out' && c.label !== '飛' && c.label !== '犧') || c.label === '失' || c.label === '選').length
+
+/** 「3 打數 2 安・1 全壘打・3 打點・1 保送・1 觸身」 */
 export function paSummary(cells: PaCell[]): string {
-  const ab = cells.filter((c) => c.kind === 'hit' || (c.kind === 'out' && c.label !== '飛' && c.label !== '犧') || c.label === '失' || c.label === '選').length
+  const ab = paAtBats(cells)
   const h = cells.filter((c) => c.kind === 'hit').length
   const hr = cells.filter((c) => c.result === '全壘打').length
   const rbi = cells.reduce((a, c) => a + c.rbi, 0)
-  const bb = cells.filter((c) => c.label === '保' || c.label === '觸').length
-  return [`${ab} 打數 ${h} 安`, hr ? `${hr} 全壘打` : '', rbi ? `${rbi} 打點` : '', bb ? `${bb} 保送` : ''].filter(Boolean).join('・')
+  const bb = cells.filter((c) => c.label === '保').length
+  const hbp = cells.filter((c) => c.label === '觸').length
+  return [`${ab} 打數 ${h} 安`, hr ? `${hr} 全壘打` : '', rbi ? `${rbi} 打點` : '', bb ? `${bb} 保送` : '', hbp ? `${hbp} 觸身` : ''].filter(Boolean).join('・')
 }

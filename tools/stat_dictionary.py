@@ -25,7 +25,7 @@ STAT_DICTIONARY = [
     dict(key="IBB", zh="故意四壞", en="Intentional Walks", group="打擊", formula="打擊結果 = 故四", status="新增", priority="P2", note="CPBL 官方紀錄項目"),
     dict(key="HBP", zh="觸身球", en="Hit By Pitch", group="打擊", formula="打擊結果 = 觸身", status="現有", priority="P0", note=""),
     dict(key="SO", zh="三振", en="Strikeouts", group="打擊", formula="打擊結果 = 三振（含不死三振）", status="現有", priority="P0", note=""),
-    dict(key="SH", zh="犧牲觸擊", en="Sacrifice Bunts", group="打擊", formula="打擊結果 = 犧觸（舊表『犧牲』視同犧觸）", status="現有", priority="P1", note=""),
+    dict(key="SH", zh="犧牲觸擊", en="Sacrifice Bunts", group="打擊", formula="打擊結果 = 犧觸（以前記成『犧牲』的也算）", status="現有", priority="P1", note=""),
     dict(key="SF", zh="犧牲飛球", en="Sacrifice Flies", group="打擊", formula="打擊結果 = 犧飛", status="新增", priority="P1", note="OBP 分母需要"),
     dict(key="GIDP", zh="雙殺打", en="Grounded Into Double Play", group="打擊", formula="打擊結果 = 雙殺", status="新增", priority="P1", note="CPBL 官方紀錄項目"),
     dict(key="ROE", zh="失誤上壘", en="Reached On Error", group="打擊", formula="打擊結果 = 失誤", status="現有", priority="P1", note=""),
@@ -49,11 +49,11 @@ STAT_DICTIONARY = [
     dict(key="wRC+", zh="加權得分創造指數", en="Weighted Runs Created Plus", group="打擊", formula="100 × ((wOBA − 隊wOBA) ÷ 1.232 + 隊R/PA) ÷ 隊R/PA", status="新增", priority="P1", note="以同一篩選範圍的全隊為基準（100 = 隊平均，130 = 多創造三成得分）；1.232 為 FanGraphs 2025 wOBA scale；不做球場修正"),
     # ---------------- 獲勝機率模型 (網站專屬) ----------------
     dict(key="WPA", zh="獲勝機率增加值", en="Win Probability Added", group="打擊", formula="每個打席（含自己的盜壘、盜壘失敗、牽制出局、壘死）前後我隊獲勝機率的差，加總；投手是他投球期間的變化", status="新增", priority="P2", note="網站專屬；Excel 總表不計算（需要獲勝機率模型）。+1.00 約等於多贏一場；描述發生了什麼，不代表預測能力"),
-    dict(key="RE24", zh="局面得分增值", en="Run Expectancy (24 base-out states)", group="打擊", formula="RE(結束局面) − RE(開始局面) + 這個打席的得分（FanGraphs 定義）；投手相反（少失分為正）；平均是 0，盜壘也算", status="新增", priority="P2", note="網站專屬；Excel 總表不計算（需要獲勝機率模型）。RE 依本隊比賽 24 種壘上與出局局面推算，不看比分"),
+    dict(key="RE24", zh="局面得分增值", en="Run Expectancy (24 base-out states)", group="打擊", formula="RE(結束局面) − RE(開始局面) + 這個打席的得分（FanGraphs 定義）；投手相反（少失分為正）；平均是 0，盜壘也算", status="新增", priority="P2", note="網站專屬；Excel 總表不計算（需要獲勝機率模型）。RE 依我隊比賽 24 種壘上與出局局面推算，不看比分"),
     dict(key="K%", zh="三振率", en="Strikeout Rate", group="打擊", formula="SO ÷ PA", status="新增", priority="P0", note=""),
     dict(key="BB%", zh="保送率", en="Walk Rate", group="打擊", formula="BB ÷ PA", status="新增", priority="P0", note=""),
     dict(key="BB/K", zh="保送三振比", en="Walk-to-Strikeout", group="打擊", formula="BB ÷ SO", status="新增", priority="P2", note=""),
-    dict(key="RISP_AVG", zh="得點圈打擊率", en="AVG with RISP", group="打擊", formula="得點圈安打 ÷ 得點圈打數（打席前二/三壘有人）", status="新增", priority="P1", note="需要新欄位『壘上(前)』；CPBL 官方紀錄項目"),
+    dict(key="RISP_AVG", zh="得點圈打擊率", en="AVG with RISP", group="打擊", formula="得點圈安打 ÷ 得點圈打數（打出結果的那一球投出時，二、三壘有跑者）", status="新增", priority="P1", note="需要新欄位『壘上(前)』；CPBL 官方紀錄項目"),
     dict(key="QAB%", zh="優質打席率", en="Quality At-Bat %", group="打擊", formula="優質打席 ÷ PA；優質打席 = 安打、保送、觸身、犧打、有打點、6球以上、兩好球後又看 3 球以上（含最後一球）、或強勁擊球", status="新增", priority="P1", note="業餘球隊常用的過程指標；2026-10 起加入『兩好球後 3 球』（GameChanger 的定義），舊比賽一起重算，QAB% 會略升"),
     # ---------------- 打擊 process (from pitch-by-pitch) ----------------
     dict(key="P/PA", zh="每打席用球數", en="Pitches per PA", group="打擊過程", formula="用球數 ÷ PA", status="新增", priority="P1", note="從逐球紀錄取得"),
@@ -107,7 +107,7 @@ STAT_DICTIONARY = [
     dict(key="OppAVG", zh="被打擊率", en="Opponent AVG", group="投球", formula="被安打 ÷ 對方打數", status="新增", priority="P1", note=""),
     dict(key="OppOBP", zh="被上壘率", en="Opponent OBP", group="投球", formula="(H + BB + HBP) ÷ (AB + BB + HBP + SF)", status="新增", priority="P2", note="CPBL 官方紀錄項目"),
     dict(key="pBABIP", zh="被場內球安打率", en="BABIP Against", group="投球", formula="(H − HR) ÷ (AB − K − HR + SF)", status="新增", priority="P2", note=""),
-    dict(key="FIP", zh="獨立防禦率", en="Fielding Independent Pitching", group="投球", formula="(13×HR + 3×(BB+HBP) − 2×K) ÷ IP × 每場局數/9 + FIP常數", status="新增", priority="P1", note="和防禦率一樣以每場局數換算；常數預設由本隊所有比賽自動推算（全隊 FIP＝全隊防禦率），可在『設定』改成固定值"),
+    dict(key="FIP", zh="獨立防禦率", en="Fielding Independent Pitching", group="投球", formula="(13×HR + 3×(BB+HBP) − 2×K) ÷ IP × 每場局數/9 + FIP常數", status="新增", priority="P1", note="和防禦率一樣以每場局數換算；常數預設由我隊所有比賽自動推算（全隊 FIP＝全隊防禦率），可在『設定』改成固定值"),
     dict(key="pBIP", zh="被擊球進場", en="Balls In Play Against", group="投球", formula="對方打擊結果不是三振、保送、故四、觸身、妨礙的打席（突破僵局跑者不算）", status="新增", priority="P2", note="全壘打也算；不管有沒有記落點、軌跡、強度都算"),
     dict(key="pGB%", zh="滾地球率", en="Ground Ball % Against", group="投球", formula="滾地 ÷ 有記軌跡的被擊球", status="新增", priority="P1", note="沒記軌跡的擊球不算進分母"),
     dict(key="pWhiff%", zh="揮空率", en="Whiff % Induced", group="投球", formula="SS ÷ (SS + F + IP)", status="新增", priority="P1", note=""),
@@ -136,7 +136,7 @@ STAT_DICTIONARY = [
     dict(key="FStrike%", zh="首球好球率", en="First-Pitch Strike %", group="投球", formula="第一球為好球/界外/場內 的打席 ÷ BF", status="新增", priority="P1", note=""),
     dict(key="P/IP", zh="每局用球數", en="Pitches per Inning", group="投球", formula="PC ÷ IP（只算有記逐球的打席的出局）", status="新增", priority="P1", note="投手效率；沒記逐球的打席不拉低每局用球數"),
     dict(key="P/BF", zh="每打席用球數", en="Pitches per Batter", group="投球", formula="PC ÷ BF", status="新增", priority="P2", note=""),
-    dict(key="LOB%", zh="殘壘率", en="Left On Base %", group="投球", formula="(H + BB + HBP − R) ÷ (H + BB + HBP − 1.4×HR)", status="新增", priority="P2", note=""),
+    dict(key="LOB%", zh="殘壘率", en="Left On Base %", group="投球", formula="(H + BB + HBP − R) ÷ (H + BB + HBP − 1.4×HR)", status="新增", priority="P2", note="算出來超出 0～100% 時不顯示（失誤上壘的人回來得分、陽春全壘打會讓公式失真）"),
     # site-only: they need the whole game (runners, score) that the 總表 formulas cannot follow
     dict(key="GO/AO", zh="滾飛出局比", en="Ground Outs / Air Outs", group="投球", formula="打者滾地球出局 ÷ 飛球出局（內滾、內飛、外飛、界外飛、犧飛、雙殺；依軌跡 G 為滾地，F/P/L 為飛球；沒填軌跡依結果推定）", status="新增", priority="P2", note="網站計算（Excel 總表沒有）；不含三振與犧牲觸擊"),
     dict(key="IR", zh="繼承跑者", en="Inherited Runners", group="投球", formula="救援投手在半局中途上場時，壘上已經有的跑者人數", status="新增", priority="P2", note="網站計算（Excel 總表沒有）；需要壘上(前)，半局一開始就換投不算繼承"),
@@ -147,7 +147,7 @@ STAT_DICTIONARY = [
     dict(key="123INN", zh="三上三下", en="1-2-3 Innings", group="投球", formula="一個人投完的半局，剛好三位打者、三人出局、開局壘上沒人", status="新增", priority="P2", note="網站計算（Excel 總表沒有）；突破僵局的半局不算"),
     dict(key="13P%", zh="13 球內結束的局", en="Innings of 13 Pitches or Fewer %", group="投球", formula="一個人投完、每位打者都有記逐球的半局中，用球 ≤ 13 的局數 ÷ 這種半局數", status="新增", priority="P2", note="網站計算（Excel 總表沒有）；沒記逐球的半局不算（分母也不算）；第三個出局發生在下一位打者的打席時（例如牽制），那幾球沒有紀錄，可能略為高估"),
     dict(key="QualPA", zh="規定打席", en="Qualifying Plate Appearances", group="打擊", formula="隊內：PA ≥ 1；大專規程：PA ≥ 2.1 × 球隊場數（小數進位）", status="新增", priority="P1", note="網站計算（Excel 總表沒有）；大專規程同率時：打擊率比長打率、再比上壘率；打點比打數少、再比壘打數；全壘打比打數少、再比打點"),
-    dict(key="QualIP", zh="規定投球局", en="Qualifying Innings", group="投球", formula="隊內：IP ≥ 0.7 × 場數（進位，至少 1）；大專規程：IP ≥ 1 × 場數", status="新增", priority="P1", note="網站計算（Excel 總表沒有）；大專規程防禦率同率時：比投球局數（多的優先）、再比被安打（少的優先）"),
+    dict(key="QualIP", zh="規定局數", en="Qualifying Innings", group="投球", formula="隊內：IP ≥ 0.7 × 場數（進位，至少 1）；大專規程：IP ≥ 1 × 場數", status="新增", priority="P1", note="網站計算（Excel 總表沒有）；大專規程防禦率同率時：比投球局數（多的優先）、再比被安打（少的優先）"),
     dict(key="QS", zh="優質先發", en="Quality Start", group="投球", formula="先發且 IP ≥ 每場局數×2/3 且 ER ≤ 3", status="新增", priority="P2", note="依 7 局賽制調整為 IP ≥ 5"),
     # 紀錄簿・生涯 (batch 5)
     dict(key="ScorelessIP", zh="連續無失分局數", en="Scoreless Innings Streak", group="投球", formula="依比賽、局數順序，沒有被記失分（R／ER）的局把投出的出局數加起來；被記失分的局歸零", status="新增", priority="P2", note="逐局計算：被記失分那一局在失分前投出的出局數也不算，所以可能比實際略少。網站計算，總表不算"),
@@ -171,7 +171,7 @@ STAT_DICTIONARY = [
     dict(key="LOB", zh="殘壘", en="Left On Base", group="球隊", formula="結果代碼 L", status="現有", priority="P1", note=""),
     # ---------------- 獲勝機率模型 (網站專屬) ----------------
     dict(key="LI", zh="關鍵程度", en="Leverage Index", group="球隊", formula="這個局面下一個打席獲勝機率平均可能變動多少 ÷ 全部打席的平均（1.0 = 一般情況）", status="新增", priority="P2", note="網站專屬；Excel 總表不計算（需要獲勝機率模型）。2 以上是很關鍵的時刻"),
-    dict(key="WE", zh="獲勝機率", en="Win Expectancy", group="球隊", formula="依局數、比分、出局、壘上，由本隊比賽建立的模型估計我隊最後贏球的機率（假設兩隊實力相當）", status="新增", priority="P2", note="網站專屬；Excel 總表不計算（需要獲勝機率模型）。和「勝率」（勝 ÷（勝＋敗））不同"),
+    dict(key="WE", zh="獲勝機率", en="Win Expectancy", group="球隊", formula="依局數、比分、出局、壘上，由我隊比賽建立的模型估計我隊最後贏球的機率（假設兩隊實力相當）", status="新增", priority="P2", note="網站專屬；Excel 總表不計算（需要獲勝機率模型）。和「勝率」（勝 ÷（勝＋敗））不同"),
 ]
 
 # fix a stray typo guard above (kept simple on purpose)

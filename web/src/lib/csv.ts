@@ -8,7 +8,8 @@ function cell<T>(c: Column<T>, row: T): string {
   const v = typeof f === 'string' || typeof f === 'number' ? f : Array.isArray(raw) ? raw.join(' / ') : raw
   if (v === null || v === undefined) return ''
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000)
-  return String(v)
+  // (a signed number is written with a real minus on the screen, U+2212: a spreadsheet reads that as text)
+  return String(v).replace(/^\u2212(?=[\d.])/, '-')
 }
 /** A number as text (a rate like .312, a negative WAR, 12%): left as it is so the spreadsheet still reads a number. */
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?%?$/i

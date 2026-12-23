@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { addPitch, commitPA, defaultPlan, newGame, type RecordState } from './model'
-import { mergeOutsideEdits, type CloudGame } from './outsideEdits'
+import { asWritten, cameFrom, mergeOutsideEdits, type CloudGame } from './outsideEdits'
 import { withResult } from './paEdit'
+import { toGameEdit } from './model'
+import { normalizeGameEdit } from '../data/edit'
+import { normalizeDataset } from '../data/normalize'
+import { rowsToDataset, toBattingRow, toGameRow, toPitchingRow } from '../data/supabase'
+import { playGameWith, roster } from '../test/simGame'
 
 const lineup = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬'].map((name, i) => ({ name, pos: ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'][i] }))
 const game = { id: 'G20261126-09', date: '2026-11-26', tournament: '練習', opponent: '練習對手', homeAway: '客' as const }
@@ -61,5 +66,44 @@ describe('比賽中別台裝置的修改', () => {
     expect(m.skipped).toBeGreaterThan(0)
     expect(m.state.pitching[0].result).toBe(s.pitching[0].result)
     expect(m.state.pitching[1].speeds).toEqual([120])
+  })
+})
+
+describe('what this device sent itself', () => {
+  const send = (s: RecordState): CloudGame => { const { games, batting, pitching } = normalizeGameEdit(roster, toGameEdit(s)).fragment; return { game: games[0], batting, pitching } }
+  /** …as it comes back out of the database's own columns */
+  const readBack = (g: CloudGame): CloudGame => {
+    const rows = JSON.parse(JSON.stringify({ players: [], games: [toGameRow(g.game!)], batting: g.batting.map((r, i) => toBattingRow(r, i + 1)), pitching: g.pitching.map((r, i) => toPitchingRow(r, i + 1)), fielding: [] }))
+    const d = normalizeDataset(rowsToDataset(rows)).dataset
+    return { game: d.games[0], batting: d.batting, pitching: d.pitching }
+  }
+
+  it('reads the same when it comes back: nothing in it stands out as somebody else\'s change', () => {
+    let seen = 0
+    for (let seed = 1; seed <= 8; seed++) {
+      let n = 0
+      playGameWith(seed, (at) => {
+        if (n++ % 6) return
+        const s = JSON.parse(JSON.stringify(at)) as RecordState, sent = send(s), back = readBack(sent)
+        expect(mergeOutsideEdits(s, asWritten(sent, back), back)).toMatchObject({ changed: 0, skipped: 0, moved: false })
+        seen++
+      })
+    }
+    expect(seen).toBeGreaterThan(40)
+  })
+
+  it('a save without an answer: told by the rows whether it went in', () => {
+    const before = midGame(), after = pa(before, ['B', 'B', 'B', 'B'], '保送')
+    const known = readBack(send(before)), lost = send(after)
+    const fix = (g: CloudGame): CloudGame => { const c = JSON.parse(JSON.stringify(g)) as CloudGame; c.pitching[0].speeds = [128]; c.batting[1].note = '球很快'; return c }
+    // it went in, it did not; and the same with a fix typed there since
+    expect(cameFrom(readBack(lost), known, lost)?.pitching).toHaveLength(3)
+    expect(cameFrom(known, known, lost)).toBe(known)
+    expect(cameFrom(fix(readBack(lost)), known, lost)?.pitching).toHaveLength(3)
+    expect(cameFrom(fix(known), known, lost)).toBe(known)
+    expect(mergeOutsideEdits(before, cameFrom(fix(readBack(lost)), known, lost), fix(readBack(lost)))).toMatchObject({ changed: 2, moved: false })
+    // the first save of a game: nothing was known of the cloud's rows
+    expect(cameFrom(readBack(lost), null, lost)?.pitching).toHaveLength(3)
+    expect(cameFrom({ batting: [], pitching: [] }, null, lost)).toBeNull()
   })
 })

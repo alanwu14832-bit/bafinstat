@@ -210,19 +210,24 @@ type Row = BattingPA | PitchingPA
 const asBat = (side: SplitSide, rows: Row[]): BattingPA[] => (side === 'bat' ? (rows as BattingPA[]) : (rows as PitchingPA[]).map(asBattingPA))
 const lineOf = (label: string, side: SplitSide, rows: Row[], roster: Player[]) => lineFor(label, asBat(side, rows), roster)
 
-/** One tab's table: 「全部」 (every plate appearance the tab can place), then a row per split. 局數 and 棒次 rows nobody
+/** One tab's table: 「全部」 (every plate appearance the tab can place; 「有記左右投」 when some have no hand), then a row per split. 局數 and 棒次 rows nobody
  *  reached are left out. */
 export function splitTable(rows: Row[], ctx: WeakMap<object, PaContext>, side: SplitSide, group: SplitGroup, opts: { roster: Player[]; innings: number }): SplitTable {
   const known: Array<[Row, PaContext]> = []
+  const without: Row[] = []
   let missing = 0, missingOuts = 0, missingBases = 0
   for (const r of rows) {
     const c = ctx.get(r)
     if (!c) continue
     if (group === 'situation') { if (c.outs === undefined) missingOuts++; if (c.bases === undefined) missingBases++ }
     if (group === 'situation' ? c.outs === undefined || c.bases === undefined : !HAS[group](c)) missing++
-    if (HAS[group](c)) known.push([r, c])
+    if (HAS[group](c)) known.push([r, c]); else without.push(r)
   }
-  const all: SplitRow = { key: 'all', label: '全部', line: lineOf('全部', side, known.map(([r]) => r), opts.roster), small: false, all: true }
+  // 對左右投／對左右打: only the plate appearances whose hand was recorded are split. The first row says so and the others
+  // get a row (2026-12-22: 「全部 17 打席」 under a player's 31 read as a mistake)
+  const what = !without.length ? '' : group === 'hand' ? '左右投' : group === 'bats' ? '左右打' : ''
+  const label = what ? `有記${what}` : '全部'
+  const all: SplitRow = { key: 'all', label, line: lineOf(label, side, known.map(([r]) => r), opts.roster), small: false, all: true }
   all.small = all.line.pa < SPLIT_MIN_PA
   const out: SplitRow[] = [all]
   for (const d of splitDefs(side, group, opts.innings)) {
@@ -230,6 +235,10 @@ export function splitTable(rows: Row[], ctx: WeakMap<object, PaContext>, side: S
     if (!these.length && (group === 'inning' || group === 'order' || d.optional)) continue
     const line = lineOf(d.label, side, these, opts.roster)
     out.push({ key: d.key, label: d.label, ...(d.desc ? { desc: d.desc } : {}), line, small: line.pa < SPLIT_MIN_PA })
+  }
+  if (what) {
+    const line = lineOf(`沒記${what}`, side, without, opts.roster)
+    out.push({ key: 'none', label: `沒記${what}`, line, small: line.pa < SPLIT_MIN_PA })
   }
   const noBats = group === 'bats' && side === 'bat' ? [...new Set(known.filter(([, c]) => c.ownBats === '?').map(([r]) => (r as BattingPA).batter))] : []
   return { rows: out, missing, ...(group === 'situation' ? { missingOuts, missingBases } : {}), ...(noBats.length ? { noBats } : {}) }

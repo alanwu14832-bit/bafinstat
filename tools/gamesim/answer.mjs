@@ -8,6 +8,7 @@ export async function answerAsks(p, main, { hand = '不知道', bats = '右打' 
   const chips = main.getByRole('group', { name: '對方打者左打或右打' })
   if (!(await chips.count())) return null
   if (await chips.locator('[aria-pressed="true"]').count()) return 'prefilled'
-  await chips.getByRole('button', { name: bats, exact: true }).click(); await p.waitForTimeout(150)
+  // (the page takes no pitch in the 0.45 s after the side is picked: the second tap of a double tap — nobody throws that fast)
+  await chips.getByRole('button', { name: bats, exact: true }).click(); await p.waitForTimeout(500)
   return 'asked'
 }

@@ -21,10 +21,15 @@ export interface Column<Row> {
   className?: string
   /** Plain text of the cell for 匯出 CSV, when `format` draws more than text (a rate with its fraction). */
   text?: (value: Row[keyof Row], row: Row) => string
+  /** glossary entry (data/glossary) of the header's explanation, when the header's own is the other side's (投手的 R is 失分: 'pR') */
+  hint?: string
 }
 
 export interface DataTableProps<Row> {
   columns: Column<Row>[]
+  /** every column there is, when `columns` is a short set of them: the one the table is sorted by is then always drawn, at
+   *  the end when the short set leaves it out (a link to 盜壘, a sort picked in 完整) */
+  all?: Column<Row>[]
   rows: Row[]
   rowKey: (row: Row, index: number) => string
   onRowClick?: (row: Row) => void
@@ -35,6 +40,10 @@ export interface DataTableProps<Row> {
   maxHeight?: number | string
   defaultSort?: { key: keyof Row & string; dir: 'asc' | 'desc' }
   dense?: boolean
+  /** the short column sets (精簡): narrower cells on a phone, so the last column is on the screen too */
+  tight?: boolean
+  /** narrower cells at every width: every column, where that is all it takes to fit them (useTableView `snug`) */
+  snug?: boolean
   /** Scroll the sorted column into view on open (the table was reached from a link that picked it). */
   revealSort?: boolean
   /** rowKey of a row to mark and scroll to (a player's tile linked here: 「看全隊排行」 shows where he stands) */
@@ -62,9 +71,11 @@ function compare(a: unknown, b: unknown): number {
  * The first column is pinned so names stay visible while wide stat tables scroll sideways.
  */
 export function DataTable<Row extends object>({
-  columns, rows, rowKey, onRowClick, footer, emptyTitle = '沒有資料', emptyDescription, maxHeight, defaultSort, dense, revealSort, highlightKey, scrollToHighlight = true, onOrder, className,
+  columns: given, all, rows, rowKey, onRowClick, footer, emptyTitle = '沒有資料', emptyDescription, maxHeight, defaultSort, dense, tight, snug, revealSort, highlightKey, scrollToHighlight = true, onOrder, className,
 }: DataTableProps<Row>) {
   const [sort, setSort] = useState(defaultSort ?? null)
+  const extra = sort && all && !given.some((c) => c.key === sort.key) ? all.find((c) => c.key === sort.key) : undefined
+  const columns = extra ? [...given, extra] : given
   const scroller = useRef<HTMLDivElement>(null)
   const moreRight = useMoreRight(scroller)
 
@@ -116,7 +127,8 @@ export function DataTable<Row extends object>({
   const toggleSort = (key: keyof Row & string) =>
     setSort((s) => (s && s.key === key ? (s.dir === 'desc' ? { key, dir: 'asc' } : null) : { key, dir: 'desc' }))
 
-  const cellPad = dense ? 'px-3 py-1.5' : 'px-3 py-2.5'
+  const cellPad = cx(snug ? 'px-2' : 'px-3', dense ? 'py-1.5' : 'py-2.5', tight && 'max-md:px-2')
+  const first = tight ? 'pl-4 max-md:pl-3' : 'pl-4', last = tight ? 'pr-4 max-md:pr-3' : 'pr-4'
   const pin = (i: number) => (i === 0 ? 'sticky left-0 z-[1] bg-inherit' : '')
 
   return (
@@ -136,17 +148,17 @@ export function DataTable<Row extends object>({
                   scope="col"
                   style={{ width: col.width }}
                   aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                  className={cx('text-[12px] font-medium h-9', active ? 'text-ink' : 'text-muted', cellPad, 'py-0', alignCls[align], i === 0 && 'sticky left-0 z-[1] bg-surface', i === 0 && 'pl-4', i === columns.length - 1 && 'pr-4',
+                  className={cx('text-[12px] font-medium h-9', active ? 'text-ink' : 'text-muted', cellPad, 'py-0', alignCls[align], i === 0 && 'sticky left-0 z-[1] bg-surface', i === 0 && first, i === columns.length - 1 && last,
                     sortable && 'cursor-pointer select-none hover:text-ink active:opacity-60')}
                   onClick={sortable ? () => toggleSort(col.key) : undefined}
                   // keyboard: Enter / Space on the focused header name (the stat hint) sorts too; a header without a
                   // hint is focusable itself
                   onKeyDown={sortable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSort(col.key) } } : undefined}
-                  tabIndex={sortable && !hintFor(col.header) ? 0 : undefined}
+                  tabIndex={sortable && !hintFor(col.hint ?? col.header) ? 0 : undefined}
                   title={sortable ? '點一下（或按 Enter）排序' : undefined}
                 >
                   <span className={cx('inline-flex items-center gap-1', align === 'right' && 'flex-row-reverse')}>
-                    <StatHint label={col.header}>{col.header}</StatHint>
+                    <StatHint label={col.hint ?? col.header}>{col.header}</StatHint>
                     {sortable && active && (sort.dir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
                   </span>
                 </th>
@@ -176,7 +188,7 @@ export function DataTable<Row extends object>({
                   highlightKey !== undefined && rowKey(row, i) === highlightKey ? 'bg-[color-mix(in_srgb,var(--accent)_14%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--accent)_20%,var(--surface))] [&>td]:font-semibold' : 'bg-surface hover:bg-surface-2')}
               >
                 {columns.map((col, ci) => (
-                  <td key={col.key} className={cx(cellPad, alignCls[col.align ?? 'left'], 'text-ink', pin(ci), ci === 0 && 'pl-4', ci === columns.length - 1 && 'pr-4', col.className)}>
+                  <td key={col.key} className={cx(cellPad, alignCls[col.align ?? 'left'], 'text-ink', pin(ci), ci === 0 && first, ci === columns.length - 1 && last, col.className)}>
                     {col.format ? col.format(row[col.key], row) : String(row[col.key] ?? '')}
                   </td>
                 ))}
@@ -188,7 +200,7 @@ export function DataTable<Row extends object>({
           <tfoot className="sticky bottom-0 z-[2]">
             <tr className="bg-surface-2 border-t border-border font-medium">
               {columns.map((col, ci) => (
-                <td key={col.key} className={cx(cellPad, alignCls[col.align ?? 'left'], 'text-ink text-[12px]', pin(ci), ci === 0 && 'pl-4', ci === columns.length - 1 && 'pr-4')}>
+                <td key={col.key} className={cx(cellPad, alignCls[col.align ?? 'left'], 'text-ink text-[12px]', pin(ci), ci === 0 && first, ci === columns.length - 1 && last)}>
                   {footer[col.key] ?? ''}
                 </td>
               ))}

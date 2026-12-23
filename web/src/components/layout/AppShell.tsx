@@ -6,7 +6,10 @@ import { BottomNav } from './BottomNav'
 import { noSidebar } from './shell'
 import { useFilterUrlSync } from './FilterChips'
 import { useSeasonDefault } from '../../hooks/useSeasonDefault'
-import { usePageViews } from '../../lib/pageViews'
+import { useNewPageTop } from '../../hooks/useNewPageTop'
+import { openGameId, usePageViews } from '../../lib/pageViews'
+import { useRouteTitle } from '../../lib/pageTitle'
+import { pageName } from './nav'
 import { useUiStore } from '../../store/ui'
 import { useLocation } from 'react-router-dom'
 import { PageTransition } from '../motion/Reveal'
@@ -27,20 +30,23 @@ function LiveGamesPoller() { useLiveGames(); return null }
 export function AppShell({ children, filters }: AppShellProps) {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
   const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen)
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  useNewPageTop()
   useFilterUrlSync()
   useSeasonDefault()
-  usePageViews(pathname)
+  usePageViews(pathname, openGameId(pathname, search))
+  useRouteTitle(pageName(pathname))
   const cloud = useDataStore((s) => s.cloud)
   const hasCache = useDataStore((s) => s.base.games.length > 0)
   const stale = cloud.configured && cloud.status === 'error' && hasCache
   // 球員快看 open: a wide screen leaves the right edge to its panel (components/ui/PlayerPeek)
   const peekOpen = useUiStore((s) => !!s.peek)
 
-  // Phone: a swipe that starts on the left edge opens the drawer (10 px hysteresis, horizontal wins)
+  // Phone: a swipe that starts on the left edge opens the drawer (10 px hysteresis, horizontal wins) — not over an open sheet,
+  // whose own swipe to the right may start there (球員快看: the previous player)
   useEffect(() => {
     let start: { x: number; y: number } | null = null
-    const ts = (e: TouchEvent) => { const t = e.touches[0]; start = t.clientX <= 24 && noSidebar() ? { x: t.clientX, y: t.clientY } : null }
+    const ts = (e: TouchEvent) => { const t = e.touches[0]; start = t.clientX <= 24 && noSidebar() && !document.querySelector('[aria-modal="true"]') ? { x: t.clientX, y: t.clientY } : null }
     const tm = (e: TouchEvent) => {
       if (!start) return
       const t = e.touches[0]; const dx = t.clientX - start.x, dy = Math.abs(t.clientY - start.y)

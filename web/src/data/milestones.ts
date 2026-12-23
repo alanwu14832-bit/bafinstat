@@ -19,23 +19,25 @@ export interface Milestone {
   left: (n: number) => string
   /** the value as shown: 「48」「24.1」 */
   show: (n: number) => string
-  /** 「再 2 支安打就生涯 50 安」 (without the name) */
+  // (2026-12-22: the sentences say 「有紀錄以來」, not 「生涯」: the site only knows the games recorded in it, so nobody can say
+  // it was his first ever. The labels of the 球員 page's 生涯 tab and 紀錄簿 keep 生涯: there it names the tab's own total)
+  /** 「再 2 支安打，有紀錄以來滿 50 安」 (without the name) */
   phrase: (left: number, target: number) => string
-  /** 「敲出生涯第 50 支安打」 (without the name and the game) */
+  /** 「敲出有紀錄以來第 50 支安打」 (without the name and the game) */
   reached: (target: number) => string
 }
 
 const n = String
 export const MILESTONES: Milestone[] = [
-  { key: 'h', side: 'bat', label: '生涯安打', steps: [10, 25, 50, 75, 100, 150, 200, 250, 300], window: 3, left: (x) => `${x} 支`, show: n, phrase: (l, t) => `再 ${l} 支安打就生涯 ${t} 安`, reached: (t) => `敲出生涯第 ${t} 支安打` },
-  { key: 'hr', side: 'bat', label: '生涯全壘打', steps: [1, 5, 10, 15, 20, 30, 40, 50], window: 1, left: (x) => `${x} 支`, show: n, phrase: (l, t) => `再 ${l} 支全壘打就生涯 ${t} 轟`, reached: (t) => (t === 1 ? '敲出生涯第一支全壘打' : `敲出生涯第 ${t} 支全壘打`) },
-  { key: 'rbi', side: 'bat', label: '生涯打點', steps: [10, 25, 50, 75, 100, 150, 200], window: 3, left: (x) => `${x} 分`, show: n, phrase: (l, t) => `再 ${l} 分打點就生涯 ${t} 打點`, reached: (t) => `拿下生涯第 ${t} 分打點` },
-  { key: 'r', side: 'bat', label: '生涯得分', steps: [10, 25, 50, 75, 100, 150, 200], window: 3, left: (x) => `${x} 分`, show: n, phrase: (l, t) => `再得 ${l} 分就生涯 ${t} 分得分`, reached: (t) => `跑回生涯第 ${t} 分` },
-  { key: 'sb', side: 'bat', label: '生涯盜壘', steps: [10, 25, 50, 75, 100], window: 2, left: (x) => `${x} 次`, show: n, phrase: (l, t) => `再 ${l} 次盜壘就生涯 ${t} 盜`, reached: (t) => `完成生涯第 ${t} 次盜壘` },
-  { key: 'g', side: 'bat', label: '生涯出賽', steps: [25, 50, 75, 100, 150, 200], window: 1, left: (x) => `${x} 場`, show: n, phrase: (l, t) => `再出賽 ${l} 場就生涯 ${t} 場`, reached: (t) => `生涯第 ${t} 場出賽` },
-  { key: 'k', side: 'pit', label: '生涯三振', steps: [25, 50, 100, 150, 200, 300], window: 5, left: (x) => `${x} 次`, show: n, phrase: (l, t) => `再 ${l} 次三振就生涯 ${t} K`, reached: (t) => `送出生涯第 ${t} 次三振` },
-  { key: 'outs', side: 'pit', label: '生涯投球局數', steps: [25, 50, 100, 150, 200].map((x) => x * 3), window: 9, left: (x) => `${ipDisplay(x)} 局`, show: ipDisplay, phrase: (l, t) => `再 ${ipDisplay(l)} 局就生涯投滿 ${t / 3} 局`, reached: (t) => `生涯投球滿 ${t / 3} 局` },
-  { key: 'w', side: 'pit', label: '生涯勝投', steps: [1, 5, 10, 15, 20, 30], window: 1, left: (x) => `${x} 勝`, show: n, phrase: (l, t) => `再 ${l} 勝就生涯 ${t} 勝`, reached: (t) => (t === 1 ? '拿下生涯第一勝' : `拿下生涯第 ${t} 勝`) },
+  { key: 'h', side: 'bat', label: '生涯安打', steps: [10, 25, 50, 75, 100, 150, 200, 250, 300], window: 3, left: (x) => `${x} 支`, show: n, phrase: (l, t) => `再 ${l} 支安打，有紀錄以來滿 ${t} 安`, reached: (t) => `敲出有紀錄以來第 ${t} 支安打` },
+  { key: 'hr', side: 'bat', label: '生涯全壘打', steps: [1, 5, 10, 15, 20, 30, 40, 50], window: 1, left: (x) => `${x} 支`, show: n, phrase: (l, t) => `再 ${l} 支全壘打，有紀錄以來滿 ${t} 轟`, reached: (t) => (t === 1 ? '敲出有紀錄以來第一支全壘打' : `敲出有紀錄以來第 ${t} 支全壘打`) },
+  { key: 'rbi', side: 'bat', label: '生涯打點', steps: [10, 25, 50, 75, 100, 150, 200], window: 3, left: (x) => `${x} 分`, show: n, phrase: (l, t) => `再 ${l} 分打點，有紀錄以來滿 ${t} 打點`, reached: (t) => `拿下有紀錄以來第 ${t} 分打點` },
+  { key: 'r', side: 'bat', label: '生涯得分', steps: [10, 25, 50, 75, 100, 150, 200], window: 3, left: (x) => `${x} 分`, show: n, phrase: (l, t) => `再得 ${l} 分，有紀錄以來滿 ${t} 分`, reached: (t) => `跑回有紀錄以來第 ${t} 分` },
+  { key: 'sb', side: 'bat', label: '生涯盜壘', steps: [10, 25, 50, 75, 100], window: 2, left: (x) => `${x} 次`, show: n, phrase: (l, t) => `再 ${l} 次盜壘，有紀錄以來滿 ${t} 盜`, reached: (t) => `完成有紀錄以來第 ${t} 次盜壘` },
+  { key: 'g', side: 'bat', label: '生涯出賽', steps: [25, 50, 75, 100, 150, 200], window: 1, left: (x) => `${x} 場`, show: n, phrase: (l, t) => `再出賽 ${l} 場，有紀錄以來滿 ${t} 場`, reached: (t) => `有紀錄以來第 ${t} 場出賽` },
+  { key: 'k', side: 'pit', label: '生涯三振', steps: [25, 50, 100, 150, 200, 300], window: 5, left: (x) => `${x} 次`, show: n, phrase: (l, t) => `再 ${l} 次三振，有紀錄以來滿 ${t} K`, reached: (t) => `送出有紀錄以來第 ${t} 次三振` },
+  { key: 'outs', side: 'pit', label: '生涯投球局數', steps: [25, 50, 100, 150, 200].map((x) => x * 3), window: 9, left: (x) => `${ipDisplay(x)} 局`, show: ipDisplay, phrase: (l, t) => `再 ${ipDisplay(l)} 局，有紀錄以來投滿 ${t / 3} 局`, reached: (t) => `有紀錄以來投球滿 ${t / 3} 局` },
+  { key: 'w', side: 'pit', label: '生涯勝投', steps: [1, 5, 10, 15, 20, 30], window: 1, left: (x) => `${x} 勝`, show: n, phrase: (l, t) => `再 ${l} 勝，有紀錄以來滿 ${t} 勝`, reached: (t) => (t === 1 ? '拿下有紀錄以來第一勝' : `拿下有紀錄以來第 ${t} 勝`) },
 ]
 const BY_KEY = new Map(MILESTONES.map((m) => [m.key, m]))
 
@@ -71,7 +73,7 @@ export function upcomingMilestones(h: HistoryIndex, name: string): UpcomingMiles
   return out.sort((a, b) => a.rel - b.rel).map(({ rel: _rel, ...x }) => x)
 }
 
-export interface ReachedMilestone { key: MilestoneKey; label: string; target: number; game: GameRef; text: string; short: string }
+export interface ReachedMilestone { key: MilestoneKey; label: string; target: number; game: GameRef; text: string; /** 「生涯第 50 支安打」, for the 生涯 tab's own list */ short: string }
 /** Every round number he has passed, with the game it happened in (oldest first). */
 export function reachedMilestones(h: HistoryIndex, name: string): ReachedMilestone[] {
   const out: ReachedMilestone[] = []
@@ -82,7 +84,7 @@ export function reachedMilestones(h: HistoryIndex, name: string): ReachedMilesto
       const before = total
       total += (r.line as unknown as Record<string, number>)[m.key] ?? 0
       for (const t of m.steps) if (before < t && t <= total) {
-        out.push({ key: m.key, label: m.label, target: t, game: r.game, short: m.reached(t).replace(/^(敲出|拿下|跑回|完成|送出)/, ''), text: `${name} ${r.game.date.slice(5).replace('-', '/')} 對${r.game.opponent}${m.reached(t)}` })
+        out.push({ key: m.key, label: m.label, target: t, game: r.game, short: m.reached(t).replace(/^(敲出|拿下|跑回|完成|送出)/, '').replace('有紀錄以來', '生涯'), text: `${name} ${r.game.date.slice(5).replace('-', '/')} 對${r.game.opponent}${m.reached(t)}` })
       }
     }
   }

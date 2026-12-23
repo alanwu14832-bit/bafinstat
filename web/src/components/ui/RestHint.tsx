@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
 import { TEAM } from '../../config/team'
-import { md, mdWeek, outings, restStatus, type Outing } from '../../data/pitchRest'
+import { armOutings, md, mdWeek, restStatus, type Outing } from '../../data/pitchRest'
 import { cx } from '../../lib/format'
 import { useDataStore } from '../../store/data'
 
-/** Every recorded outing (real games only: base, never the demo data), computed once per change of the data. */
+/** Every recorded outing, both sides of a 隊內賽 too (real games only: base, never the demo data), computed once per change of the data. */
 export function useOutings(): Outing[] {
   const base = useDataStore((s) => s.base)
-  return useMemo(() => outings(base), [base])
+  return useMemo(() => armOutings(base), [base])
 }
 
 /**

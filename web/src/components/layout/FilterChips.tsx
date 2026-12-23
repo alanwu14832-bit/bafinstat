@@ -17,6 +17,10 @@ const URL_KEYS: Record<keyof Filters, string> = { tournament: 'cup', from: 'from
 /** location.state flag set by useNavigateWithFilters: this address's filters are to be applied (the rest reset). */
 const APPLY_FILTERS = 'applyFilters'
 const LIST_KEYS = new Set<keyof Filters>(['tournament', 'position', 'opponent', 'result'])
+/** the address keys that hold the filters (everything else in an address belongs to its page) */
+export const FILTER_PARAMS: readonly string[] = Object.values(URL_KEYS)
+/** the same parameters, whatever their order */
+export const sameParams = (a: URLSearchParams, b: URLSearchParams) => { const s = (p: URLSearchParams) => { const c = new URLSearchParams(p); c.sort(); return c.toString() }; return s(a) === s(b) }
 const RESULTS = new Set(['W', 'L', 'T'])
 const filtersFromParams = (params: URLSearchParams): Partial<Filters> => {
   const patch: Record<string, unknown> = {}
@@ -40,7 +44,8 @@ const withFilters = (params: URLSearchParams, filters: Filters, seasonFrom = '')
     if (Array.isArray(v)) for (const x of v) next.append(q, x)
     else if (v && v !== DEFAULT_FILTERS[k]) next.set(q, v)
   }
-  if (seasonFrom && !filters.from && !filters.to) next.set(URL_KEYS.from, ALL_PERIOD)
+  // (a link's 全部 stays while the data that say where the season starts are still on their way, 2026-12-23)
+  if (!filters.from && !filters.to && (seasonFrom || params.get(URL_KEYS.from) === ALL_PERIOD)) next.set(URL_KEYS.from, ALL_PERIOD)
   return next
 }
 
@@ -75,8 +80,9 @@ export function useFilterUrlSync() {
   useEffect(() => {
     if (!arrived.current) return
     const next = withFilters(params, filters, seasonFrom)
-    if (waiting.current) { if (next.toString() === params.toString()) waiting.current = false; return }
-    if (next.toString() !== params.toString()) setParams(next, { replace: true })
+    // (compared without their order: a key that joined after the filters, such as ?peek=, is no reason to write them again)
+    if (waiting.current) { if (sameParams(next, params)) waiting.current = false; return }
+    if (!sameParams(next, params)) setParams(next, { replace: true })
   }, [filters, params, setParams, pathname, seasonFrom])
 }
 

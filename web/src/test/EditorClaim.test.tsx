@@ -7,6 +7,7 @@ vi.mock('../data/supabase', async (orig) => ({
   setOwnPassword: vi.fn(async () => { calls.push('password') }),
   signOutOtherDevices: vi.fn(async () => { calls.push('signout-others') }),
   claimEditor: vi.fn(async (code?: string) => { const clean = code?.replace(/[^A-Za-z0-9]/g, '').toUpperCase(); calls.push(`claim:${clean}`); return clean === 'K7Q2M9XAPD' ? 'ok' : 'bad_code' }),
+  fetchMyRole: vi.fn(async () => 'recorder'),
 }))
 
 import { EditorClaim } from '../components/ui/EditorClaim'

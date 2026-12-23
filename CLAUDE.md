@@ -526,7 +526,7 @@ A database change needs a migration in both repos, and the user must run it in b
   edge — that opens the menu —, not on a row that scrolls sideways) and shows 「3 / 23」 between the arrows.
   Not built: B (every chart against a reference line, 百分位 cell colours). `src/test/designAC.test.tsx`.
 - 玻璃統一＋有意義的動態 (2026-12-17, the user: 「做玻璃統一和動態」, after an evaluation of Liquid Glass and motion; all three sites):
-  玻璃 — one frosted material, index.css `.glass` (the page's ground at 76% over blur(20px) saturate(160%), a thin light line on
+  玻璃 — one frosted material, index.css `.glass` (the page's ground at 88%, 76% until 2026-12-23, over blur(20px) saturate(160%), a thin light line on
   the top edge), for the bars that float over the page and nothing else: the top bar, the 區塊快捷鈕 row, the phone's bottom
   tabs, and 即時比分's pinned score bar as `.glass-dark` (the board's own dark through `--glass-bg`). Cards, tables, charts,
   the scoreboard and the recording screens stay solid. Without backdrop-filter the bars are nearly solid; under
@@ -580,6 +580,62 @@ A database change needs a migration in both repos, and the user must run it in b
   game (`data-live-dot`, aria 「即時（比賽進行中）」); a lock on a tab — and on DataSwitch's 打擊／投球／守備 — whose page asks for
   more than the reader has (the 校隊's and 霸龍's gated sites signed out; 數據 then opens 總覽); 數據 opens the stats page this
   device read last (`bafin.data.last.v1`); a tap on the open tab scrolls to the top. `src/test/listImprovements.test.tsx`.
+- 全站檢查後的修正 (2026-12-23, the user: 「持續精進網頁內容、設計、功能、使用者介面」; all three sites; ten checks of the live sites as a fan, a player, a
+  coach and a recorder on phones and iPads, each finding reproduced before it was fixed, next to outside research):
+  紀錄比賽不掉資料 — **one device records a game at a time**: every sync reads the cloud's draft head first (`fetchDraftHead`, `state.device` =
+  `bafin.device.v1`, the copy this device last saw in `bafin.record.seen.v1`; `record/oneDevice.ts`, `saveCloudDraft` answers 'moved'); when another
+  device has gone on, this one stops and asks (`StaleCard`: 接續另一台的紀錄 / 用這台的進度取代雲端 …) and 結束比賽 checks the same way. A failed role
+  read keeps the last known role (`bafin.role.v1`), and the hourly auth event no longer remounts the page (staySignedIn.test). 沒有網路 is said, saved
+  on the device, retried when the line is back; the play being filled in is kept (`<draft key>.play`, matched on game + updatedAt); the screen stays on
+  (`useKeepAwake`); a double tap on 左打／右打 is no pitch (0.45 s by the events' own `timeStamp`: tools/gamesim waits 0.5 s there); 送出 has a sticky bar
+  of its own; 結束比賽 says 「勝投還沒選」 (saving stays allowed).
+  A second look the same day (twenty more cases, `test/recordSync.test.tsx`, `test/twoDevices.test.tsx`): nothing is written on a check that got no
+  answer (every cloud request gives up after 30 s, `ANSWER_MS`; `lib/errorText` says 沒有網路 in one way for every browser), a save that did not go
+  through goes again by itself, `closing` keeps every other save out while 結束比賽 is written, two games of a day started apart get two numbers
+  (`giveNumber`, 「這是另一場，兩場都留」; asked first when the other one is still being recorded). What this device knows of the cloud's rows is kept on it
+  (`CloudRows`, `bafin.record.base.v1`: `known` = after its last save, `lost` = a save whose answer never came, which may have gone in all the same;
+  `cameFrom` tells which of the two the cloud holds), so another device's fix is told from its own play, a 復原 after a lost answer too. A save belongs to
+  the progress it began with (`round`: 結束比賽, 放棄, 接續 end it). Known limit: a fix saved in 修改資料 in the same split second as the recorder's own save
+  can still be written over (that takes a version check inside `save_games`). 修改資料 saves over the game as it is **now**: `withNewer` (pages/GameView) reads it again and `data/editMerge.mergeNewer`
+  joins the two (`data/rowMerge`: a three-way merge of the plate-appearance lists; what cannot be joined is asked), and adding, deleting or moving a plate
+  appearance of a game still being recorded asks first (`mayReorder` in GameEditor). 即時比分 says how old it is past 5 minutes (`useMinutesSince`, `QUIET_MIN`) and stops blinking.
+  第一次打開 — while the cloud's answer is on its way the pages wait (`hooks/useArrival`, `layout/PageData`) instead of drawing sample or empty numbers;
+  a page's file that fails in the background never reloads the page (`lib/staleFiles`). Each page has its own title (`lib/pageTitle`), an open game is in the
+  address (`?game=`) and counts as a view of `/games/:id`; a new page opens at its top (`useNewPageTop`; back keeps the place).
+  LINE／社群預覽 — a shared game link shows the score: `web/share/preview.mjs` (pure, tested) behind Vercel's `web/api/share.js` (`vercel.json` rewrites
+  crawlers only) here, behind `web/worker/index.js` (wrangler `main`) on the Cloudflare sites, where the worker also answers a missing hashed file with 404
+  instead of the page (a deploy in progress used to be cached as a broken file for a year). A shared finished game carries `?s=10-4` (`scoreQuery`: LINE keeps
+  a preview per address); GamePage takes it off again.
+  Shell: `roomy:` (index.css: ≥ 1280 px, or a touch screen ≥ 1080 px) = room for a second column. `.glass` is 88% now (76% let text show through) and an open
+  tab's word is ink. `--bars-top` (index.css) is what the pinned bars take: a new `scroll-mt-*` class needs its line beside it. Dark boards carry `data-board`
+  (light focus ring). The light theme is `color-scheme: only light` (Safari 27.3 darkens pages by itself otherwise).
+  比賽頁 — 文字轉播 is the second tab; on a phone only the score and the tabs stay pinned (`usePinned`), nothing under 480 px of height; `Tabs` fade at the right
+  and bring the picked tab into view; 分享 is a Sheet with 傳到 LINE on touch; 失誤 names the position (`data/gameNotesDefense`: 「張三（2B）」); a win is the
+  team's colour, a loss plain. 即時比分's line score follows the inning in play; coaches read the pitcher's rest warning there. 比賽通知 asks for the site's
+  push key before it shows any step.
+  One date for readers: `readerDate` 「2026/12/13（日）」 / `slashDate` 「2026/12/13」 (lib/dates); ISO stays in staff texts. Milestones and records say
+  「有紀錄以來」, not 生涯 (the records start with this site); a rank needs three qualified players and is never the last place.
+  投手休息: every "who can pitch" view counts both sides of a 隊內賽 (`armOutings`), though the numbers leave 隊內賽 out. 賽前近況 lists the roster's pitchers and
+  everyone who threw this season, and leaves the opponent's half out before a first meeting. 先發陣容: 帶入上一場 (`record/lineup.lastStarters`), picking a
+  batter already in the order swaps the two, holes are listed.
+  表格 — a set of columns too wide for its box is measured before the paint (`useTableView({ fit, held })` in ui/jerseyColumn: put `box` on an element round
+  the table, name what is in it in `fit`): 8 px narrower cells when that is enough (`snug`), else the page's `NARROW` set opens with 精簡｜完整 over it (kept in
+  `bafin.tableView.wide`; a phone keeps its own). `DataTable all` = every column, so the one the table is sorted by is always drawn. A column's `hint` (a
+  glossary key) says in the head's title what differs from the code (投球's 被安打, 被保送…). A filter with no game shows `ui/NoGames` (重設篩選), never tiles of
+  zeros. Pictures go out through `lib/savePicture` (the share sheet on touch, a download elsewhere). Figures on a 百分位 circle take `prInk` (lib/fmt; the
+  `--pr-ink-*` tokens, 4.4:1 or better in both themes). LOB% outside 0–100% is a dash, in the workbook too. 投球's fourth tile is 失分／自責分.
+  `ComparePicker` keeps the picks until the sheet closes: a list built from the address loses one of two quick taps (navigation renders as a transition).
+  限動 editor on a phone: the preview stays at the top, small (`story/useDockedPreview`), 分享／下載 at the bottom, 文字's controls above the fonts.
+  Home screen: `public/icon-180.png` / `icon-512.png` (opaque) when a site has them, else the mark.
+  Not loaded is not empty: `NoData again` offers 再試一次 when the cloud did not answer, `albumsFailed` (never read yet) keeps 相簿 from saying there are
+  none, 即時比分 waits for a read made after the game ended (`cloud.read`, `readsStarted`) before it draws FINAL, and a game not
+  played yet opens as `components/game/NotPlayed` (when, where, against whom), never as a box score of zeros. 保留比賽 is not 比賽進行中
+  (`liveText`, `anyPlaying` in data/liveGames). A pitch belongs to the pitcher who threw it even when he was changed mid-count (`pitchesOf` in data/speeds).
+  /v/<id>/… of a version no longer kept is handed over once (boot.js), not for ever.
+  重的工具要用才載入: `lib/onDemand.tsx` — unlike React.lazy, a file that does not come leaves the page standing and offers 再試一次. **Pages take 修改資料,
+  限動 and 球員照片 from `components/ui/lazy.tsx` and every chart, `WinProbChart` too, from `components/charts/lazy.tsx`** (紀錄比賽 imports GameEditor
+  itself: it must open without a signal). A game's page brings 106 KB of files instead of 313, 比賽 112 instead of 319 (gzip, beside the entry bundle).
+  `loadCloud` keeps the same `base` object when the rows are the same, so a page in view is not worked out again every time the tab comes back.
 
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;

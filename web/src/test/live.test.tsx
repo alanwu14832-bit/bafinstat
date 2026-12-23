@@ -60,9 +60,9 @@ describe('即時比分 board (batch 12)', () => {
     expect(valueOf('壘上')).toBe('一壘 甲')
     expect(valueOf('下一棒')).toBe('3 丙・4 丁')
     expect(numOf('打者')).toBe('今日首打席')
-    // 本打席: every pitch in words with the count after it (好球 called, 揮棒落空 a whiff), 未測 without a speed
+    // 本打席: every pitch in words with the count after it (好球 called, 揮棒落空 a whiff); no 球速 column when nobody measures
     const pitches = within(screen.getByRole('table', { name: '本打席 2 球' })).getAllByRole('row').slice(1)
-    expect(pitches.map((r) => r.textContent)).toEqual(['1壞球1-0未測', '2好球1-1未測'])
+    expect(pitches.map((r) => r.textContent)).toEqual(['1壞球1-0', '2好球1-1'])
     expect(valueOf('最新')).toBe('甲 擊出中外野平飛球，一壘安打。')
     // the game, once, at the bottom of the board; no 進行中 badge or description above it
     expect(screen.getByText('系際盃・台大棒球場')).toBeTruthy()

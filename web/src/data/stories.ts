@@ -5,10 +5,10 @@
  * appearances / innings, a hot streak needs at-bats behind it.
  */
 import { minOutsPitched, minPlateAppearances } from './qualify'
-import { speedSummary } from './speeds'
-import { battingLines, finishedSummaries, isHitResult, NON_AB_RESULTS, pitchingLines, type BattingLine, type GameSummary, type PitchingLine } from './stats'
+import { pitchesOf, speedSummary } from './speeds'
+import { battingLines, finishedSummaries, isHitResult, NON_AB_RESULTS, pitchingLines, teamBatting, teamPitching, type BattingLine, type GameSummary, type PitchingLine } from './stats'
 import type { BattingPA, Dataset, PitchingPA, Player, StatParams } from './types'
-import { DEFAULT_PARAMS, isPA } from './types'
+import { DEFAULT_PARAMS, isPA, pitchesByPitcher } from './types'
 import { hitStreaks, hitTest, historyPlayers, streakRuns, type HistoryIndex } from './history'
 import { milestoneCandidates, milestoneFigure } from './milestones'
 
@@ -25,6 +25,8 @@ export interface Story {
   player?: string
 }
 
+/** 「第一」「第 2」; for a rate where low is good 「最低」「第 2 低」 (after 規定打席 / 規定局數: the group it is a place in) */
+const placeWord = (r: number, low: boolean) => (low ? (r === 1 ? '最低' : `第 ${r} 低`) : r === 1 ? '第一' : `第 ${r}`)
 const f3 = (v: number | null) => (v === null ? '—' : v.toFixed(3).replace(/^0/, ''))
 const f2 = (v: number | null) => (v === null ? '—' : v.toFixed(2))
 
@@ -74,7 +76,7 @@ export function hitStreak(games: Array<{ h: number; ab?: number; sf?: number }>)
 }
 
 /** Batters with a fair share of the plate appearances: at least 2 per team game and at least 10. */
-/** 規定打席 / 規定投球局 (data/qualify, 大專規程): the same minimum as the 打擊 and 投球 pages' leaders (2026-11-27: 總覽 used its own) */
+/** 規定打席 / 規定局數 (data/qualify, 大專規程): the same minimum as the 打擊 and 投球 pages' leaders (2026-11-27: 總覽 used its own) */
 export const qualifiedBatters = (lines: BattingLine[], games: number) => lines.filter((l) => l.pa >= minPlateAppearances('college', games))
 /** Pitchers with at least one inning per team game and at least 3 innings. */
 export const qualifiedPitchers = (lines: PitchingLine[], games: number) => lines.filter((l) => l.outs >= minOutsPitched('college', games))
@@ -128,7 +130,9 @@ export function isWholeStreak(h: HistoryIndex, name: string, games: Array<{ game
   }
   return ids.length === n && ids[0] === all.toId && ids[n - 1] === all.fromId
 }
-const rankNote = (rank: number) => (rank === 1 ? '，有紀錄以來隊上最長' : rank <= 3 ? `，有紀錄以來隊上第 ${rank} 長` : '')
+/** Someone else's best run is just as long (2026-12-22: two players at 4 games were each 「隊上最長」). */
+export const streakShared = (h: HistoryIndex, name: string, n: number): boolean => [...h.batGames.keys()].some((other) => other !== name && hitStreaks(h, other).best?.n === n)
+const rankNote = (rank: number, shared: boolean) => (rank === 1 ? (shared ? '，平隊上最長' : '，有紀錄以來隊上最長') : rank <= 3 ? `，有紀錄以來隊上第 ${rank} 長` : '')
 
 /** 里程碑 stories (「里程碑達成」 in the team's latest game first, then 「里程碑在望」), from every game; `player` narrows to one person. */
 export function milestoneStories(h: HistoryIndex, roster: Player[], { player, max = 1 }: { player?: string; max?: number } = {}): Story[] {
@@ -141,6 +145,21 @@ export function milestoneStories(h: HistoryIndex, roster: Player[], { player, ma
     text: player && m.text.startsWith(`${m.player} `) ? m.text.slice(m.player.length + 1) : m.text,
   }))
 }
+
+/** How many must reach the minimum before anyone is called first among them (2026-12-22: with one pitcher over 規定局數 the
+ *  card said 隊內最佳 of a ranking of one, over percentile bars that ranked him lower; the charts already ask for 3). */
+export const RANK_FIELD_MIN = 3
+/** His place among the values that count (1 = first), or null: he has none, too few have one, or he is last (the third of
+ *  three is no good news). */
+function placeAmong<T>(xs: T[], me: T, key: (x: T) => number | null, dir: 'max' | 'min' = 'max'): number | null {
+  const v = key(me), all = xs.map(key).filter((x): x is number => x !== null)
+  if (v === null || all.length < RANK_FIELD_MIN) return null
+  if (!all.some((x) => (dir === 'max' ? x < v : x > v))) return null
+  return all.filter((x) => (dir === 'max' ? x > v : x < v)).length + 1
+}
+
+/** Better than the team's own number? */
+const beats = (v: number | null, team: number | null, dir: 'max' | 'min') => v !== null && (team === null || (dir === 'max' ? v > team : v < team))
 
 /** Up to `max` team stories, most interesting first, at most one per player. */
 export function teamStories({ dataset, summaries, batting, pitching, params = DEFAULT_PARAMS, history }: StoryInput, max = 4): Story[] {
@@ -167,7 +186,7 @@ export function teamStories({ dataset, summaries, batting, pitching, params = DE
   const byGame = hitsByGame(batting, order)
   const streaks = [...byGame].map(([name, g]) => ({ name, g, n: hitStreak(g) })).filter((s) => s.n >= 3).sort((a, b) => b.n - a.n)
   // (the all-time rank only when the slice holds his whole current streak)
-  for (const s of streaks.slice(0, 1)) add({ id: `hit-${s.name}`, kicker: '連續安打', figure: String(s.n), tone: 'good', player: s.name, text: `${s.name} 連續 ${s.n} 場有安打${h && isWholeStreak(h, s.name, s.g, s.n) ? rankNote(streakRank(h, s.name, s.n)) : ''}` })
+  for (const s of streaks.slice(0, 1)) add({ id: `hit-${s.name}`, kicker: '連續安打', figure: String(s.n), tone: 'good', player: s.name, text: `${s.name} 連續 ${s.n} 場有安打${h && isWholeStreak(h, s.name, s.g, s.n) ? rankNote(streakRank(h, s.name, s.n), streakShared(h, s.name, s.n)) : ''}` })
   // one 里程碑 (reached in the latest game, or in reach), for someone not already in a story
   if (h) { const m = milestoneStories(h, dataset.roster, { max: 20 }).find((x) => !x.player || !used.has(x.player)); if (m) add(m) }
 
@@ -180,7 +199,9 @@ export function teamStories({ dataset, summaries, batting, pitching, params = DE
   }
 
   const lines = battingLines(dataset, batting, params)
-  const q = qualifiedBatters(lines, games)
+  // (a first place needs someone to be first of: RANK_FIELD_MIN)
+  const enough = <T,>(xs: T[]) => (xs.length >= RANK_FIELD_MIN ? xs : [])
+  const q = enough(qualifiedBatters(lines, games))
   const avg = top(q, (l) => l.avg)
   if (avg) add({ id: `avg-${avg.name}`, kicker: '打擊率領先', figure: f3(avg.avg), tone: 'neutral', player: avg.name, text: `${avg.name} ${avg.ab} 打數 ${avg.h} 安` })
   const ops = top(q, (l) => l.ops)
@@ -191,7 +212,7 @@ export function teamStories({ dataset, summaries, batting, pitching, params = DE
   if (sb) add({ id: `sb-${sb.name}`, kicker: '盜壘', figure: String(sb.sb), tone: 'neutral', player: sb.name, text: `${sb.name} ${sb.sb} 次盜壘成功${sb.cs ? `、${sb.cs} 次失敗` : '，還沒失手過'}` })
 
   const pl = pitchingLines(pitching, summaries.map((s) => s.game), params)
-  const era = top(qualifiedPitchers(pl, games), (l) => l.era, 'min')
+  const era = top(enough(qualifiedPitchers(pl, games)), (l) => l.era, 'min')
   if (era) add({ id: `era-${era.name}`, kicker: '防禦率最佳', figure: f2(era.era), tone: 'neutral', player: era.name, text: `${era.name} ${era.ipDisplay} 局` })
   const k = top(pl.filter((l) => l.k >= 5), (l) => l.k)
   if (k) add({ id: `k-${k.name}`, kicker: '三振', figure: String(k.k), tone: 'neutral', player: k.name, text: `${k.name} ${k.ipDisplay} 局` })
@@ -206,11 +227,6 @@ export function teamStories({ dataset, summaries, batting, pitching, params = DE
 }
 
 /** Up to `max` sentences about one player, from the same slice the player page shows. */
-function groupBy<T>(rows: ReadonlyArray<T>, key: (r: T) => string): Map<string, T[]> {
-  const m = new Map<string, T[]>()
-  for (const r of rows) { const k = key(r); const a = m.get(k); if (a) a.push(r); else m.set(k, [r]) }
-  return m
-}
 
 export function playerStories(name: string, { dataset, summaries, batting, pitching, params = DEFAULT_PARAMS, history }: StoryInput, max = 3): Story[] {
   const h = liveHistory(history, summaries)
@@ -229,12 +245,9 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
   if (h) for (const m of milestoneStories(h, dataset.roster, { player: name, max: 1 })) add({ ...m, player: undefined })
 
   if (me && q.some((l) => l.name === name)) {
-    const rank = (key: (l: BattingLine) => number | null, dir: 'max' | 'min' = 'max') => {
-      const v = key(me)
-      if (v === null) return null
-      const better = q.filter((l) => key(l) !== null && (dir === 'max' ? key(l)! > v : key(l)! < v)).length
-      return better + 1
-    }
+    // (a place that is no better than the team's own number is no good news: 4 men tied for third with .167)
+    const team = teamBatting(dataset, batting, params)
+    const rank = (key: (l: BattingLine) => number | null, dir: 'max' | 'min' = 'max') => (beats(key(me), key(team), dir) ? placeAmong(q, me, key, dir) : null)
     const ranked: Array<{ id: string; label: string; r: number | null; fig: string; note: string }> = [
       { id: 'avg', label: '打擊率', r: rank((l) => l.avg), fig: f3(me.avg), note: `${me.ab} 打數 ${me.h} 安` },
       { id: 'ops', label: 'OPS', r: rank((l) => l.ops), fig: f3(me.ops), note: `上壘率 ${f3(me.obp)}・長打率 ${f3(me.slg)}` },
@@ -245,7 +258,7 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
     ]
     for (const x of ranked.filter((x) => x.r !== null && x.r <= 3).sort((a, b) => a.r! - b.r!)) {
       const low = x.id === 'k' || x.id === 'whiff'
-      add({ id: x.id, kicker: `${x.label}${low ? (x.r === 1 ? '隊內最低' : `隊內第 ${x.r} 低`) : (x.r === 1 ? '隊內第一' : `隊內第 ${x.r}`)}`, figure: x.fig, tone: x.r === 1 ? 'good' : 'neutral', text: x.note })
+      add({ id: x.id, kicker: `${x.label}・規定打席${placeWord(x.r!, low)}`, figure: x.fig, tone: x.r === 1 ? 'good' : 'neutral', text: x.note })
     }
   }
 
@@ -269,11 +282,9 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
     // only where he is among the best (good news only), ranked among the pitchers who reach 規定局數
     const placed: Array<{ id: string; kicker: string; r: number; fig: string; note: string }> = []
     if (isQ) {
-      const rank = (key: (l: PitchingLine) => number | null, dir: 'max' | 'min') => {
-        const v = key(p)
-        if (v === null) return null
-        return qp.filter((l) => key(l) !== null && (dir === 'max' ? key(l)! > v : key(l)! < v)).length + 1
-      }
+      // (三振 is a count, no minimum asked: his place among every pitcher)
+      const team = teamPitching(pitching, params, summaries.map((s) => s.game))
+      const rank = (key: (l: PitchingLine) => number | null, dir: 'max' | 'min', all = false) => placeAmong(all ? pl : qp, p, key, dir)
       const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`)
       const list: Array<{ id: string; label: string; dir: 'max' | 'min'; key: (l: PitchingLine) => number | null; fig: string; note: string }> = [
         { id: 'era', label: '防禦率', dir: 'min', key: (l) => l.era, fig: f2(p.era), note: `投 ${p.ipDisplay} 局` },
@@ -284,16 +295,16 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
         { id: 'oppavg', label: '被打擊率', dir: 'min', key: (l) => l.oppAvg, fig: f3(p.oppAvg), note: `${p.ab} 打數 ${p.h} 安` },
       ]
       for (const x of list) {
-        const r = rank(x.key, x.dir)
-        if (r === null || r > 3) continue
+        const count = x.id === 'pk'
+        const r = rank(x.key, x.dir, count)
+        if (r === null || r > 3 || (!count && !beats(x.key(p), x.key(team), x.dir))) continue
         const low = x.dir === 'min' && x.id !== 'era' && x.id !== 'whip'
-        const word = x.id === 'era' || x.id === 'whip' ? (r === 1 ? '隊內最佳' : `隊內第 ${r}`) : low ? (r === 1 ? '隊內最低' : `隊內第 ${r} 低`) : (r === 1 ? '隊內最多' : `隊內第 ${r}`)
-        placed.push({ id: x.id, kicker: `${x.label}${x.id === 'pkpct' && r === 1 ? '隊內最高' : word}`, r, fig: x.fig, note: x.note })
+        placed.push({ id: x.id, kicker: count ? `${x.label}隊內${r === 1 ? '最多' : placeWord(r, false)}` : `${x.label}・規定局數${placeWord(r, low)}`, r, fig: x.fig, note: x.note })
       }
     }
     // the fastest pitch, against every pitcher with a measured one
     const fastest = new Map<string, number>()
-    for (const [who, rows] of groupBy(pitching, (r) => r.pitcher)) { const sp = speedSummary(rows); if (sp) fastest.set(who, sp.max) }
+    for (const who of new Set(pitching.flatMap((r) => pitchesByPitcher(r).map((x) => x.pitcher)))) { const sp = speedSummary(pitchesOf(pitching, who)); if (sp) fastest.set(who, sp.max) }
     const mineMax = fastest.get(name)
     if (mineMax !== undefined && fastest.size >= 2) {
       const r = [...fastest.values()].filter((v) => v > mineMax).length + 1

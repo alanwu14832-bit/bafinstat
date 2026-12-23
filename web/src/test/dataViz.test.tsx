@@ -72,6 +72,9 @@ describe('the number cards each page opens with: good news only', () => {
     expect(by['左右投']).toMatchObject({ name: '對右投 OPS', figure: '.950' })
     expect(by['紀律']).toMatchObject({ figure: '12%／18%' })
     expect(by['三振']).toBeUndefined()
+    // two with the same lowest rate: said, as 領先者 says it
+    const tie = byTag(battingFindings({ pool: [...pool, p('己', 0.65, 1, 0.1)], team: L({ pa: 100, rbi: 40, kPct: 0.18, ops: 0.85 }), teamPitch: L({ bf: 90 }) }))
+    expect(tie['選球']?.name).toBe('甲 等 2 人')
     // a team that strikes out more than it walks, against an opponent who does better, gets no 紀律 card
     expect(byTag(battingFindings({ pool, team: L({ pa: 100, rbi: 40, kPct: 0.3, bbPct: 0.05 }), teamPitch: L({ bf: 90, bbPct: 0.1, kPct: 0.15 }) }))['紀律']).toBeUndefined()
   })

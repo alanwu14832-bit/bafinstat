@@ -1,5 +1,5 @@
 import type { Game } from '../../data/types'
-import { LIVE_TEXT, shownLine, type GameSummary, type PitchingLine } from '../../data/stats'
+import { liveText, shownLine, type GameSummary, type PitchingLine } from '../../data/stats'
 import { TEAM_NAME } from '../../data/seed'
 import { TEAM } from '../../config/team'
 import type { Scoresheet as ScoresheetData, SheetCell, SheetLine } from '../../data/scoresheet'
@@ -89,7 +89,7 @@ export function Scoresheet({ game, summary, side, sheet, pitchers, homeX }: Scor
     <article className="paper" aria-label={`${batting}打擊記分表`} data-testid="scoresheet">
       <header style={{ display: 'flex', justifyContent: 'space-between', gap: '6mm', alignItems: 'flex-start' }}>
         <div style={{ minWidth: 0 }}>
-          <h1>{TEAM_NAME} vs {game.opponent}　記分表{summary.result === 'live' && <span style={{ fontSize: '0.7em', fontWeight: 600 }}>　（{LIVE_TEXT}：印出時的比分）</span>}</h1>
+          <h1>{TEAM_NAME} vs {game.opponent}　記分表{summary.result === 'live' && <span style={{ fontSize: '0.7em', fontWeight: 600 }}>　（{liveText(game.id)}：印出時的比分）</span>}</h1>
           <div className="muted">{[`${game.date}${game.time ? ` ${game.time}${game.endTime ? `–${game.endTime}` : ''}` : ''}`, game.tournament, weHome ? '主場（後攻）' : '客場（先攻）', game.venue, game.weather, game.recorder && `紀錄員 ${game.recorder}`].filter(Boolean).join('・')}</div>
           <div style={{ marginTop: '1mm', fontWeight: 600 }}>本頁：{batting} 打擊{decisions.length ? <span className="muted" style={{ fontWeight: 400 }}>　{decisions.join('・')}</span> : null}</div>
         </div>

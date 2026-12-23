@@ -193,8 +193,11 @@ describe('卡片 view of a stats table', () => {
     expect(marks()).toBe(0)
     fireEvent.click(screen.getByRole('button', { name: /改成由小到大/ }))
     expect(cards()).toEqual(['丙', '乙', '甲'])
-    // a rate he does not have yet stays last whichever way the order runs
+    // another column starts from its best again (as a table's header does; 2026-12-22), and a rate he does not have yet
+    // stays last whichever way the order runs
     fireEvent.change(screen.getByRole('combobox', { name: '卡片排序' }), { target: { value: 'avg' } })
+    expect(cards()).toEqual(['乙', '甲', '丙'])
+    fireEvent.click(screen.getByRole('button', { name: /改成由小到大/ }))
     expect(cards()).toEqual(['甲', '乙', '丙'])
     fireEvent.click(document.querySelector<HTMLElement>('[data-row-key="甲"]')!)
     expect(onRow).toHaveBeenCalledWith(LINES[0])

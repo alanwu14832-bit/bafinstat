@@ -7,7 +7,7 @@ import { TEAM_DEFAULTS } from './teamDefaults'
 const meta = (html: string, key: string) => html.match(new RegExp(`(?:property|name)="${key}" content="([^"]*)"`))?.[1]
 
 describe('link previews', () => {
-  const live = { ...TEAM_DEFAULTS, siteUrl: 'https://bafinstat.vercel.app' }
+  const live = { ...TEAM_DEFAULTS, siteUrl: 'https://bafinstat.vercel.app', openStats: true }
   it('points og:image at the full address of og.png', () => {
     const html = socialMeta(live, '/', { hasOgImage: true })
     expect(meta(html, 'og:image')).toBe('https://bafinstat.vercel.app/og.png')
@@ -44,6 +44,8 @@ describe('link previews', () => {
     expect(html).toContain('A&amp;B &quot;隊&quot;')
     expect(html).not.toContain('"隊"')
     expect(meta(socialMeta(live, '/', { hasOgImage: true }), 'description')).toBe('台大工管財金系棒（喝FIN就好BA）的比賽紀錄、即時比分與球員數據，逐球紀錄、免費公開。')
+    // a team whose stats pages ask for an account does not say they are open (2026-12-22)
+    expect(meta(socialMeta({ ...live, openStats: false }, '/', { hasOgImage: true }), 'description')).toMatch(/球員數據，逐球紀錄。$/)
     expect(meta(socialMeta({ ...live, description: '自訂' }, '/', { hasOgImage: true }), 'og:description')).toBe('自訂')
     expect(escapeHtml(`<a href='x'>`)).toBe('&lt;a href=&#39;x&#39;&gt;')
   })

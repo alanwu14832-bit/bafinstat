@@ -49,6 +49,11 @@ export function describeChange(a: RecordState, b: RecordState): string | null {
   for (const x of (b.subs ?? []).slice((a.subs ?? []).length)) {
     parts.push(x.kind === 'DEF' && x.in === x.out ? `${x.in} 改守 ${x.pos}` : x.kind === 'P' ? `換投：${x.in} 接替 ${x.out}` : `${x.in} ${x.kind === 'PH' ? '代打' : x.kind === 'PR' ? '代跑' : '換上'}（換下 ${x.out}${x.kind === 'DEF' && x.pos ? `，守 ${x.pos}` : ''}）`)
   }
+  // the batter picked by hand (the 打線 list, 跳過對方這棒): nothing was recorded, only who is up
+  if (!parts.length && !bat && !pit && a.half === b.half && a.inning === b.inning) {
+    if (b.slot !== a.slot && b.lineup[b.slot]) return `${side === 'us' ? '現在打擊改成' : '我隊下一個打者改成'}第 ${b.slot + 1} 棒 ${b.lineup[b.slot].name}`
+    if (b.oppOrder !== a.oppOrder) return `對方打者改成第 ${b.oppOrder} 棒`
+  }
   // 對方代跑: a runner's name changed on the row where he reached (「對方代跑：12號 替 第 3 棒 王」)
   let oppPinch = false
   for (let i = 0; i < Math.min(a.pitching.length, b.pitching.length); i++) {

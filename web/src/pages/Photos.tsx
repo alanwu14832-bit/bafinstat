@@ -5,18 +5,17 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { EmptyState } from '../components/ui/EmptyState'
+import { NoData, PageLoading, SlowNote } from '../components/layout/PageData'
 import { Field, Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { useDataStore } from '../store/data'
 import { albumDate, albumGroups, albumProvider, albumTitle, ALBUMS_SETUP_NOTE, isValidAlbumUrl, isVideoLink, isVideoUrl, VIDEO_TITLE, type AlbumLink } from '../data/albums'
-import { LIVE_TEXT, summarizeGame } from '../data/stats'
+import { liveText, summarizeGame } from '../data/stats'
 import { useLiveIds } from '../hooks/useLiveGames'
 import { playedGames } from '../data/filters'
 import { cx } from '../lib/format'
-import { localDate } from '../lib/dates'
+import { localDate, readerDate, slashDate } from '../lib/dates'
 
-const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
-const fmtDate = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? iso : `${iso}（${WEEKDAY[d.getDay()]}）` }
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`
 
 /** which 盃賽 groups this device opened or closed (a group nobody touched: only the newest is open) */
@@ -79,6 +78,9 @@ export function PhotosPage() {
   useLiveIds()   // (scoreOf below: a game being recorded says 比賽進行中)
   const albums = useDataStore((s) => s.albums)
   const supported = useDataStore((s) => s.albumsSupported)
+  const read = useDataStore((s) => s.albumsRead)
+  const failed = useDataStore((s) => s.albumsFailed)
+  const loadAlbums = useDataStore((s) => s.loadAlbums)
   const saveAlbum = useDataStore((s) => s.saveAlbum)
   const deleteAlbum = useDataStore((s) => s.deleteAlbum)
   const canEdit = useDataStore((s) => s.canEditAlbums())
@@ -87,7 +89,8 @@ export function PhotosPage() {
   const [error, setError] = useState<string | null>(null)
   // played games that nobody has linked photos for yet, so the gap is visible instead of silent (a video is not a photo album)
   const missing = useMemo(() => playedGames(base).filter((g) => !albums.some((a) => a.gameId === g.id && !isVideoLink(a))).reverse(), [base, albums])
-  const groups = useMemo(() => albumGroups(albums, base.games, missing), [albums, base.games, missing])
+  // (the gap is a job for those who may fill it: a visitor saw a page of empty boxes, 2026-12-22)
+  const groups = useMemo(() => albumGroups(albums, base.games, canEdit ? missing : []), [albums, base.games, missing, canEdit])
   const [opened, setOpened] = useState(readOpen)
   const editingId = editing && editing !== 'new' ? editing.id : null
   const isOpen = (key: string, i: number) => opened[key] ?? i === 0
@@ -103,6 +106,10 @@ export function PhotosPage() {
   const save = async (a: AlbumLink) => { try { await saveAlbum(a); setEditing(null); setError(null) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }
   const remove = async (id: string) => { try { await deleteAlbum(id); setEditing(null) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }
 
+  // (the games came first: they would all read 還沒有 until the albums are in)
+  if (!read) return <PageLoading note={<SlowNote again={loadAlbums} />} />
+  // (not read: 還沒有相簿 would be a guess, and would have a recorder paste the same links again)
+  if (failed && !albums.length) return <><PageHeader title="相簿" /><NoData again={loadAlbums} /></>
   return (
     <>
       <PageHeader title="相簿" description="每場比賽與活動的照片與影片連結。"
@@ -110,7 +117,7 @@ export function PhotosPage() {
       {!supported && <div role="status" className="rounded-[var(--radius-sm)] bg-surface-2 px-3 py-2.5 text-[13px] text-ink-2">{ALBUMS_SETUP_NOTE}</div>}
       {error && <div role="alert" className="rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--critical)_10%,var(--surface))] px-3 py-2.5 text-[13px] text-critical-text">{error}</div>}
       {editing === 'new' && <AlbumForm initial={null} presetGameId={preset} onSave={save} onCancel={() => { setEditing(null); setPreset(undefined) }} />}
-      {albums.length === 0 && missing.length === 0 && editing !== 'new' && (
+      {groups.length === 0 && editing !== 'new' && (
         <Card><EmptyState icon={<Camera />} title="還沒有相簿" description={canEdit ? '請攝影師把照片放到 Google Drive 資料夾並開啟連結分享，再按右上角新增。' : '等紀錄員貼上相簿連結後就會出現在這裡。'} /></Card>
       )}
       {groups.length > 1 && (
@@ -145,20 +152,23 @@ export function PhotosPage() {
                 {grp.albums.map((a) => {
                   const sc = scoreOf(a)
                   const isVideo = isVideoLink(a)
+                  const title = albumTitle(a, base.games), date = albumDate(a, base.games)
+                  // (a game's title starts with its date: not said twice)
+                  const under = [!title.includes(slashDate(date)) && readerDate(date), a.photographer && `${a.photographer} 攝`].filter(Boolean).join('・')
                   if (editing && editing !== 'new' && editing.id === a.id) return <li key={a.id} className="md:col-span-2 xl:col-span-3"><AlbumForm initial={a} onSave={save} onCancel={() => setEditing(null)} onDelete={() => remove(a.id)} /></li>
                   return (
                     <li key={a.id}>
                       <Card className="h-full relative lift" bodyClassName="p-5 flex flex-col gap-3 h-full">
                         {/* The whole card opens the album; the buttons row sits above this layer. */}
-                        <a href={a.url} target="_blank" rel="noreferrer" aria-label={`${isVideo ? '開啟影片' : '開啟相簿'}：${albumTitle(a, base.games)}`} tabIndex={-1} className="absolute inset-0 z-[1] rounded-[inherit]" />
+                        <a href={a.url} target="_blank" rel="noreferrer" aria-label={`${isVideo ? '開啟影片' : '開啟相簿'}：${title}`} tabIndex={-1} className="absolute inset-0 z-[1] rounded-[inherit]" />
                         <div className="flex items-start gap-3">
                           <span className="size-10 rounded-[12px] bg-surface-2 text-ink-2 grid place-items-center shrink-0">{isVideo ? <Video className="size-5" /> : <Camera className="size-5" />}</span>
                           <div className="min-w-0 flex-1">
-                            <div className="text-[15px] font-semibold text-ink leading-5 truncate">{albumTitle(a, base.games)}</div>
+                            <div className="text-[15px] font-semibold text-ink leading-5 truncate">{title}</div>
                             {/* the 影片 badge sits on the date line, so on a phone it does not cut off the game's title */}
-                            <div className="text-[12px] text-muted mt-0.5 tnum flex items-center gap-1.5 flex-wrap">{isVideo && <Badge variant="accent">影片</Badge>}<span>{fmtDate(albumDate(a, base.games))}{a.photographer ? `・${a.photographer} 攝` : ''}</span></div>
+                            {(isVideo || under) && <div className="text-[12px] text-muted mt-0.5 tnum flex items-center gap-1.5 flex-wrap">{isVideo && <Badge variant="accent">影片</Badge>}{under && <span>{under}</span>}</div>}
                           </div>
-                          {sc && <Badge variant={sc.result === 'W' ? 'good' : sc.result === 'L' ? 'critical' : sc.result === 'live' ? 'accent' : 'neutral'} className="tnum">{sc.result === 'live' ? `${LIVE_TEXT} ${sc.text}` : sc.text}</Badge>}
+                          {sc && <Badge variant={sc.result === 'W' || sc.result === 'live' ? 'accent' : 'neutral'} className="tnum">{sc.result === 'live' ? `${liveText(a.gameId)} ${sc.text}` : sc.text}</Badge>}
                         </div>
                         {a.note && <p className="text-[13px] text-ink-2 leading-relaxed">{a.note}</p>}
                         <div className="relative z-[2] mt-auto flex items-center gap-2">
@@ -173,10 +183,10 @@ export function PhotosPage() {
                 })}
                 {grp.missing.map((g) => (
                   <li key={`missing-${g.id}`}>
-                    <button type="button" disabled={!canEdit} onClick={() => { setPreset(g.id); setEditing('new'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
-                      className={cx('w-full h-full min-h-[120px] rounded-[var(--radius)] border border-dashed border-border-strong text-muted text-[13px] flex flex-col items-center justify-center gap-1 px-4', canEdit ? 'cursor-pointer hover:bg-surface-2/60 active:bg-surface-2' : 'cursor-default')}>
-                      <span className="text-ink-2 font-medium">{g.date} vs {g.opponent}</span>
-                      <span>還沒有相簿{canEdit ? '，點這裡貼連結' : ''}</span>
+                    <button type="button" onClick={() => { setPreset(g.id); setEditing('new'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+                      className="w-full h-full min-h-[120px] rounded-[var(--radius)] border border-dashed border-border-strong text-muted text-[13px] flex flex-col items-center justify-center gap-1 px-4 cursor-pointer hover:bg-surface-2/60 active:bg-surface-2">
+                      <span className="text-ink-2 font-medium">{slashDate(g.date)} vs {g.opponent}</span>
+                      <span>還沒有相簿，點這裡貼連結</span>
                     </button>
                   </li>
                 ))}

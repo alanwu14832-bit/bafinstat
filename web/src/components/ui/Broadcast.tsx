@@ -37,7 +37,7 @@ const halfShort = (h: Pick<FeedHalf, 'inning' | 'half'>) => `${h.inning}${h.half
  * appearance in progress, the current half and the one before it open, and the halves still to come as dashed chips:
  * `innings`) and the game page's 文字轉播 tab (`allOpen`) use it. `storageKey` remembers the filter for this viewer.
  */
-export function Broadcast({ halves, weTop, opponent, allOpen = false, storageKey, innings, className, bodyClassName }: { halves: FeedHalf[]; weTop: boolean; opponent: string; allOpen?: boolean; storageKey?: string; /** regulation innings: the halves not reached yet show as dashed chips (即時比分) */ innings?: number; className?: string; bodyClassName?: string }) {
+export function Broadcast({ halves, weTop, opponent, allOpen = false, storageKey, innings, quiet = false, className, bodyClassName }: { halves: FeedHalf[]; weTop: boolean; opponent: string; allOpen?: boolean; storageKey?: string; /** nothing new for a while (/live): the light of the plate appearance in progress stops blinking */ quiet?: boolean; /** regulation innings: the halves not reached yet show as dashed chips (即時比分) */ innings?: number; className?: string; bodyClassName?: string }) {
   const [filter, setFilter] = useState<FeedFilter>(() => readFilter(storageKey))
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const [openPA, setOpenPA] = useState<Record<string, boolean>>({})
@@ -92,7 +92,7 @@ export function Broadcast({ halves, weTop, opponent, allOpen = false, storageKey
               const sub = h.pitcher
               const end = h.done ? after.get(h.key) : undefined
               return (
-                <section key={h.key} id={`feed-${h.key}`} aria-label={h.title} className="scroll-mt-[136px]">
+                <section key={h.key} id={`feed-${h.key}`} aria-label={h.title} className="scroll-mt-[var(--game-pin,calc(136px-var(--bars-top)))]">
                   <button type="button" aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [h.key]: !open }))}
                     className="w-full text-left px-4 py-2 min-h-11 bg-surface-2/60 hover:bg-surface-2 cursor-pointer flex flex-col gap-0.5">
                     <span className="flex items-center gap-2 min-w-0">
@@ -117,7 +117,7 @@ export function Broadcast({ halves, weTop, opponent, allOpen = false, storageKey
                         {items.map((it) => (
                           <motion.li key={it.key} layout="position" initial={reduced ? false : { opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? undefined : { opacity: 0 }} transition={{ duration: 0.28, ease: EASE }}
                             className={cx('border-l-[3px]', scoredItem(it) ? '' : 'border-l-transparent')} style={scoredItem(it) ? { borderLeftColor: it.side === 'us' ? 'var(--accent)' : 'var(--ink-2)' } : undefined}>
-                            <Item it={it} weTop={weTop} mark={mark} open={!!openPA[it.key]} onToggle={() => setOpenPA((o) => ({ ...o, [it.key]: !o[it.key] }))} />
+                            <Item it={it} weTop={weTop} mark={mark} quiet={quiet} open={!!openPA[it.key]} onToggle={() => setOpenPA((o) => ({ ...o, [it.key]: !o[it.key] }))} />
                           </motion.li>
                         ))}
                       </AnimatePresence>
@@ -175,7 +175,7 @@ function PitchChips({ pitches }: { pitches: Extract<FeedItem, { kind: 'pa' }>['p
   )
 }
 
-function Item({ it, weTop, mark, open, onToggle }: { it: FeedItem; weTop: boolean; mark: (side: FeedSide, size?: number) => ReactNode; open: boolean; onToggle: () => void }) {
+function Item({ it, weTop, mark, quiet, open, onToggle }: { it: FeedItem; weTop: boolean; quiet: boolean; mark: (side: FeedSide, size?: number) => ReactNode; open: boolean; onToggle: () => void }) {
   if (it.kind === 'sub' || it.kind === 'placed') {
     return (
       <div className={cx(ROW, 'px-4 py-2 text-[12px] text-ink-2')}>
@@ -196,7 +196,7 @@ function Item({ it, weTop, mark, open, onToggle }: { it: FeedItem; weTop: boolea
   if (it.kind === 'live') {
     return (
       <div className={cx(ROW, 'px-4 py-2.5 bg-[color-mix(in_srgb,var(--accent)_6%,transparent)]')}>
-        <span aria-hidden className="relative inline-flex size-2 mt-1.5 mx-auto"><span className="absolute inset-0 rounded-full bg-[var(--critical)] opacity-60 animate-ping motion-reduce:animate-none" /><span className="relative size-2 rounded-full bg-[var(--critical)]" /></span>
+        <span aria-hidden className="relative inline-flex size-2 mt-1.5 mx-auto">{!quiet && <span className="absolute inset-0 rounded-full bg-[var(--critical)] opacity-60 animate-ping motion-reduce:animate-none" />}<span className={cx('relative size-2 rounded-full', quiet ? 'bg-[var(--border-strong)]' : 'bg-[var(--critical)]')} /></span>
         <span className="min-w-0 text-[14px] text-ink"><span className="text-muted text-[12px] mr-1.5">打擊中</span><b className="font-semibold">{it.who}</b>{it.bats && <span className="text-muted text-[12px] ml-1">{it.bats}</span>}</span>
         <span className="flex flex-col items-end gap-1"><span className="text-[14px] font-semibold tnum text-ink" aria-label={`球數 ${it.count}`}>{it.count}</span>{it.runs > 0 && <Tag text={`得分 +${it.runs}`} tone="run" />}{it.score && <ScoreChip score={it.score} weTop={weTop} mark={mark} />}{it.outs ? <Outs n={it.outs} /> : null}</span>
         <span className="col-start-2 col-span-2 text-[12px] text-muted mt-0.5 flex flex-col gap-0.5">

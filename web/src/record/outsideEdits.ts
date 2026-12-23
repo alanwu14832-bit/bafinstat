@@ -8,25 +8,15 @@
  * after its own last save (`base`): whatever another device changed there, and the recording device did not change
  * since, is taken in — field by field, row by row (a three-way merge). What both changed keeps the recording device's
  * version. Rows the other device does not have (it opened the game earlier) are left alone; rows are never added or
- * removed here.
+ * removed here, and once some were put in or taken out there, none is compared (2026-12-22: after one was put in at the
+ * front, each row took in its neighbour).
  */
+import { canon, inStep, mergeRow, same, samePA } from '../data/rowMerge'
 import type { BattingPA, Game, PitchingPA } from '../data/types'
 import { applyLiveEdit } from './liveEdit'
 import type { RecordState } from './model'
 
 export interface CloudGame { game?: Game; batting: BattingPA[]; pitching: PitchingPA[] }
-
-/** A value as it means: undefined, null, '', an empty list or a list of nothing are all "not filled"; objects key-sorted. */
-function canon(v: unknown): string {
-  const norm = (x: unknown): unknown => {
-    if (x === undefined || x === null || x === '') return null
-    if (Array.isArray(x)) { const a = x.map(norm); return a.every((y) => y === null) ? null : a }
-    if (typeof x === 'object') { const o: Record<string, unknown> = {}; for (const k of Object.keys(x as object).sort()) { const y = norm((x as Record<string, unknown>)[k]); if (y !== null) o[k] = y } return Object.keys(o).length ? o : null }
-    return x
-  }
-  return JSON.stringify(norm(v))
-}
-const same = (a: unknown, b: unknown) => canon(a) === canon(b)
 
 /** The fields that carry the game along (who is up, the count, the runners, the outs): the recording screen follows these. */
 const FLOW = new Set(['gameId', 'inning', 'outsBefore', 'basesBefore', 'order', 'batter', 'oppOrder', 'oppBatter', 'pitcher', 'pitches', 'result', 'code', 'runner', 'events',
@@ -34,51 +24,77 @@ const FLOW = new Set(['gameId', 'inning', 'outsBefore', 'basesBefore', 'order', 
 /** Game fields the recording device writes from its own setup (never taken from another device here). */
 const GAME_OWN = new Set(['id', 'dayRoster', 'innings', 'status', 'updatedBy', 'createdBy'])
 
-/** One row merged: each field another device changed (cloud ≠ base) and this one did not (ours = base) comes from the cloud. */
-function mergeRow<T extends object>(ours: T, base: T, cloud: T, skip?: Set<string>): T | null {
-  let out: T | null = null
-  for (const k of new Set([...Object.keys(base), ...Object.keys(cloud)])) {
-    if (skip?.has(k)) continue
-    const b = (base as Record<string, unknown>)[k], c = (cloud as Record<string, unknown>)[k], o = (ours as Record<string, unknown>)[k]
-    if (same(c, b) || !same(o, b) || same(o, c)) continue
-    out ??= { ...ours }
-    if (c === undefined || c === null) delete (out as Record<string, unknown>)[k]
-    else (out as Record<string, unknown>)[k] = c
-  }
-  return out
-}
-function mergeRows<T extends object>(ours: T[], base: T[], cloud: T[], skip?: Set<string>): { rows: T[]; changed: number } {
+/** `moved`: plate appearances were put in, taken out or moved on the other device (none of these rows is touched then),
+ *  or added after ours. */
+function mergeRows<T extends object>(ours: T[], base: T[], cloud: T[], skip?: Set<string>): { rows: T[]; changed: number; moved: boolean } {
+  if (!inStep(base, cloud)) return { rows: ours, changed: 0, moved: true }
   let changed = 0
   const rows = ours.map((o, i) => {
-    if (i >= base.length || i >= cloud.length) return o
-    const m = mergeRow(o, base[i], cloud[i], skip)
+    const m = i < base.length && i < cloud.length ? mergeRow(o, base[i], cloud[i], skip) : null
     if (m) changed++
     return m ?? o
   })
-  return { rows, changed }
+  // (rows past the last ones known there may be this device's own: a save whose answer got lost)
+  return { rows, changed, moved: cloud.slice(base.length).some((c, k) => !ours[base.length + k] || !samePA(ours[base.length + k], c)) }
+}
+
+/**
+ * What the cloud must have held when `own` (this progress's own rows) was written, for a page that never read it back
+ * itself (接續 from another device). A field no row there has is one the database cannot keep (a migration not run
+ * yet): that is no difference.
+ */
+export function asWritten(own: CloudGame, cloud: CloudGame): CloudGame {
+  const only = <T extends object>(mine: T[], theirs: T[]): T[] => {
+    const kept = new Set(theirs.flatMap((r) => Object.entries(r).flatMap(([k, v]) => (canon(v) === 'null' ? [] : [k]))))
+    return mine.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => kept.has(k))) as T)
+  }
+  return { game: own.game && cloud.game ? only([own.game], [cloud.game])[0] : undefined, batting: only(own.batting, cloud.batting), pitching: only(own.pitching, cloud.pitching) }
+}
+
+/** How many fields of the plate appearances and of the game two copies tell apart (a row only one of them has: one). */
+function apart(a: CloudGame, b: CloudGame): number {
+  const fields = (x: object | undefined, y: object | undefined, skip?: Set<string>) => (!x || !y ? (x === y ? 0 : 1)
+    : [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => !skip?.has(k) && !same((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k])).length)
+  const rows = (x: object[], y: object[]) => Array.from({ length: Math.max(x.length, y.length) }, (_, i) => fields(x[i], y[i])).reduce((n, k) => n + k, 0)
+  return fields(a.game, b.game, GAME_OWN) + rows(a.batting, b.batting) + rows(a.pitching, b.pitching)
+}
+
+/**
+ * What the cloud's copy goes back to, so that only another device's changes stand out from it: `known`, the rows as
+ * they were after this device's last save — or `lost`, the rows of a save since whose answer never came: it may have
+ * gone in all the same. The one the cloud is nearer to. (2026-12-23: a walk that brought a run in, its answer lost,
+ * then 復原 and a strikeout: the undone walk was taken for a fix made in 修改資料, and the runner had scored.)
+ */
+export function cameFrom(cloud: CloudGame | null, known: CloudGame | null, lost: CloudGame | null): CloudGame | null {
+  if (!cloud || !lost) return known
+  const sent = asWritten(lost, cloud)
+  if (!known) return cloud.batting.length + cloud.pitching.length >= lost.batting.length + lost.pitching.length ? sent : null
+  return apart(sent, cloud) < apart(known, cloud) ? sent : known
 }
 
 /**
  * The recording state with another device's changes taken in. `changed` counts the plate appearances (and the game
  * itself) that took something; 0 = nothing came in (the same state is returned). A change to how the game went (a
  * result, the runners) that the recording screen cannot follow is left out (`skipped`): the recorder fixes that in
- * 逐打席 — the rest still comes in.
+ * 逐打席 — the rest still comes in. `moved`: plate appearances were added or taken out there; that waits until the game
+ * is over (the order here would no longer follow), and the recorder is told.
  */
-export function mergeOutsideEdits(s: RecordState, base: CloudGame | null, cloud: CloudGame | null): { state: RecordState; changed: number; skipped: number } {
-  if (!base || !cloud) return { state: s, changed: 0, skipped: 0 }
+export function mergeOutsideEdits(s: RecordState, base: CloudGame | null, cloud: CloudGame | null): { state: RecordState; changed: number; skipped: number; moved: boolean } {
+  if (!base || !cloud) return { state: s, changed: 0, skipped: 0, moved: false }
   const bat = mergeRows(s.batting, base.batting, cloud.batting)
   const pit = mergeRows(s.pitching, base.pitching, cloud.pitching)
+  const moved = bat.moved || pit.moved
   const g = base.game && cloud.game ? mergeRow(s.game, base.game, cloud.game, GAME_OWN) : null
   const changed = bat.changed + pit.changed + (g ? 1 : 0)
-  if (!changed) return { state: s, changed: 0, skipped: 0 }
+  if (!changed) return { state: s, changed: 0, skipped: 0, moved }
   const game = g ?? s.game
   try {
-    return { state: { ...applyLiveEdit(s, bat.rows, pit.rows), game }, changed, skipped: 0 }
+    return { state: { ...applyLiveEdit(s, bat.rows, pit.rows), game }, changed, skipped: 0, moved }
   } catch {
     // the game's flow could not take it: everything but the flow fields comes in
     const bat2 = mergeRows(s.batting, base.batting, cloud.batting, FLOW)
     const pit2 = mergeRows(s.pitching, base.pitching, cloud.pitching, FLOW)
     const kept = bat2.changed + pit2.changed + (g ? 1 : 0)
-    return { state: kept ? { ...s, batting: bat2.rows, pitching: pit2.rows, game } : s, changed: kept, skipped: changed - kept || 1 }
+    return { state: kept ? { ...s, batting: bat2.rows, pitching: pit2.rows, game } : s, changed: kept, skipped: changed - kept || 1, moved }
   }
 }

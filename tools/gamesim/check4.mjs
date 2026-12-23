@@ -21,8 +21,8 @@ cmp(`${N.S2} 捕手 局數`, inn(N.S2, 'C'), 2)
 // the 當日登錄名單 logged both position changes
 const moves = (s.game?.dayRoster?.subs ?? []).filter((x) => x.in === x.out).map((x) => `${x.in} ${x.pos} ${x.inning}${x.half === 'top' ? '上' : '下'}`)
 cmp('守備調動', moves.join('、'), `${N.B1} SS 2上、${N.S1} 1B 2上`)
-// the game page says so: 比賽附註 失誤, 逐局表 代打-SS, 登錄名單 換守位, 文字轉播 守備異動
-cmp('比賽附註 失誤', /失誤\s*([^ ]+、?[^ ]*)/.test(s.boxText) && s.boxText.includes(`${N.S1} 2`) && s.boxText.includes(N.B1), true)
+// the game page says so: 比賽附註 失誤 (with the positions he erred at, 2026-12-22), 逐局表 代打-SS, 登錄名單 換守位, 文字轉播 守備異動
+cmp('比賽附註 失誤', s.boxText.match(/失誤：(\S+)/)?.[1], `${N.S1}（SS／1B）2、${N.B1}（SS）`)
 cmp(`逐局表 ${N.B1} 代打-SS`, s.gridText.includes('代打-SS'), true)
 cmp(`逐局表 ${N.S1} SS-1B`, s.gridText.includes('SS-1B'), true)
 cmp('登錄名單 換守位', s.rosterText.includes('換守位') && s.rosterText.includes('改守 SS') && s.rosterText.includes('改守 1B'), true)

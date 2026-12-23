@@ -37,9 +37,11 @@ describe('PR colours', () => {
     expect(prMix(0)).toBe('color-mix(in oklab, var(--pr-cold) 100%, var(--pr-mid))')
     expect(prMix(25)).toBe('color-mix(in oklab, var(--pr-cold) 50%, var(--pr-mid))')
   })
-  it('writes white only on strong colours', () => {
-    expect(prInk(55)).toBe('var(--ink)')
-    expect(prInk(95)).toBe('#fff')
-    expect(prInk(10)).toBe('#fff')
+  it('picks the ink that reads on each colour: the middle, the ends, and black in between', () => {
+    expect(prInk(55)).toBe('var(--pr-ink-mid)')
+    expect(prInk(98)).toBe('var(--pr-ink-end)')
+    expect(prInk(3)).toBe('var(--pr-ink-end)')
+    expect(prInk(85)).toBe('#000')
+    expect(prInk(20)).toBe('#000')
   })
 })

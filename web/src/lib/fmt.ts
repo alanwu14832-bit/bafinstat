@@ -69,5 +69,6 @@ const prDistance = (pr: number) => Math.min(1, Math.abs(pr - 50) / 50)
 export function prMix(pr: number): string {
   return `color-mix(in oklab, var(${pr >= 50 ? '--pr-hot' : '--pr-cold'}) ${Math.round(prDistance(pr) * 100)}%, var(--pr-mid))`
 }
-/** Text on a prMix fill: white once the colour is strong enough, else the normal ink. */
-export const prInk = (pr: number): string => (prDistance(pr) >= 0.4 ? '#fff' : 'var(--ink)')
+/** The figure on a prMix fill, 4.5:1 or more on every PR in both themes (2026-12-22): between the middle and the ends both
+ *  themes are light enough for black; the middle and the ends differ (styles/tokens.css). */
+export const prInk = (pr: number): string => { const far = prDistance(pr); return far >= 0.92 ? 'var(--pr-ink-end)' : far <= 0.42 ? 'var(--pr-ink-mid)' : '#000' }

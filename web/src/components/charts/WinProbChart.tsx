@@ -66,7 +66,7 @@ export function WinProbChart({ events, rows, teamName, resultLabel, live = false
     const lastOf = new Map<number, GameEvent>()
     for (const e of events) if (e.kind !== 'end') lastOf.set(e.inning, e)
     for (const [inning, e] of lastOf) parts.push(`第 ${inning} 局結束 ${pct(e.weAfter)}`)
-    parts.push(live ? `目前 ${pct(events[events.length - 1].weAfter)}（比賽進行中）` : `比賽結束 ${pct(events[events.length - 1].weAfter)}（${resultLabel}）`)
+    parts.push(live ? `目前 ${pct(events[events.length - 1].weAfter)}（${resultLabel}）` : `比賽結束 ${pct(events[events.length - 1].weAfter)}（${resultLabel}）`)
     return parts.join('；')
   }, [events, teamName, resultLabel, live])
   if (!events.length) return <p className="text-[13px] text-muted">這場沒有逐打席紀錄，畫不出走勢。</p>
@@ -75,7 +75,8 @@ export function WinProbChart({ events, rows, teamName, resultLabel, live = false
     <>
       <div style={{ height, width: '100%' }} className="min-w-0" onPointerDownCapture={(e) => { pointer.current = e.pointerType; primeTouch(e) }} aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={points} margin={{ top: 10, right: 12, bottom: 0, left: 0 }} {...chartClick(points, onPick && pick)}>
+          {/* (the summary under it is what a screen reader reads: no stop of the keyboard inside a hidden chart) */}
+          <ComposedChart accessibilityLayer={false} data={points} margin={{ top: 10, right: 12, bottom: 0, left: 0 }} {...chartClick(points, onPick && pick)}>
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset={0} stopColor={above} stopOpacity={0.3} />

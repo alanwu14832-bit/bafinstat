@@ -205,6 +205,9 @@ writeFileSync(`${S}/game3-dataset.json`, JSON.stringify(ds))
 await p.goto(`${URL}/pitching?view=advanced`, { waitUntil: 'networkidle' }); await p.waitForTimeout(500)
 const tab = main.getByRole('tab', { name: '進階', exact: true })
 if (await tab.count()) { await tab.first().click(); await p.waitForTimeout(300) }
+// a set too wide for the window opens on the short columns (2026-12-23): BK is in the full one
+const full = main.getByRole('tab', { name: '完整', exact: true })
+if (await full.count()) { await full.first().click(); await p.waitForTimeout(300) }
 const adv = await tableRows(main, 'BK')
 await p.screenshot({ path: `${S}/game3-pitching.png`, fullPage: true })
 writeFileSync(`${S}/game3-shown.json`, JSON.stringify({ N, bat, pit, lineText, pbp, adv, dialogs, notes, errs }, null, 1))

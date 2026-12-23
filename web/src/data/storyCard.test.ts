@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { applyPicks, PICK_MAX, batHeadline, batStats, pitStats, statLine, gameBatCard, gamePitCard, pitHeadline, seasonBatCard, seasonPitCard, storyCard, storyFileName, storyGames, storyPlayers, type StorySource } from './storyCard'
+import { isIntra } from './intrasquad'
 import { SEED_DATASET } from './seed'
-import { battingLines, pitchingLines, summarizeGame } from './stats'
-import { DEFAULT_PARAMS } from './types'
+import { battingLines, isHitResult, pitchingLines, summarizeGame } from './stats'
+import { DEFAULT_PARAMS, EMPTY_DATASET, type BattingPA, type Game, type PitchingPA } from './types'
 import { photoRect, panView, DEFAULT_VIEW, STORY_W } from '../lib/storyImage'
 
 const src: StorySource = { team: '喝FIN就好BA', site: 'https://example.test/', full: SEED_DATASET, counted: SEED_DATASET, params: DEFAULT_PARAMS, season: true }
@@ -158,7 +159,7 @@ describe('限時動態第二批 (2026-12-09): 里程碑, 全隊總結, 數據圖
     expect(markPassed('h', 0, 1)).toBe(1); expect(markPassed('h', 9, 12)).toBe(10); expect(markPassed('h', 2, 5)).toBe(0)
     expect(markPassed('h', 99, 101)).toBe(100); expect(markPassed('h', 100, 151)).toBe(150); expect(markPassed('h', 140, 149)).toBe(0)
     expect(markPassed('hr', 9, 11)).toBe(10); expect(markPassed('hr', 10, 15)).toBe(15); expect(markPassed('sb', 29, 41)).toBe(40)
-    expect(milestoneLabel('h', 1)).toBe('生涯首安'); expect(milestoneLabel('h', 100)).toBe('生涯第 100 支安打'); expect(milestoneLabel('w', 1)).toBe('生涯首勝')
+    expect(milestoneLabel('h', 1)).toBe('有紀錄以來第一支安打'); expect(milestoneLabel('h', 100)).toBe('有紀錄以來第 100 支安打'); expect(milestoneLabel('w', 1)).toBe('有紀錄以來第一勝')
   })
   it('a player\'s milestones, newest first, and the card that leads with one', async () => {
     const { milestones, milestoneCard } = await import('./storyCard')
@@ -166,14 +167,44 @@ describe('限時動態第二批 (2026-12-09): 里程碑, 全隊總結, 數據圖
     const ms = milestones(src, who)
     expect(ms.length).toBeGreaterThan(1)
     expect(ms[0].date >= ms[ms.length - 1].date).toBe(true)
-    expect(ms.some((m) => m.label === '生涯首安' || m.label === '生涯首場出賽' || m.label.startsWith('生涯'))).toBe(true)
+    expect(ms.every((m) => m.label.startsWith('有紀錄以來'))).toBe(true)
     const c = milestoneCard(src, ms[0].key, who)!
     expect(c.kind).toBe('milestone')
     expect(c.role).toBe(ms[0].label)
-    expect(c.big[0]).toEqual({ label: expect.stringMatching(/^生涯/), value: String(ms[0].n) })
+    expect(c.big[0].label).toMatch(/^累計/)
+    expect(Number(c.big[0].value)).toBeGreaterThanOrEqual(ms[0].n)
     expect(c.headline.startsWith(ms[0].label)).toBe(true)
     expect(c.picks[0]).toBe('ms')
     expect(milestoneCard(src, 'nope|h|1', who)).toBeNull()
+  })
+  it('the 50th game counts the games he only pitched in, on the card as in the milestone', async () => {
+    const { milestones, milestoneCard } = await import('./storyCard')
+    // 50 games: he bats in all but every tenth, in those he pitches only — the 50th is one of them, or (shifted) is not
+    for (const only of [(i: number) => i % 10 === 9, (i: number) => i % 10 === 0]) {
+      const games: Game[] = Array.from({ length: 50 }, (_, i) => ({ id: `G${String(i).padStart(3, '0')}`, date: new Date(Date.UTC(2026, 2, 1 + i)).toISOString().slice(0, 10), tournament: '聯賽', opponent: '對手', homeAway: '主', innings: 7 }))
+      const batting = games.filter((_, i) => !only(i)).map((g): BattingPA => ({ gameId: g.id, inning: 1, batter: '甲', pitches: ['IP'], result: '內滾', sb: 0, cs: 0, advOnError: 0, outOnBase: 0, run: 0, rbi: 0 }))
+      const pitching = games.filter((_, i) => only(i)).map((g): PitchingPA => ({ gameId: g.id, inning: 1, pitcher: '甲', pitches: ['IP'], result: '內滾', sba: 0, cs: 0, wp: 0, pb: 0, pk: 0, code: 'I' }))
+      const full = { ...EMPTY_DATASET, roster: [{ name: '甲' }], games, batting, pitching }
+      const own: StorySource = { ...src, full, counted: full }
+      const m = milestones(own, '甲').find((x) => x.what === 'g')!
+      expect(m).toMatchObject({ n: 50, total: 50, games: 50, gameId: 'G049' })
+      expect(milestoneCard(own, m.key, '甲')!.big[0]).toEqual({ label: '累計出賽', value: '50' })
+    }
+  })
+  it('累計 is the total after that game, not the mark it passed (the 10th hit on a day that ended at 11)', async () => {
+    const { milestones, milestoneCard } = await import('./storyCard')
+    let passed = 0
+    for (const { name } of SEED_DATASET.roster) for (const m of milestones(src, name)) {
+      const c = milestoneCard(src, m.key, name)
+      if (!c || !['h', 'rbi', 'k'].includes(m.what)) continue
+      const upTo = new Set(SEED_DATASET.games.filter((g) => !isIntra(g) && (g.date < m.date || (g.date === m.date && g.id <= m.gameId))).map((g) => g.id))
+      const mine = SEED_DATASET.batting.filter((p) => p.batter === name && upTo.has(p.gameId)), faced = SEED_DATASET.pitching.filter((p) => p.pitcher === name && upTo.has(p.gameId))
+      const total = m.what === 'h' ? mine.filter((p) => isHitResult(p.result)).length : m.what === 'rbi' ? mine.reduce((a, p) => a + (p.rbi ?? 0), 0) : faced.filter((p) => ['三振', '不死三振'].includes(p.result)).length
+      expect([name, m.label, c.big[0].value]).toEqual([name, m.label, String(total)])
+      expect(c.backdrop).toBe(String(m.n))
+      if (total > m.n) passed++
+    }
+    expect(passed).toBeGreaterThan(0)
   })
   it('全隊總結: the score, hits, who won and who hit best, and the line score with us marked', async () => {
     const { teamCard } = await import('./storyCard')

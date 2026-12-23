@@ -147,7 +147,7 @@ export function Sidebar() {
       initial={false}
       animate={{ width }}
       transition={reduced ? { duration: 0 } : WIDTH_TRANSITION}
-      className="hidden side:flex print:hidden flex-col sticky top-0 h-screen shrink-0 bg-bg z-40"
+      className="hidden side:flex print:hidden! flex-col sticky top-0 h-screen shrink-0 bg-bg z-40"
       style={{ width }}
     >
       <Brand collapsed={collapsed} reduced={reduced} />

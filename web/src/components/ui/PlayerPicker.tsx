@@ -88,9 +88,11 @@ export function PlayerPicker({ open, onClose, anchor, rows, selected, onChoose, 
     const r = anchor.current?.getBoundingClientRect()
     if (r && window.innerHeight - r.bottom < 420) window.scrollBy({ top: r.top - 96 })
     place()
-    input.current?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, wide])
+  // the search takes the focus once there is a box to focus: the first time, the panel is only drawn when its place is known
+  const drawn = open && wide && !!pos
+  useLayoutEffect(() => { if (drawn) input.current?.focus({ preventScroll: true }) }, [drawn])
   useEffect(() => {
     if (!open || !wide) return
     const away = (e: Event) => { const t = e.target as Node; if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose() }

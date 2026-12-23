@@ -44,7 +44,7 @@ check(d0?.reentry === true && d0?.freeReentry === true, '開賽：自由替換')
 const answer = async () => {
   for (const [g, btn] of [['對方投手左右投', '不知道'], ['對方打者左打或右打', '右打']]) {
     const grp = main.getByRole('group', { name: g })
-    if (await grp.count() && !(await grp.locator('[aria-pressed="true"]').count())) { await grp.getByRole('button', { name: btn, exact: true }).click(); await p.waitForTimeout(120) }
+    if (await grp.count() && !(await grp.locator('[aria-pressed="true"]').count())) { await grp.getByRole('button', { name: btn, exact: true }).click(); await p.waitForTimeout(500) }
   }
 }
 const k = async () => { for (let i = 0; i < 3; i++) { await answer(); await main.getByRole('button', { name: /^揮空/ }).first().click(); await p.waitForTimeout(50) } await main.getByRole('button', { name: /^送出/ }).click(); await p.waitForTimeout(200) }

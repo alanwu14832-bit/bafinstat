@@ -19,21 +19,29 @@ function teamSite(): Plugin {
   let publicDir = ''
   // the 1200×630 link-preview picture: a full URL, or a file that is really in web/public (else the logo is used)
   const hasOgImage = () => /^https?:/.test(team.ogImage) || (!!publicDir && existsSync(resolve(publicDir, team.ogImage)))
+  // the home-screen icon: an opaque picture of its own when web/public has one (icon-180.png, icon-512.png: iOS fills a
+  // transparent mark with black, and a line drawing disappears in it), else the mark
+  const own = (f: string) => team.mark === 'mark.png' && !!publicDir && existsSync(resolve(publicDir, f))
   const manifest = () => JSON.stringify({
     name: team.org, short_name: team.short, lang: 'zh-TW', start_url: base, scope: base, display: 'standalone',
     background_color: '#f5f5f7', theme_color: '#f5f5f7',
-    icons: [{ src: assetUrl(team.mark, base), sizes: 'any', type: 'image/png', purpose: 'any' }],
+    icons: [own('icon-512.png')
+      ? { src: assetUrl('icon-512.png', base), sizes: '512x512', type: 'image/png', purpose: 'any' }
+      : { src: assetUrl(team.mark, base), sizes: 'any', type: 'image/png', purpose: 'any' }],
   }, null, 2)
   return {
     name: 'team-site',
     // A build-time constant, so a team that starts empty (VITE_TEAM_SEED=0) does not ship BaFiN's recorded
     // games in its bundle at all — not just hidden. src/data/seed.ts reads it.
     config(_, { mode }) {
-      const t = resolveTeam(loadEnv(mode, process.cwd(), 'VITE_'))
+      const env = loadEnv(mode, process.cwd(), 'VITE_')
+      const t = resolveTeam(env)
+      // a site with its own database never starts from the built-in games (src/store/data.ts), so it does not carry them
+      const seed = t.seed && !(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY)
       // 開場形象區: the team photo only when it is really there (a full URL, or a file in web/public); src/config/hero.ts reads it
       const there = (f: string) => (/^https?:/.test(f) || (!!f && existsSync(resolve(process.cwd(), 'public', f))) ? f : '')
       const hero = { photo: mode === 'test' ? '' : there(t.heroPhoto), mobile: mode === 'test' ? '' : there(t.heroPhotoMobile) }
-      return { define: { __TEAM_SEED__: JSON.stringify(t.seed), __TEAM_HERO__: JSON.stringify(hero) } }
+      return { define: { __TEAM_SEED__: JSON.stringify(seed), __TEAM_HERO__: JSON.stringify(hero) } }
     },
     configResolved(config) {
       const env = loadEnv(config.mode, config.envDir || process.cwd(), 'VITE_')
@@ -47,6 +55,7 @@ function teamSite(): Plugin {
       .replace('<meta charset="UTF-8" />', ctx.server ? '<meta charset="UTF-8" />' : `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${escapeHtml(contentSecurityPolicy(supabaseUrl))}" />`)
       .replaceAll('%TEAM_ORG%', escapeHtml(team.org))
       .replaceAll('%TEAM_SHORT%', escapeHtml(team.short))
+      .replaceAll('%TEAM_ICON%', escapeHtml(assetUrl(own('icon-180.png') ? 'icon-180.png' : team.mark, base)))
       .replaceAll('%TEAM_MARK%', escapeHtml(assetUrl(team.mark, base)))
       // the tab icon: the small copy of the default mark (public/mark-s.png, 128 px); a mark of the team's own as it is
       .replaceAll('%TEAM_MARK_S%', escapeHtml(assetUrl(team.mark === 'mark.png' ? 'mark-s.png' : team.mark, base)))
@@ -98,6 +107,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // a page's file, fetched when it is first opened, can take seconds on a busy machine: that is no failure
+    testTimeout: 20_000,
     // the tests cover the 身分分層 gate itself; this site runs with the 球員 pages open (teamDefaults.openStats)
     env: { VITE_TEAM_OPEN_STATS: '0', VITE_TEAM_OPEN_PREGAME: '0' },
   },

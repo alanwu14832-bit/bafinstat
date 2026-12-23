@@ -59,3 +59,12 @@ export function findNavItem(pathname: string): NavItem | undefined {
   if (pathname === '/') return NAV_ITEMS[0]
   return NAV_ITEMS.find((n) => n.to !== '/' && pathname.startsWith(n.to))
 }
+
+/** pages opened from another one, with no menu entry of their own */
+const SUB_PAGES: Array<[string, string]> = [['/pitching/rest', '投手休息表'], ['/guide/cheatsheet', '紀錄員小抄']]
+
+/** The page's name for the browser's title ('' = the front page, which carries the site's own; lib/pageTitle). */
+export function pageName(pathname: string): string {
+  if (pathname === '/') return ''
+  return SUB_PAGES.find(([to]) => pathname.startsWith(to))?.[1] ?? findNavItem(pathname)?.label ?? '找不到這一頁'
+}

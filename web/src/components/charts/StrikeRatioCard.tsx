@@ -6,7 +6,7 @@ import { cx } from '../../lib/format'
 export interface StrikeRatioRow { name: string; strikes: number; balls: number }
 type SortKey = 'pct' | 'pitches' | 'name'
 
-/** Fewer pitches than this and a bar is faded and marked 樣本少. */
+/** Fewer pitches than this and the bar (never its figure) is faded and marked 樣本少. */
 export const STRIKE_SMALL_SAMPLE = 30
 /** The dashed reference line: about where a pitcher's strike rate is usually judged (60–65%). */
 export const STRIKE_REFERENCE = 0.6
@@ -63,12 +63,12 @@ export function StrikeRatioCard({ rows, onPick, className }: { rows: StrikeRatio
               const label = `${Math.round(pct * 100)}%`
               const inner = (
                 <>
-                  <span className="w-[4.5rem] shrink-0 truncate text-[13px] text-ink-2 text-right">{r.name}</span>
-                  <span className={cx('relative flex-1 h-6 rounded-[4px] bg-surface-3 overflow-hidden', small && 'opacity-50')}>
-                    <span className="absolute inset-y-0 left-0 bg-[var(--series-1)] rounded-l-[4px]" style={{ width: `${pct * 100}%` }} />
+                  <span className={cx('w-[4.5rem] shrink-0 truncate text-[13px] text-right', small ? 'text-muted' : 'text-ink-2')}>{r.name}</span>
+                  <span className="relative flex-1 h-6 rounded-[4px] bg-surface-3 overflow-hidden">
+                    <span className={cx('absolute inset-y-0 left-0 bg-[var(--series-1)] rounded-l-[4px]', small && 'opacity-35')} style={{ width: `${pct * 100}%` }} />
                     <span aria-hidden className="absolute inset-y-0 border-l border-dashed border-ink/60" style={{ left: `${STRIKE_REFERENCE * 100}%` }} />
                     {/* the share on the blue part; a sliver too thin for it gets it just after */}
-                    <span className={cx('absolute inset-y-0 flex items-center px-2 text-[12px] font-semibold tnum', pct >= 0.18 ? 'left-0 text-accent-ink' : 'text-ink')} style={pct >= 0.18 ? undefined : { left: `${pct * 100}%` }}>{label}</span>
+                    <span className={cx('absolute inset-y-0 flex items-center px-2 text-[12px] font-semibold tnum', pct >= 0.18 && 'left-0', pct >= 0.18 && !small ? 'text-accent-ink' : 'text-ink')} style={pct >= 0.18 ? undefined : { left: `${pct * 100}%` }}>{label}</span>
                   </span>
                   <span className="w-[5.5rem] shrink-0 text-[11px] text-muted tnum whitespace-nowrap">{n} 球{small && <span className="ml-1 text-warning-text">樣本少</span>}</span>
                 </>

@@ -17,10 +17,15 @@ const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const cloudConfigured = !!(url && anon)
 
+/** how long a database request may go without an answer (the answer's own download is not counted) */
+const ANSWER_MS = 30_000
+
 let client: SupabaseClient | null = null
 export function supabase(): SupabaseClient {
   if (!cloudConfigured) throw new Error('Supabase 未設定（缺少 VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY）')
-  if (!client) client = createClient(url!, anon!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } })
+  // (`timeout`: a request that gets no answer at all is given up; at the edge of a signal one could hang for minutes, and
+  // every later save of the game waited behind it)
+  if (!client) client = createClient(url!, anon!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }, db: { timeout: ANSWER_MS } })
   return client
 }
 
@@ -135,18 +140,27 @@ export async function fetchCloudDataset(): Promise<{ dataset: Dataset; missing: 
   return { dataset: normalizeDataset(rowsToDataset({ players, games, batting, pitching, fielding })).dataset, missing: missingRecordColumns({ games, batting, pitching }) }
 }
 
-/** One game as the cloud has it now (its game row, plate appearances in order), read the way fetchCloudDataset reads them.
- *  The recording page compares it with the copy after its own last save (record/outsideEdits). */
-export async function fetchCloudGame(gameId: string): Promise<{ game?: Game; batting: BattingPA[]; pitching: PitchingPA[] }> {
+/** One game as the cloud has it now (its game row, plate appearances in order), read the way fetchCloudDataset reads them. */
+async function readGame(gameId: string, fielding: boolean): Promise<Dataset> {
   const sb = supabase()
-  const [g, b, p] = await Promise.all([
+  const [g, b, p, f] = await Promise.all([
     sb.from('games').select('*').eq('id', gameId),
     sb.from('batting_pa').select('*').eq('game_id', gameId).order('seq', { ascending: true }),
     sb.from('pitching_pa').select('*').eq('game_id', gameId).order('seq', { ascending: true }),
+    fielding ? sb.from('fielding_lines').select('*').eq('game_id', gameId).order('seq', { ascending: true }) : { data: [], error: null },
   ])
-  for (const r of [g, b, p]) if (r.error) throw new Error(r.error.message)
-  const ds = normalizeDataset(rowsToDataset({ players: [], games: (g.data ?? []) as GameRow[], batting: (b.data ?? []) as BattingRow[], pitching: (p.data ?? []) as PitchingRow[], fielding: [] })).dataset
+  for (const r of [g, b, p, f]) if (r.error) throw new Error(r.error.message)
+  return normalizeDataset(rowsToDataset({ players: [], games: (g.data ?? []) as GameRow[], batting: (b.data ?? []) as BattingRow[], pitching: (p.data ?? []) as PitchingRow[], fielding: (f.data ?? []) as FieldingRow[] })).dataset
+}
+/** For the recording page, which compares it with the copy after its own last save (record/outsideEdits). */
+export async function fetchCloudGame(gameId: string): Promise<{ game?: Game; batting: BattingPA[]; pitching: PitchingPA[] }> {
+  const ds = await readGame(gameId, false)
   return { game: ds.games[0], batting: ds.batting, pitching: ds.pitching }
+}
+/** For 修改資料, which is saved on top of what the game became meanwhile (data/editMerge); null: it is no longer there. */
+export async function fetchCloudEdit(gameId: string): Promise<{ game: Game; batting: BattingPA[]; pitching: PitchingPA[]; fielding: FieldingLine[] } | null> {
+  const ds = await readGame(gameId, true)
+  return ds.games[0] ? { game: ds.games[0], batting: ds.batting, pitching: ds.pitching, fielding: ds.fielding } : null
 }
 
 async function chunked<T>(rows: T[], fn: (chunk: T[]) => Promise<void>, size = 500) {
@@ -464,14 +478,34 @@ export async function removeEditor(email: string) {
 // ---------------------------------------------------------------- live-scoring drafts (cross-device continuation)
 export interface CloudDraft<T = unknown> { game_id: string; state: T; updated_by: string | null; updated_at: string }
 const draftsMissing = (e: { message: string; code?: string } | null) => !!e && (e.code === '42P01' || /record_drafts/.test(e.message))
-/** Upsert the in-progress state. Silently a no-op when the table has not been created yet. */
-export async function saveCloudDraft(gameId: string, state: unknown, _email?: string | null): Promise<boolean> {
+/**
+ * Put the in-progress state in the cloud. Silently a no-op when the table has not been created yet (false). With `seen`
+ * (the time of the copy this device last wrote or loaded) only that copy is replaced: 'moved' = it is not there any
+ * more, another device wrote or removed it meanwhile (record/oneDevice). `at` is the new copy's time.
+ */
+export async function saveCloudDraft(gameId: string, state: unknown, _email?: string | null, copy: { at?: string; seen?: string | null } = {}): Promise<boolean | 'moved'> {
   if (isPracticeId(gameId)) return true   // 練習紀錄 never leaves the device
+  const updated_at = copy.at ?? new Date().toISOString()
   // updated_by is stamped by the database with the recorder's name (the live page reads this table publicly)
-  const { error } = await supabase().from('record_drafts').upsert({ game_id: gameId, state, updated_at: new Date().toISOString() }, { onConflict: 'game_id' })
+  if (copy.seen) {
+    const { data, error } = await supabase().from('record_drafts').update({ state, updated_at }).eq('game_id', gameId).eq('updated_at', copy.seen).select('game_id')
+    if (draftsMissing(error)) return false
+    if (error) throw new Error(error.message)
+    return data?.length ? true : 'moved'
+  }
+  const { error } = await supabase().from('record_drafts').upsert({ game_id: gameId, state, updated_at }, { onConflict: 'game_id' })
   if (draftsMissing(error)) return false
   if (error) throw new Error(error.message)
   return true
+}
+/** Who wrote a game's progress last, and when: the copy's own time, the progress's last change, the device's tag, the recorder's name. */
+export interface DraftHead { at: string; stateAt: string | null; device: string | null; by: string | null }
+/** null: no progress of this game in the cloud; undefined: no such table. */
+export async function fetchDraftHead(gameId: string): Promise<DraftHead | null | undefined> {
+  const { data, error } = await supabase().from('record_drafts').select('at:updated_at, by:updated_by, stateAt:state->>updatedAt, device:state->>device').eq('game_id', gameId).limit(1)
+  if (draftsMissing(error)) return undefined
+  if (error) throw new Error(error.message)
+  return ((data ?? [])[0] as unknown as DraftHead | undefined) ?? null
 }
 export async function listCloudDrafts<T = unknown>(): Promise<CloudDraft<T>[] | null> {
   const { data, error } = await supabase().from('record_drafts').select('*').order('updated_at', { ascending: false })

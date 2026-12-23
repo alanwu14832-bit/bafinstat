@@ -1,12 +1,14 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
-import { Skeleton } from './components/ui/Skeleton'
+import { PageLoading, WithData } from './components/layout/PageData'
 import { PageErrorBoundary } from './components/layout/PageErrorBoundary'
 import { RequireCoach, RequireLevel } from './components/layout/Gate'
 import { ARCHIVE } from './config/archive'
 import { useDataStore } from './store/data'
 import { markContentShown, whenContentShown } from './lib/contentShown'
+import { fetchAhead } from './lib/staleFiles'
+import { fetchEditor, fetchStory } from './components/ui/lazy'
 
 // Each page is its own file to download (the charts, the Excel reader and the recording screen are big), so the first
 // page opens sooner. Shortly after the site opens the other pages are fetched in the background, so moving to another
@@ -27,16 +29,22 @@ const PAGES = {
   pregame: () => import('./pages/Pregame'),
 }
 const page = <M,>(load: () => Promise<M>, name: keyof M) => lazy(() => load().then((m) => ({ default: m[name] as ComponentType })))
+/** A page made of the team's data: nothing is drawn from it before the first answer (components/layout/PageData). 總覽,
+ *  即時比分 and a game's page do their own waiting; the pages for making or explaining things need none. */
+const dataPage = <M,>(load: () => Promise<M>, name: keyof M): ComponentType => {
+  const Page = page(load, name)
+  return function DataPage() { return <WithData load={load}><Page /></WithData> }
+}
 const OverviewPage = page(PAGES.overview, 'OverviewPage')
-const BattingPage = page(PAGES.batting, 'BattingPage')
-const PitchingPage = page(PAGES.pitching, 'PitchingPage')
-const FieldingPage = page(PAGES.fielding, 'FieldingPage')
-const PlayersPage = page(PAGES.players, 'PlayersPage')
-const GamesPage = page(PAGES.games, 'GamesPage')
+const BattingPage = dataPage(PAGES.batting, 'BattingPage')
+const PitchingPage = dataPage(PAGES.pitching, 'PitchingPage')
+const FieldingPage = dataPage(PAGES.fielding, 'FieldingPage')
+const PlayersPage = dataPage(PAGES.players, 'PlayersPage')
+const GamesPage = dataPage(PAGES.games, 'GamesPage')
 const GamePage = page(PAGES.game, 'GamePage')
 const LivePage = page(PAGES.live, 'LivePage')
-const PhotosPage = page(PAGES.photos, 'PhotosPage')
-const LineupPage = page(PAGES.lineup, 'LineupPage')
+const PhotosPage = dataPage(PAGES.photos, 'PhotosPage')
+const LineupPage = dataPage(PAGES.lineup, 'LineupPage')
 const RecordPage = page(PAGES.record, 'RecordPage')
 const ImportPage = page(PAGES.import, 'ImportPage')
 const DictionaryPage = page(PAGES.dictionary, 'DictionaryPage')
@@ -44,10 +52,10 @@ const GuidePage = page(PAGES.guide, 'GuidePage')
 const VersionsPage = page(PAGES.versions, 'VersionsPage')
 const AccountsPage = page(PAGES.accounts, 'AccountsPage')
 const NotFoundPage = page(PAGES.notFound, 'NotFoundPage')
-const PitcherRestPage = page(PAGES.pitcherRest, 'PitcherRestPage')
-const PregamePage = page(PAGES.pregame, 'PregamePage')
+const PitcherRestPage = dataPage(PAGES.pitcherRest, 'PitcherRestPage')
+const PregamePage = dataPage(PAGES.pregame, 'PregamePage')
 const CheatSheetPage = page(PAGES.cheatSheet, 'CheatSheetPage')
-const RecordsPage = page(PAGES.records, 'RecordsPage')
+const RecordsPage = dataPage(PAGES.records, 'RecordsPage')
 const PrintPage = page(PAGES.print, 'PrintPage')
 
 /** Pages only 紀錄員 and 管理者 open: a reader's phone does not download them ahead of time. */
@@ -64,7 +72,12 @@ function usePrefetchPages() {
   useEffect(() => {
     const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
     if (!staff && saver) return
-    const all = () => { for (const [key, load] of Object.entries(PAGES)) if (staff || !STAFF_PAGES.has(key)) void load().catch(() => undefined) }
+    const all = () => {
+      for (const [key, load] of Object.entries(PAGES)) if (staff || !STAFF_PAGES.has(key)) fetchAhead(load)
+      // the big tools a page opens (components/ui/lazy): 限動 for everyone, 修改資料 for who may use it
+      fetchAhead(fetchStory)
+      if (staff) fetchAhead(fetchEditor)
+    }
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
     let t = 0, started = false
     const go = () => { if (started) return; started = true; t = window.setTimeout(() => (idle ? idle(all, { timeout: 4000 }) : all()), 2000) }
@@ -88,17 +101,6 @@ function ContentShown() {
     return () => { cancelAnimationFrame(a); cancelAnimationFrame(b) }
   }, [ready])
   return null
-}
-
-/** While a page's file arrives (only the first time, usually a blink): the shape of a page. */
-function PageLoading() {
-  return (
-    <div aria-busy="true" aria-label="載入中" className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-28 w-full" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  )
 }
 
 /** GitHub Pages serves from a sub-path; strip the trailing slash for the router basename. */

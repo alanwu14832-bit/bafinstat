@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -20,6 +20,7 @@ import { paSummary, type PaCell } from '../../data/playerView'
 import { cx } from '../../lib/format'
 import { POSITION_LABEL, prInk, prMix, shortDate } from '../../lib/fmt'
 import { withViewTransition } from '../../lib/viewTransition'
+import { FILTER_PARAMS } from '../layout/FilterChips'
 
 /** From this width the panel sits beside the page (the shell makes room: AppShell `xl:pr`). */
 export const PEEK_DOCKED = '(min-width: 1280px)'
@@ -30,6 +31,8 @@ const rowOf = (name: string) => document.querySelector<HTMLElement>(`[data-row-k
 
 /** the address carries the open summary (?peek=名字): a link opens it, the back button closes it */
 export const PEEK_PARAM = 'peek'
+/** an address's parameters without the summary and the filters: the page's own (its 分頁, its order…) */
+const ownParams = (p: URLSearchParams) => { const n = new URLSearchParams(p); n.delete(PEEK_PARAM); for (const k of FILTER_PARAMS) n.delete(k); n.sort(); return n.toString() }
 
 /**
  * 球員快看 (2026-12-17, design A): a row picked on 打擊／投球／守備 opens that player's summary without leaving the page.
@@ -37,41 +40,63 @@ export const PEEK_PARAM = 'peek'
  * The open player is in the address (?peek=): opening adds a history entry (so the phone's back button and the browser's
  * close it — the user's list, item 2), stepping to another player replaces it, closing goes back over the entry this page
  * added (or takes the parameter off when the summary came with the link). On a wide screen the page narrows to make room,
- * so the picked row is kept where it was on the screen.
+ * so the picked row is kept where it was on the screen. Closing it with ✕ or Esc leaves the reader where he is now, with
+ * the table he has now (2026-12-22): the entry gone back to remembers the place and the 分頁 of when the summary opened.
  */
 export function usePlayerPeek(tab: PeekTab): { name: string | null; open: (name: string | null) => void } {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const name = params.get(PEEK_PARAM) || null
   const now = useRef(name)
+  const at = useRef(params)
+  useEffect(() => { at.current = params }, [params])
   // this page put the open summary on the history stack: closing it goes back
   const pushed = useRef(false)
   useEffect(() => { now.current = name; if (!name) pushed.current = false }, [name])
+  // the page's own parameters as they stood when it was closed (the filters are the store's: useFilterUrlSync)
+  const left = useRef<string | null>(null)
+  useEffect(() => {
+    if (name || left.current === null) return
+    const own = ownParams(params)
+    if (own === left.current) { left.current = null; return }
+    const keep = new URLSearchParams(left.current)
+    setParams((p) => { const n = new URLSearchParams(keep); for (const k of FILTER_PARAMS) for (const v of p.getAll(k)) n.append(k, v); return n }, { replace: true })
+  }, [name, params, setParams])
   const open = useCallback((next: string | null) => {
     const was = now.current
     const { setPeek } = useUiStore.getState()
     const value = next ? { name: next, tab } : null
+    const back = !next && !!was && pushed.current
     // the page's width only changes when the panel comes or goes on a wide screen
     const reflows = !was !== !value && typeof window !== 'undefined' && !!window.matchMedia?.(PEEK_DOCKED).matches
-    const anchor = reflows ? rowOf(next ?? was ?? '') : null
+    const picked = next ?? was ?? ''
+    let anchor = reflows ? rowOf(picked) : null
     const top = anchor?.getBoundingClientRect().top
+    const y = back ? window.scrollY : null
     setPeek(value)
     now.current = next
     const put = (v: string | null) => (p: URLSearchParams) => { const n = new URLSearchParams(p); if (v) n.set(PEEK_PARAM, v); else n.delete(PEEK_PARAM); return n }
     if (next && was) setParams(put(next), { replace: true })
-    else if (next) { pushed.current = true; setParams(put(next)) }
-    else if (was) { if (pushed.current) { pushed.current = false; navigate(-1) } else setParams(put(null), { replace: true }) }
-    if (!anchor || top === undefined) return
+    else if (next) { left.current = null; pushed.current = true; setParams(put(next)) }
+    else if (back) { left.current = ownParams(at.current); pushed.current = false; navigate(-1) }
+    else if (was) setParams(put(null), { replace: true })
+    if (top === undefined && y === null) return
+    // how far to scroll to be where the reader was: by the picked row where the page changes its width, else by the scroll
+    // position (going back, the browser returns to the one it had when the summary was opened)
+    const off = () => {
+      if (top !== undefined) { if (!anchor?.isConnected) anchor = rowOf(picked); if (anchor) return anchor.getBoundingClientRect().top - top }
+      return y === null ? 0 : y - window.scrollY
+    }
     // the page narrows (or widens) and the cards above the table change height, some a frame or two later (charts
-    // measure themselves): hold the picked row where it was until the page has settled, or the reader scrolls
+    // measure themselves): hold the place until the page has settled, or the reader scrolls
     let frames = 0, stop = false
     const t0 = performance.now()
     // (the key or click that asked for this is still on its way up to the window: only a later one counts)
     const quit = (e: Event) => { if (e.timeStamp > t0) stop = true }
     const hold = () => {
-      if (stop || !anchor.isConnected) return done()
-      const moved = anchor.getBoundingClientRect().top - top
-      if (Math.abs(moved) > 1) window.scrollBy(0, moved)
+      if (stop) return done()
+      const by = off()
+      if (Math.abs(by) > 1) window.scrollBy(0, by)
       if (++frames < 36) requestAnimationFrame(hold); else done()
     }
     const done = () => { window.removeEventListener('wheel', quit); window.removeEventListener('touchstart', quit); window.removeEventListener('keydown', quit) }
@@ -83,10 +108,12 @@ export function usePlayerPeek(tab: PeekTab): { name: string | null; open: (name:
   return { name, open }
 }
 
-/** the table beside an open, docked summary is narrower: it shows fewer columns (the user's list, item 7) */
+/** the table beside an open, docked summary is narrower: it shows fewer columns (the user's list, item 7) — while one is
+ *  really drawn (`peek` in store/ui), not because a name stands in the address */
 export function usePeekNarrow(name: string | null): boolean {
   const docked = useMediaQuery(PEEK_DOCKED)
-  return !!name && docked
+  const drawn = useUiStore((s) => !!s.peek)
+  return !!name && drawn && docked
 }
 
 // (the squares of 球員 → 每一場的每一個打席, components/charts/PaGridCard)
@@ -284,12 +311,32 @@ function PeekBody({ data, photo, order, onPick, onClose, docked }: { data: PeekD
       {/* the way on stays in reach however long the summary is */}
       <div className="sticky bottom-0 z-[1] flex flex-col gap-1.5 px-5 pt-3 pb-4 bg-surface border-t border-border">
         <div className="flex items-center gap-2">
-          <Button variant="outline" aria-label={prev ? `上一位：${prev}` : '上一位'} disabled={!prev} onClick={() => prev && onPick(prev)} icon={<ChevronLeft />} className="size-11 px-0 shrink-0" />
+          <Button variant="outline" data-step="-1" aria-label={prev ? `上一位：${prev}` : '上一位'} disabled={!prev} onClick={() => prev && onPick(prev)} icon={<ChevronLeft />} className="size-11 px-0 shrink-0" />
           <Button variant="primary" to={to} onClick={go} className="flex-1 min-w-0 h-11">看完整球員頁</Button>
-          <Button variant="outline" aria-label={next ? `下一位：${next}` : '下一位'} disabled={!next} onClick={() => next && onPick(next)} icon={<ChevronRight />} className="size-11 px-0 shrink-0" />
+          <Button variant="outline" data-step="1" aria-label={next ? `下一位：${next}` : '下一位'} disabled={!next} onClick={() => next && onPick(next)} icon={<ChevronRight />} className="size-11 px-0 shrink-0" />
         </div>
         {docked && <div className="hidden pointer-fine:block text-[11px] text-muted text-center">↑ ↓ 換球員・Esc 關閉</div>}
       </div>
+    </div>
+  )
+}
+
+const TAB_WORD: Record<PeekTab, string> = { batting: '打擊', pitching: '投球', fielding: '守備' }
+
+/** The player is known but has no numbers under the filter in force (a link from another season, a filter changed while the
+ *  summary was open): it says so and leads to his page, instead of showing nothing (2026-12-22). */
+function PeekNone({ name, number, tab, onClose }: { name: string; number: string | null; tab: PeekTab; onClose: () => void }) {
+  return (
+    <div className="relative flex flex-col gap-3 px-5 py-5" data-testid="peek-none">
+      <div className="absolute top-3 right-3 z-[1]">
+        <button type="button" onClick={onClose} aria-label="關閉球員摘要" className="tap-44 size-9 inline-flex items-center justify-center rounded-full cursor-pointer bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink"><X className="size-4" /></button>
+      </div>
+      <div className="flex items-center gap-3 min-w-0 pr-10">
+        <PlateBadge size={44} className="figure">{number ?? name.slice(0, 1)}</PlateBadge>
+        <h2 className="font-display text-[26px] font-bold text-ink leading-tight truncate">{name}</h2>
+      </div>
+      <p className="m-0 text-[13px] text-ink-2">這個篩選範圍沒有{TAB_WORD[tab]}數據</p>
+      <Button variant="primary" to={`/players?player=${encodeURIComponent(name)}${tab === 'fielding' ? '' : `&tab=${tab}`}`} className="h-11">看完整球員頁</Button>
     </div>
   )
 }
@@ -313,22 +360,52 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   // 球員卡照片: where he has any, they are the summary's head
   const photo = usePlayerPhotos().photos.get(name ?? '')
   const box = useRef<HTMLDivElement | null>(null)
-  // (a player the filter does not have, or not yet — a link opened before the data came in — draws nothing)
+  // a player with no numbers under this filter; a name nobody here has (or data not in yet) draws nothing
+  const none = useMemo(() => {
+    if (!name || data) return null
+    const d = s.full
+    const player = d.roster.find((p) => p.name === name)
+    if (!player && !d.batting.some((p) => p.batter === name) && !d.pitching.some((p) => p.pitcher === name) && !d.fielding.some((f) => f.player === name)) return null
+    return { name, number: player?.number ?? null }
+  }, [name, data, s.full])
+  const shown = data?.name ?? none?.name ?? null
   // the shell leaves room for the panel while it shows
-  useEffect(() => { useUiStore.getState().setPeek(data ? { name: data.name, tab } : null) }, [data, tab])
+  useEffect(() => { useUiStore.getState().setPeek(shown ? { name: shown, tab } : null) }, [shown, tab])
   // a phone: the summary swipes sideways to the next / previous player (the user's list, item 11)
   const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null)
   const swipeRef = useMemo(() => ({ current: sheetBox as HTMLElement | null }), [sheetBox])
   const stepBy = (d: 1 | -1) => { const i = order.indexOf(name ?? ''); const n = i >= 0 ? order[i + d] : undefined; if (n) onPick(n) }
   useSwipeStep(swipeRef, stepBy, !side && !!data && order.length > 1)
 
+  // the next player's summary is drawn anew: the keyboard's focus goes back to the arrow it was on, or (at the end of the
+  // list, or from another control) to the summary itself, so ↑ ↓ and Tab go on from there (2026-12-22: it fell to the page)
+  const held = useRef<string | null>(null)
+  const step = (next: string | null) => {
+    const at = document.activeElement as HTMLElement | null
+    held.current = next && at && box.current?.contains(at) && at !== box.current ? at.dataset.step ?? '' : null
+    onPick(next)
+  }
+  useLayoutEffect(() => {
+    if (held.current === null || !box.current) return
+    const was = held.current
+    held.current = null
+    if (!shown) return
+    const arrow = was ? box.current.querySelector<HTMLButtonElement>(`[data-step="${was}"]`) : null
+    ;(arrow && !arrow.disabled ? arrow : box.current.closest<HTMLElement>('[tabindex="-1"]'))?.focus({ preventScroll: true })
+  }, [shown])
+  // the last player shown: his row gets the focus back when the summary closes
+  const lastShown = useRef(shown)
+  useEffect(() => { if (shown) lastShown.current = shown }, [shown])
+
   // ↑ ↓ step through the table, Esc closes — while the focus is on the panel or on a row of the table
-  const live = useRef({ order, name, onPick })
-  useEffect(() => { live.current = { order, name, onPick } })
-  const open = !!data
+  const live = useRef({ order, name, onPick: step })
+  useEffect(() => { live.current = { order, name, onPick: step } })
+  const open = !!shown
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
+      // (a dialog over the page — 篩選, the menu — has the keys)
+      if (document.querySelector('[aria-modal="true"]')) return
       const at = document.activeElement as HTMLElement | null
       if (!at || at.matches('input, textarea, select, [contenteditable="true"]')) return
       const mine = !!box.current && at !== document.body && at !== document.documentElement && (box.current.contains(at) || at.contains(box.current) || !!at.closest('[data-row-key]'))
@@ -363,24 +440,25 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   useEffect(() => { last.current = at }, [at])
 
   if (typeof document === 'undefined') return null
-  const close = () => onPick(null)
+  // (from ✕ too, not only Esc; the row is taken before the page moves on)
+  const close = () => { held.current = null; const row = side && name ? rowOf(name) : null; onPick(null); row?.focus({ preventScroll: true }) }
   const body = data ? (
     <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
-      <PeekBody data={data} photo={photo} order={order} onPick={onPick} onClose={close} docked={side} />
+      <PeekBody data={data} photo={photo} order={order} onPick={step} onClose={close} docked={side} />
     </motion.div>
-  ) : null
+  ) : none ? <PeekNone name={none.name} number={none.number} tab={tab} onClose={close} /> : null
 
   if (!side) {
     return (
-      <Sheet open={open} onClose={close} ariaLabel={data ? `${data.name} 的摘要` : '球員摘要'} side="bottom" desktopFrom="never">
+      <Sheet open={open} onClose={close} ariaLabel={shown ? `${shown} 的摘要` : '球員摘要'} side="bottom" desktopFrom="never" returnTo={() => (lastShown.current ? rowOf(lastShown.current) : null)}>
         <div ref={(el) => { box.current = el; setSheetBox(el) }}>{body}</div>
       </Sheet>
     )
   }
   return createPortal(
     <AnimatePresence>
-      {data && (
-        <motion.aside key="peek" ref={box} tabIndex={-1} aria-label={`${data.name} 的摘要`} data-testid="player-peek"
+      {shown && (
+        <motion.aside key="peek" ref={box} tabIndex={-1} aria-label={`${shown} 的摘要`} data-testid="player-peek"
           initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28, y: startY, scale: 0.97 }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
           transition={reduced ? { duration: 0.12 } : { type: 'spring', visualDuration: 0.28, bounce: 0.12 }}
           className={cx('print:hidden fixed z-20 right-4 top-[72px] w-[min(380px,calc(100vw-32px))] max-h-[calc(100vh-88px-var(--bottom-nav))] overflow-y-auto rounded-[var(--radius)] bg-surface outline-none [overscroll-behavior:contain]', docked ? 'shadow-[var(--shadow-hover)]' : 'shadow-[var(--shadow-modal)] ring-1 ring-[var(--border)]')}>

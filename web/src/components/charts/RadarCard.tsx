@@ -1,5 +1,5 @@
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { ChartFrame, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
+import { ChartFrame, chartName, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
 
 export interface RadarDatum {
   axis: string
@@ -28,7 +28,7 @@ export function RadarCard({ data, series, max = 100, formatValue, reference, det
   return (
     <ChartFrame height={height} legend={<ChartLegend series={resolved} />} {...frame}>
       <ResponsiveContainer width="100%" height="100%">
-        <RadarChart data={rows} outerRadius="76%" margin={{ top: 8, right: 24, bottom: 8, left: 24 }}>
+        <RadarChart data={rows} {...chartName(frame.title)} outerRadius="76%" margin={{ top: 8, right: 24, bottom: 8, left: 24 }}>
           <PolarGrid stroke="var(--grid)" />
           <PolarAngleAxis dataKey="axis" tick={{ fill: 'var(--ink-2)', fontSize: 11 }} />
           <PolarRadiusAxis domain={[0, max]} tick={false} axisLine={false} />

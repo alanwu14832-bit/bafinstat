@@ -10,6 +10,16 @@ export function localDate(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+const WEEK = ['日', '一', '二', '三', '四', '五', '六']
+/** A calendar date as every page shows it to a reader: '2026/12/13（日）' (2026-12-22: 2026-12-13, 2026/12/13 and 2026/9/28
+ *  stood on different pages). The stored date stays 'yyyy-mm-dd'; anything that is not a date comes back as it is. */
+export function readerDate(iso: string): string {
+  const day = new Date(utcOf(iso)).getUTCDay()
+  return Number.isNaN(day) ? iso : `${slashDate(iso)}（${WEEK[day]}）`
+}
+/** The same without the weekday: '2026/12/13'. */
+export const slashDate = (iso: string) => iso.slice(0, 10).replace(/-/g, '/')
+
 /** Local clock time 'HH:MM' of a Date or an ISO timestamp. */
 export function hhmm(d: Date | string): string {
   const x = typeof d === 'string' ? new Date(d) : d

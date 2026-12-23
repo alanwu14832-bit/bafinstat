@@ -17,7 +17,7 @@ export interface CardProps {
   flush?: boolean
   /** Skip the scroll-in reveal (for cards inside dialogs or live views). */
   still?: boolean
-  /** Anchor for links such as /pitching?sort=era#stats; clears the sticky top bar when scrolled to. */
+  /** Anchor for links such as /pitching?sort=era#stats; clears the sticky top bar when scrolled to (on a game page the pinned header too). */
   id?: string
 }
 
@@ -25,7 +25,7 @@ export interface CardProps {
 export function Card({ title, subtitle, noteOpen, action, children, className, bodyClassName, flush, still, id }: CardProps) {
   const hasHeader = !!(title || subtitle || action)
   const info = useInfoNote(title ? subtitle : null, { what: typeof title === 'string' ? title : undefined, open: noteOpen })
-  const cls = cx('bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] flex flex-col min-w-0', id && 'scroll-mt-28', className)
+  const cls = cx('bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] flex flex-col min-w-0', id && 'scroll-mt-[var(--game-pin,calc(112px-var(--bars-top)))]', className)
   const body = (
     <>
       {hasHeader && (
@@ -37,7 +37,8 @@ export function Card({ title, subtitle, noteOpen, action, children, className, b
           {action && <div className="min-w-0 max-w-full flex items-center sm:justify-end gap-2 flex-wrap sm:-my-1">{action}</div>}
         </header>
       )}
-      <div className={cx(!flush && (hasHeader ? 'px-5 pb-5' : 'p-5'), 'min-w-0 flex-1', bodyClassName)}>{children}</div>
+      {/* (clip, not hidden: a table's sticky header and first column go on working) */}
+      <div className={cx(flush ? cx('overflow-clip rounded-b-[var(--radius)]', !hasHeader && 'rounded-t-[var(--radius)]') : hasHeader ? 'px-5 pb-5' : 'p-5', 'min-w-0 flex-1', bodyClassName)}>{children}</div>
     </>
   )
   if (still) return <section id={id} className={cls}>{body}</section>
