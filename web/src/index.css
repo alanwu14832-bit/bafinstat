@@ -39,6 +39,32 @@
   --shadow-card: var(--shadow-card);
 }
 
+/* 九種字級、滿版開場 (2026-12-24, the art direction the user picked). A page listed in components/layout/nine.ts gets `data-nine` from the
+   shell. Its type then comes in nine sizes only — 12 for codes on a chart, 14 for headings and notes, 17 for reading and for
+   the figures of a table, 20 for names, 28 for a card's title, 40, 60, 88 and 136 for the figures that lead —: the build step
+   scripts/nine-sizes.ts points every size in the stylesheet at one of these nine variables, which only have a value here.
+   data-nine="off": a tool inside such a page that keeps the sizes it was laid out with (修改資料). */
+:root {
+  --page-x: 16px; --page-gap: 24px; --card-x: 20px; --card-y: 20px; --card-hb: 12px; --card-hbf: 16px; --card-rule: 1px; --table-x: 16px;
+  --bleed: calc(-1 * var(--page-x)); --row-x: var(--page-x);
+}
+@media (min-width: 768px) { :root { --page-x: 40px; --page-gap: 32px; } }
+[data-nine] {
+  --nine-12: 12px; --nine-14: 14px; --nine-17: 17px; --nine-20: 20px; --nine-28: 28px; --nine-40: 40px; --nine-60: 60px; --nine-88: 88px; --nine-136: 136px;
+  --text-xs: 14px; --text-sm: 14px; --text-base: 17px; --text-lg: 17px; --text-xl: 20px; --text-2xl: 28px; --text-3xl: 28px; --text-4xl: 40px; --text-5xl: 40px; --text-6xl: 60px;
+  --page-x: 8px; --page-gap: 8px; --card-x: 12px; --card-y: 22px; --card-hb: 14px; --card-hbf: 8px; --card-rule: 0px; --table-x: var(--card-x);
+  --card-title: 28px; --card-title-lh: 1.3; --card-title-wrap: normal; --card-title-flow: visible;
+  --bleed: 0px; --row-x: calc(var(--page-x) + var(--card-x));
+}
+@media (min-width: 768px) { [data-nine] { --page-x: 10px; --page-gap: 10px; --card-x: 24px; --card-y: 30px; } }
+@media (min-width: 1024px) { [data-nine] { --page-x: 16px; --page-gap: 12px; } }
+[data-nine="off"] {
+  --nine-12: initial; --nine-14: initial; --nine-17: initial; --nine-20: initial; --nine-28: initial; --nine-40: initial; --nine-60: initial; --nine-88: initial; --nine-136: initial;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-base: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 1.875rem; --text-4xl: 2.25rem; --text-5xl: 3rem; --text-6xl: 3.75rem;
+  --page-gap: 20px; --card-x: 20px; --card-y: 20px; --card-hb: 12px; --card-hbf: 16px; --card-rule: 1px; --table-x: 16px;
+  --card-title: initial; --card-title-lh: initial; --card-title-wrap: initial; --card-title-flow: initial;
+}
+
 /* Which shell the site wears (2026-12-17, the user: 「Ipad也要有APP版，像是手機」). Three states that never overlap:
    app  — the phone's shell: bottom tabs, the full menu behind 更多 (a phone, and a touch tablet either way up: an iPad Pro
           13" is 1376 px wide on its side);
@@ -164,6 +190,30 @@
     font-feature-settings: "tnum", "lnum";
     letter-spacing: 0.005em;
   }
+  /* a card's title (components/ui/Card): 16 px on one line; on the nine pages 28 px and it may take a second line */
+  .card-title { font-size: var(--card-title, 16px); line-height: var(--card-title-lh, 24px); white-space: var(--card-title-wrap, nowrap); overflow: var(--card-title-flow, hidden); text-overflow: ellipsis; text-wrap-style: balance; }
+  /* 計分牌 (components/ui/Plate): a number on its plate; dark in either theme */
+  .plate { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; padding-bottom: 0.05em; border-radius: 6px; background: var(--board-plate); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.11), inset 0 -2px 0 rgb(0 0 0 / 0.32); color: var(--board-ink); font-family: var(--font-figure); font-weight: 700; line-height: 1; font-variant-numeric: lining-nums; }
+  .plate.is-dim { color: var(--board-dim); }
+  .plate.is-lit { background: var(--board-lit); color: var(--board-lit-ink); }
+  .plate.is-slot { background: var(--board-slot); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.8); padding-bottom: 0; font-family: inherit; }
+  /* 區塊快捷鈕's row between a page's parts; on the nine pages it hangs from the opening above it */
+  .section-row { margin-block: -8px; }
+  .nine-page > .section-row { margin-block: calc(-1 * var(--page-gap)) 0; }
+  /* the nine pages' column: every part keeps --page-x from the edges and stops at --content-max; the opening, the chip row and
+     a pinned score run from edge to edge */
+  .nine-page { display: flex; flex-direction: column; gap: var(--page-gap); }
+  .nine-page > * { width: calc(100% - 2 * var(--page-x)); max-width: var(--content-max); margin-inline: auto; }
+  .nine-page > :is(.lead, .section-row, [data-bleed]) { width: 100%; max-width: none; margin-inline: 0; }
+  /* a page's own title (the list of games, a stats page with nothing to show) on the cards' text edge */
+  .nine-page > .page-head { box-sizing: border-box; padding: 20px var(--card-x) 6px; }
+  /* what the numbers cover, on the same edge */
+  .scope-line { margin-block: -8px 4px; }
+  .nine-page > .scope-line { box-sizing: border-box; padding: 6px var(--card-x) 0; margin-block: 0; }
+  .nine-page > .section-row + .scope-line { padding-top: 10px; }
+  /* the opening of a page: dark, from edge to edge under the top bar, its words on the same left edge as the cards' */
+  .lead { position: relative; overflow: clip; background: var(--board); color: var(--board-ink); }
+  .lead-in { position: relative; width: 100%; max-width: calc(var(--content-max) + 2 * var(--page-x)); margin-inline: auto; padding-inline: calc(var(--page-x) + var(--card-x)); }
   .eyebrow {
     font-size: 11px;
     font-weight: 500;

@@ -18,7 +18,7 @@ export interface PageHeaderProps {
 export function PageHeader({ title, description, actions, scoped }: PageHeaderProps) {
   const info = useInfoNote(description, { what: title, className: 'text-[14px] mt-2 prose-max' })
   const head = (
-    <div className="flex items-end justify-between gap-x-6 gap-y-3 flex-wrap pt-2 pb-1">
+    <div className="page-head flex items-end justify-between gap-x-6 gap-y-3 flex-wrap pt-2 pb-1">
       <div className="min-w-0">
         <span aria-hidden className="block text-ink draw-x motion-reduce:animate-none mb-3" key={`${title}-accent`}><Stitches width={48} /></span>
         <div className="flex items-center gap-2 min-w-0"><h1 className="text-display text-ink">{title}</h1>{info.button}</div>

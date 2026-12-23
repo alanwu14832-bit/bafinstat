@@ -68,22 +68,22 @@ export function LeaderStrip({ leaders, numbers, caption, id, rule }: { leaders: 
   if (!leaders.length) return null
   return (
     <section id={id} aria-label="領先者" className="relative overflow-hidden rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] scroll-mt-28">
-      <HeroGlow size="sm" strength={0.7} />
-      <div className="relative px-5 md:px-6 pt-4">
-        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-2 tracking-[0.08em]"><span>領先者</span>{info.button}{rule && <span className="ml-1 font-normal tracking-normal text-muted">{rule}</span>}</div>
+      <HeroGlow size="sm" strength={0.7} className="in-data-nine:hidden" />
+      <div className="relative px-[var(--card-x)] pt-[var(--card-y)]">
+        <div className="flex items-baseline flex-wrap gap-x-3 gap-y-0.5"><span className="flex items-center gap-1.5"><h2 className="card-title text-ink">領先者</h2>{info.button}</span>{rule && <span className="ml-auto text-[13px] text-ink-2">{rule}</span>}</div>
         {info.panel}
       </div>
       {/* phones swipe through the leaders (like the homepage 看點); wider screens show them side by side */}
-      <ul className={cx('relative flex overflow-x-auto snap-x snap-mandatory scroll-px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden p-2 md:p-3 md:grid md:overflow-visible', leaders.length >= 5 ? 'md:grid-cols-5' : leaders.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
+      <ul className={cx('relative flex overflow-x-auto snap-x snap-mandatory scroll-px-[calc(var(--card-x)-12px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-[calc(var(--card-x)-12px)] pt-2 pb-[calc(var(--card-y)-12px)] md:grid md:overflow-visible', leaders.length >= 5 ? 'md:grid-cols-5' : leaders.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
         {leaders.map((l, i) => {
           const first = l.names[0]
           // nobody qualifies yet: the rate says so instead of crowning a tiny sample
           if (!first) return (
             <li key={l.label} className="min-w-0 shrink-0 w-[44%] snap-start md:w-auto">
               <div className="h-full flex flex-col gap-1.5 rounded-[var(--radius-sm)] px-3 py-3">
-                <span className="text-[11px] font-semibold tracking-[0.06em] text-accent-text">{l.label}</span>
-                <span className="text-[20px] md:text-[22px] font-bold text-ink-2 leading-[30px] md:leading-[34px]">{l.value}</span>
-                {l.note && <span className="text-[11px] text-muted">{l.note}</span>}
+                <span className="text-[13px] font-medium text-ink-2">{l.label}</span>
+                <span className="text-[20px] font-bold text-ink-2 leading-[40px]">{l.value}</span>
+                {l.note && <span className="text-[13px] text-ink-2">{l.note}</span>}
               </div>
             </li>
           )
@@ -92,16 +92,16 @@ export function LeaderStrip({ leaders, numbers, caption, id, rule }: { leaders: 
               <Reveal delay={0.04 * i} y={6} className="h-full">
                 <Link to={l.to} className="lift group h-full flex flex-col gap-1.5 rounded-[var(--radius-sm)] px-3 py-3 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)]">
                   <span className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold tracking-[0.06em] text-accent-text">{l.label}</span>
+                    <span className="text-[13px] font-medium text-ink-2">{l.label}</span>
                     <ArrowUpRight aria-hidden className="size-3.5 text-muted opacity-0 transition-opacity duration-[var(--dur-base)] group-hover:opacity-100" />
                   </span>
-                  <span className="figure text-[30px] md:text-[34px] font-bold text-ink leading-none">{l.value}</span>
+                  <span className="figure text-[40px] font-bold text-ink leading-none">{l.value}</span>
                   <span className="flex items-center gap-1.5 min-w-0">
                     <PlateBadge size={22} className="figure">{numbers?.get(first) ?? first.slice(0, 1)}</PlateBadge>
-                    <span className="text-[13px] font-medium text-ink truncate">{first}</span>
-                    {l.names.length > 1 && <span className="text-[11px] text-muted shrink-0">等 {l.names.length} 人</span>}
+                    <span className="font-display text-[17px] font-bold text-ink truncate">{first}</span>
+                    {l.names.length > 1 && <span className="text-[13px] text-ink-2 shrink-0">等 {l.names.length} 人</span>}
                   </span>
-                  {l.note && <span className="text-[11px] text-muted truncate">{l.note}</span>}
+                  {l.note && <span className="text-[13px] text-ink-2 truncate">{l.note}</span>}
                 </Link>
               </Reveal>
             </li>

@@ -272,22 +272,19 @@ describe('the charts', () => {
     expect(z).toMatchObject({ LF: 2, LCF: 1, SS: 3, P: 2, CF: 0 })
     const hits: number[] = []; hits[7] = 1; hits[6] = 1
     render(<SprayChart title="落點分佈" counts={counts} secondary={hits} />)
-    expect(screen.getByRole('img', { name: /^落點分佈：游擊 3、左外野 2、投捕 2、左中 1/ })).toBeInTheDocument()
+    // with the hits given a slice reads 安打／球數, the most hits first (2026-12-24: no 全部／安打／出局 switch)
+    expect(screen.getByRole('img', { name: /^落點分佈：游擊 1\/3、左外野 1\/2、投捕 0\/2、左中 0\/1$/ })).toBeInTheDocument()
     expect(screen.getByText('8 球')).toBeInTheDocument()
     // drawn as 英文簡寫 (the hover and the screen reader keep the Chinese names)
     for (const code of ['LF', 'LC', 'CF', 'RC', 'RF', '3B', 'SS', '2B', '1B']) expect(screen.getByText(code)).toBeInTheDocument()
     expect(screen.queryByText('游擊')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '安打' }))
-    expect(screen.getByRole('img', { name: /^落點分佈（安打）：左外野 1、游擊 1/ })).toBeInTheDocument()
-    expect(screen.getByText('安打 2 球')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '出局' }))
-    expect(screen.getByText('出局 6 球')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '安打' })).toBeNull()
+    expect(screen.getByText('安打／球數，越深安打越多')).toBeInTheDocument()
   })
   it('SprayFilterCard: the filters are there', () => {
     render(<SprayFilterCard rows={[]} />)
-    expect(screen.getByRole('button', { name: '左投' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '安打' }))
-    expect(screen.getByRole('button', { name: '安打' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '左投' }))
+    expect(screen.getByRole('button', { name: '左投' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 
@@ -301,13 +298,17 @@ describe('the pages that hold them', () => {
   const at = (url: string) => render(<MemoryRouter initialEntries={[url]}><Routes>
     <Route path="/batting" element={<BattingPage />} /><Route path="/pitching" element={<PitchingPage />} /><Route path="/fielding" element={<FieldingPage />} /><Route path="/players" element={<PlayersPage />} />
   </Routes></MemoryRouter>)
-  it('打擊 opens with 重點, the OPS on one scale and six small rankings', () => {
+  it('打擊 opens with both batting averages, then what every plate appearance came to, the table, 落點 and the rankings', () => {
     at('/batting')
     expect(screen.getByRole('heading', { name: '每個人的 OPS' })).toBeInTheDocument()
     for (const t of ['打擊率', '上壘率', '長打率']) expect(screen.getAllByRole('heading', { name: t }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: '全隊落點分佈' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '怎麼上壘的' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /^全隊落點分佈：/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: '打擊' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^我隊打擊率\s*[\d.]+$/ })).toHaveAttribute('href', expect.stringContaining('sort=avg#stats'))
+    expect(screen.getByRole('link', { name: /^OPS：我隊 [\d.]+，對手 [\d.]+$/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^\d+\s*個打席$/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^安打 \d+、保送、觸身 \d+/ })).toBeInTheDocument()
+    for (const t of ['打擊成績', '落點', '擊球型態', '六項排行', '領先者', '對手失誤', '強擊率 Hard Hit%', '選球紀律']) expect(screen.getByRole('heading', { name: t })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^落點：/ })).toBeInTheDocument()
   })
   it('投球 shows who threw how much, ERA against FIP, each game\'s pitches and who may pitch', () => {
     at('/pitching')

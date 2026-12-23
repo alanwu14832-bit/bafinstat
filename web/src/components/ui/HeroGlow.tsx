@@ -33,7 +33,7 @@ export function HeroGlow({ size = 'lg', strength = 1, className }: { size?: 'sm'
   return (
     <>
       <div aria-hidden className={cx('pointer-events-none absolute inset-0', className)} style={{ background: `radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) ${Math.round(14 * strength)}%, transparent), transparent 60%)` }} />
-      <SeamMark className={cx('pointer-events-none absolute text-accent', size === 'lg' ? '-right-16 -top-20 w-[340px] md:w-[420px]' : '-right-14 -top-16 w-[200px]')} style={{ opacity: 0.14 * strength }} />
+      <SeamMark className={cx('pointer-events-none absolute text-accent', size === 'lg' ? '-right-16 -top-20 w-[340px] md:w-[420px]' : '-right-14 -top-16 w-[200px]', className)} style={{ opacity: 0.14 * strength }} />
     </>
   )
 }

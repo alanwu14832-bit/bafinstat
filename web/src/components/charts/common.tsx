@@ -99,7 +99,7 @@ export function useChartAnimation() {
 }
 
 /** Shared axis props: tick text in --muted 12px, no axis line, no tick line. */
-export const axisTick = { fontSize: 11, fill: 'var(--muted)' }
+export const axisTick = { fontSize: 12, fill: 'var(--muted)' }
 /** room on the right for half of the last date (it stands centred under the last point, and was cut there: 「12/13」, and twice as
  *  wide 「2026/12/13」 across seasons) */
 export const endRoom = (data: ReadonlyArray<{ name?: unknown }>): number => Math.min(40, 4 + Math.ceil(String(data[data.length - 1]?.name ?? '').length * 3))

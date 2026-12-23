@@ -151,7 +151,7 @@ export function FilterChips() {
   each('position', (v) => `守位：${v} ${POSITION_LABEL[v] ?? ''}`.trim())
   const last = games.reduce((m, g) => (g.date > m ? g.date : m), '')
   return (
-    <div className="flex items-center gap-1.5 flex-wrap text-[12px] -mt-2 mb-1" aria-label="資料範圍">
+    <div className="scope-line flex items-center gap-1.5 flex-wrap text-[13px]" aria-label="資料範圍">
       <span className="text-muted mr-1">{chips.length ? '篩選：' : '全部比賽・'}{games.length} 場{last ? `・資料截至 ${md(last)}` : ''}</span>
       {chips.map((c) => (
         <button key={c.key} type="button" onClick={() => setFilters(c.clear)} aria-label={`移除篩選 ${c.label}`}

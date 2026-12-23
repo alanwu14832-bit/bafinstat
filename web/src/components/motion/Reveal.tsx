@@ -44,9 +44,8 @@ export function Reveal({ delay = 0, y = 8, x = 0, as = 'div', className, ...rest
 }
 
 /** Route-level transition: content fades and rises when the page changes. */
-export function PageTransition({ id, children }: { id: string; children: React.ReactNode }) {
+export function PageTransition({ id, className: cls = 'flex flex-col gap-6 md:gap-8', children }: { id: string; className?: string; children: React.ReactNode }) {
   const reduced = usePrefersReducedMotion()
-  const cls = 'flex flex-col gap-6 md:gap-8'
   if (reduced) return <div className={cls}>{children}</div>
   return (
     <motion.div key={id} initial={viewTransitionActive() ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, ease: EASE }} className={cls}>

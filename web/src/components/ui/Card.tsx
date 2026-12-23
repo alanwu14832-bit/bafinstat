@@ -21,7 +21,8 @@ export interface CardProps {
   id?: string
 }
 
-/** The one container: white surface floating on the gray ground with a soft shadow, no border. Header and body share the same 20px inset. */
+/** The one container: white surface floating on the gray ground with a soft shadow, no border. Header and body share the
+ *  same inset (--card-x: 20px; on the pages of components/layout/nine.ts 12 on a phone, 24 wider, under a 28px title). */
 export function Card({ title, subtitle, noteOpen, action, children, className, bodyClassName, flush, still, id }: CardProps) {
   const hasHeader = !!(title || subtitle || action)
   const info = useInfoNote(title ? subtitle : null, { what: typeof title === 'string' ? title : undefined, open: noteOpen })
@@ -29,16 +30,16 @@ export function Card({ title, subtitle, noteOpen, action, children, className, b
   const body = (
     <>
       {hasHeader && (
-        <header className={cx('flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2 sm:gap-x-4 px-5 pt-5', flush ? 'pb-4 border-b border-border' : 'pb-3')}>
+        <header className={cx('flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2 sm:gap-x-4 px-[var(--card-x)] pt-[var(--card-y)]', flush ? 'pb-[var(--card-hbf)] border-b-[length:var(--card-rule)] border-border' : 'pb-[var(--card-hb)]')}>
           <div className="min-w-0 sm:flex-1 sm:min-w-[9rem]">
-            {title && <div className="flex items-center gap-1.5 min-w-0"><h2 className="text-[16px] text-ink leading-6 truncate">{title}</h2>{info.button}</div>}
+            {title && <div className="flex items-center gap-1.5 min-w-0"><h2 className="card-title text-ink">{title}</h2>{info.button}</div>}
             {title ? info.panel : subtitle && <p className="text-xs text-muted leading-4 mt-0.5">{subtitle}</p>}
           </div>
           {action && <div className="min-w-0 max-w-full flex items-center sm:justify-end gap-2 flex-wrap sm:-my-1">{action}</div>}
         </header>
       )}
       {/* (clip, not hidden: a table's sticky header and first column go on working) */}
-      <div className={cx(flush ? cx('overflow-clip rounded-b-[var(--radius)]', !hasHeader && 'rounded-t-[var(--radius)]') : hasHeader ? 'px-5 pb-5' : 'p-5', 'min-w-0 flex-1', bodyClassName)}>{children}</div>
+      <div className={cx(flush ? cx('overflow-clip rounded-b-[var(--radius)]', !hasHeader && 'rounded-t-[var(--radius)]') : hasHeader ? 'px-[var(--card-x)] pb-[var(--card-y)]' : 'px-[var(--card-x)] py-[var(--card-y)]', 'min-w-0 flex-1', bodyClassName)}>{children}</div>
     </>
   )
   if (still) return <section id={id} className={cls}>{body}</section>

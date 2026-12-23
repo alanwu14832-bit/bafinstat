@@ -64,6 +64,29 @@
   --warning-text: #8a6200;
   --critical-text: #b93a30;
 
+  /* 圖表上的兩邊 (2026-12-24, the art direction: a colour means one thing): ours in the team's colour, pale where he is below
+     the team's own average, the opponents grey. --ours and --ours-ink (the figures on it) come with the team
+     (config/teamDefaults accentCss); these are their fallbacks. */
+  --ours: var(--accent);
+  --ours-ink: #17120a;
+  --ours-pale: color-mix(in srgb, var(--ours) 38%, var(--surface));
+  /* on a tint of our colour about two thirds deep: the page's ink in the light theme, the colour's own in the dark one */
+  --ours-mid-ink: var(--ink);
+  --theirs: var(--series-2);
+  --theirs-soft: color-mix(in srgb, var(--series-2) 66%, var(--surface));
+
+  /* 計分板 (2026-12-24): dark in either theme. Its numbers hang on plates; lit (the team's colour toward the board's ink) is
+     only what has just been scored, the side at bat and the half being played. */
+  --board: #141517;
+  --board-ink: #f3efe7;
+  --board-soft: rgba(243, 239, 231, 0.8);
+  --board-line: rgba(243, 239, 231, 0.16);
+  --board-dim: #928f89;
+  --board-plate: #25282c;
+  --board-slot: #0b0c0d;
+  --board-lit: color-mix(in srgb, var(--accent-board) 80%, var(--board-ink));
+  --board-lit-ink: var(--accent-board-ink);
+
   --radius: 18px;
   --radius-sm: 12px;
   /* Depth: one light source straight above. Shadows are tinted toward the cool gray ground rather than
@@ -129,6 +152,7 @@
     --ink-2: #c7c7cc;
     --muted: #a1a1a6;
     --accent: #e2a03a;
+    --ours-mid-ink: var(--ours-ink);
     --accent-ink: #1a1207;
     --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
     --grid: #2a2a2d;
@@ -191,6 +215,7 @@
   --ink-2: #c7c7cc;
   --muted: #a1a1a6;
   --accent: #e2a03a;
+  --ours-mid-ink: var(--ours-ink);
   --accent-ink: #1a1207;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --grid: #2a2a2d;

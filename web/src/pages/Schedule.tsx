@@ -90,7 +90,7 @@ export function ScheduleSection({ children }: { children?: ReactNode }) {
     const soon = tone === 'up' && n >= 0 && n <= 2
     if (editing && editing !== 'new' && editing.id === g.id) return <li><GameForm initial={g} onSave={save} onCancel={() => setEditing(null)} onDelete={() => remove(g.id)} /></li>
     return (
-      <li className={cx('flex items-center gap-4 px-4 md:px-5 py-3', tone === 'off' && 'opacity-60')}>
+      <li className={cx('flex items-center gap-4 px-[var(--card-x)] py-3', tone === 'off' && 'opacity-60')}>
         <div className={cx('w-14 shrink-0 text-center rounded-[10px] py-1.5 tnum', soon ? 'bg-ink text-bg' : 'bg-surface-2 text-ink')}>
           <div className="text-[11px] leading-3 opacity-80">{g.date.slice(5, 7)} 月</div>
           <div className="text-[20px] font-semibold leading-6">{Number(g.date.slice(8, 10))}</div>

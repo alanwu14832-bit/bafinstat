@@ -60,7 +60,7 @@ export function PlatoonCard({ side, rows, id, who }: { side: SplitSide; rows: Ar
     : '每位打者面對左投、右投的成績；打席不到 10 個的數字變淡。'
   const action = <Button size="sm" variant="ghost" icon={<Download />} title="下載成 CSV，可用 Excel 開" onClick={csv} disabled={!total.known}>CSV</Button>
   const note: ReactNode = (
-    <p className={cx('px-5 py-3 text-[12px] text-muted leading-5 border-t border-border')}>
+    <p className={cx('px-[var(--card-x)] py-3 text-[12px] text-muted leading-5 border-t border-border')}>
       {pit ? '依紀錄比賽時選的對方打者左打／右打（左右開弓的打者算他那次站的那邊）' : '依紀錄比賽時選的對方投手左投／右投'}
       {total.unknown ? `；有 ${total.unknown} 個打席沒記到，不在左右兩邊的數字裡。` : '。'}
     </p>

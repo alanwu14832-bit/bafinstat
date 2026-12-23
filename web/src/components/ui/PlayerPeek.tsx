@@ -266,7 +266,7 @@ function PeekBody({ data, photo, order, onPick, onClose, docked }: { data: PeekD
           <section className="flex flex-col gap-2">
             <Head note={hasField ? `${data.balls} 球` : undefined}>{data.tab === 'pitching' ? '被擊球落點' : '落點'}</Head>
             <div className="flex items-center gap-4">
-              {hasField && <div className={cx('shrink-0', data.splits.length ? 'w-[168px]' : 'w-[240px] mx-auto')}><FieldSlices zones={data.zones} label={`${data.name} 的${data.tab === 'pitching' ? '被擊球' : '擊球'}落點`} /></div>}
+              {hasField && <div className={cx('shrink-0', data.splits.length ? 'w-[168px]' : 'w-[240px] mx-auto')}><FieldSlices small={data.splits.length > 0} zones={data.zones} label={`${data.name} 的${data.tab === 'pitching' ? '被擊球' : '擊球'}落點`} /></div>}
               {data.splits.length > 0 && (
                 <dl className="min-w-0 flex-1 flex flex-col gap-3">
                   {data.splits.map((x) => (

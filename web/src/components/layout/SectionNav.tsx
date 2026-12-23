@@ -64,8 +64,8 @@ export function SectionNav({ items, label = '本頁區塊' }: { items: SectionLi
     document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
   }
   return (
-    <nav aria-label={label} data-section-nav className="glass side:hidden print:hidden sticky [@media(max-height:480px)]:static top-14 z-20 -mx-4 md:-mx-10 -my-2 border-b border-border">
-      <div ref={row} className="flex gap-1.5 overflow-x-auto px-4 md:px-10 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav aria-label={label} data-section-nav className="glass side:hidden print:hidden sticky [@media(max-height:480px)]:static section-row top-14 z-20 mx-[var(--bleed)] border-b border-border">
+      <div ref={row} className="flex gap-1.5 overflow-x-auto px-[var(--row-x,var(--page-x))] py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shown.map((i) => {
           const on = active === i.id
           return (
@@ -83,5 +83,5 @@ export function SectionNav({ items, label = '本頁區塊' }: { items: SectionLi
 
 /** A group of cards the 區塊快捷鈕 can jump to (lands clear of the top bar and the chip row). */
 export function Section({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
-  return <div id={id} className={cx('scroll-mt-28 min-w-0 flex flex-col gap-6 md:gap-8', className)}>{children}</div>
+  return <div id={id} className={cx('scroll-mt-28 min-w-0 flex flex-col gap-[var(--page-gap)]', className)}>{children}</div>
 }

@@ -111,13 +111,13 @@ export function SplitsCard({ side, rows, title, subtitle, who, action, id, perPl
         <EmptyState compact title={side === 'pit' ? '還沒有記左右打的打席' : '還沒有記左右投的打席'} />
       ) : (
         <>
-          {!only && <div className="px-5 py-3 border-b border-border">
+          {!only && <div className="px-[var(--card-x)] py-3 border-b border-border">
             <Tabs size="sm" aria-label="情境" value={group} onChange={setGroup} items={groups.map((g) => ({ value: g, label: SPLIT_GROUP_LABEL[g](side) }))} />
           </div>}
-          {group === 'count' && <div className="px-5 py-4 border-b border-border"><CountGrid rows={rows} ctx={ctx} side={side} roster={roster} /></div>}
+          {group === 'count' && <div className="px-[var(--card-x)] py-4 border-b border-border"><CountGrid rows={rows} ctx={ctx} side={side} roster={roster} /></div>}
           <DataTable columns={columns} rows={view} rowKey={(r) => r.id} dense tight={tableView.compact} maxHeight={520} />
           {group === 'bats' && !!table.noBats?.length && (
-            <div className="px-5 pb-2 -mt-1 text-[12px] text-ink-2 leading-5">
+            <div className="px-[var(--card-x)] pb-2 -mt-1 text-[12px] text-ink-2 leading-5">
               <p>未填左右打：{table.noBats.length > 10 ? `${table.noBats.slice(0, 10).join('、')} 等 ${table.noBats.length} 位` : table.noBats.join('、')}。</p>
               <Link to="/players" className="flex w-fit items-center min-h-9 pointer-fine:min-h-7 underline underline-offset-2 hover:text-ink">到球員名單填左右打</Link>
             </div>

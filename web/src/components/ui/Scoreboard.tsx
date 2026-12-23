@@ -219,7 +219,7 @@ export function OutfieldLineScore({ top, bottom, innings, current, accent, big =
 export function PlateBadge({ children, active = true, size = 28, className }: { children: ReactNode; active?: boolean; size?: number; className?: string }) {
   return (
     <span aria-hidden className={cx('inline-grid place-items-center shrink-0 font-semibold tnum leading-none', active ? 'bg-ink text-bg' : 'bg-surface-3 text-ink-2', className)}
-      style={{ width: size, height: size * 1.08, fontSize: Math.round(size * 0.44), clipPath: 'polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%)', paddingBottom: size * 0.2 }}>
+      style={{ width: size, height: size * 1.08, fontSize: Math.max(12, Math.round(size * 0.44)), clipPath: 'polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%)', paddingBottom: size * 0.2 }}>
       {children}
     </span>
   )

@@ -772,3 +772,16 @@ export function sprayCounts(pas: Array<{ loc?: number; traj?: string; result?: s
 
 export const isHitResult = (r: string) => HIT_RESULTS.has(r)
 
+/** 擊球型態: the batted balls with a 軌跡, by kind, and the hits among them — the same reading as tallyBattedBall (a 觸擊 is a
+ *  ground ball, a pop-up a fly ball), so `balls` are the line's ld / fb / gb. */
+export function flightCounts(pas: Array<{ result?: string; traj?: string }>): Record<'ld' | 'fb' | 'gb', { balls: number; hits: number }> {
+  const out = { ld: { balls: 0, hits: 0 }, fb: { balls: 0, hits: 0 }, gb: { balls: 0, hits: 0 } }
+  for (const p of pas) {
+    if (!p.result || !isBattedBall({ result: p.result }) || !hasTraj(p.traj)) continue
+    const k = out[p.traj === 'L' ? 'ld' : p.traj === 'G' || p.traj === 'B' ? 'gb' : 'fb']
+    k.balls++
+    if (HIT_RESULTS.has(p.result)) k.hits++
+  }
+  return out
+}
+

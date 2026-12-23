@@ -119,10 +119,10 @@ export function DataSwitch({ className }: { className?: string }) {
   const access = useAccess()
   if (!dataPageOf(pathname)) return null
   return (
-    <nav aria-label="數據頁面" className={cx('inline-flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-surface-2 min-w-0', className)}>
+    <nav aria-label="數據頁面" className={cx('flex items-stretch gap-4 min-[380px]:gap-[22px] h-full min-w-0', className)}>
       {DATA_PAGES.map((p) => (
-        <NavLink key={p.to} to={p.to} end className={({ isActive }) => cx('tap-44 h-9 px-2.5 min-[380px]:px-3 inline-flex items-center rounded-[6px] text-[13px] font-medium whitespace-nowrap transition-colors motion-reduce:transition-none',
-          isActive ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_var(--border)]' : 'text-ink-2')}>
+        <NavLink key={p.to} to={p.to} end className={({ isActive }) => cx('relative inline-flex items-center text-[17px] whitespace-nowrap before:absolute before:-inset-x-2 before:inset-y-0 before:content-[""]',
+          isActive ? 'font-bold text-ink shadow-[inset_0_-3px_0_var(--ink)]' : 'font-medium text-ink-2')}>
           {p.label}
           {/* (a page that asks for an account where this one has none) */}
           {!access.pending && (findNavItem(p.to)?.level ?? 0) > access.level && <Lock aria-label="登入後才能看" className="ml-1 size-3 text-muted" strokeWidth={2.2} />}

@@ -53,7 +53,7 @@ export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40,
           />
           {lines.map((b) => (
             <ReferenceLine key={b.at} x={b.at} stroke="var(--axis)" strokeDasharray="4 3"
-              label={{ value: b.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 11 }} />
+              label={{ value: b.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 12 }} />
           ))}
           {resolved.map((s) => (
             <Line

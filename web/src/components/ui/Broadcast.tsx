@@ -82,8 +82,8 @@ export function Broadcast({ halves, weTop, opponent, allOpen = false, storageKey
           {upcoming.map((u) => <span key={`${u.inning}${u.half}`} aria-hidden className="shrink-0 inline-flex items-center h-8 px-3 rounded-full text-[13px] tnum text-muted border border-dashed border-[var(--border-strong)]">{halfShort(u)}</span>)}
         </nav>
       )}
-      {empty ? <p className="px-5 py-8 text-center text-[13px] text-muted">比賽開始，還沒有打席</p>
-        : !shown.length ? <p className="px-5 py-8 text-center text-[13px] text-muted">{filter === 'hits' ? '還沒有安打' : '還沒有得分'}</p>
+      {empty ? <p className="px-[var(--card-x)] py-8 text-center text-[13px] text-muted">比賽開始，還沒有打席</p>
+        : !shown.length ? <p className="px-[var(--card-x)] py-8 text-center text-[13px] text-muted">{filter === 'hits' ? '還沒有安打' : '還沒有得分'}</p>
         : (
           <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
             {shown.map(({ h, items }, n) => {

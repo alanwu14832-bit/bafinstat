@@ -30,7 +30,7 @@ export function RadarCard({ data, series, max = 100, formatValue, reference, det
       <ResponsiveContainer width="100%" height="100%">
         <RadarChart data={rows} {...chartName(frame.title)} outerRadius="76%" margin={{ top: 8, right: 24, bottom: 8, left: 24 }}>
           <PolarGrid stroke="var(--grid)" />
-          <PolarAngleAxis dataKey="axis" tick={{ fill: 'var(--ink-2)', fontSize: 11 }} />
+          <PolarAngleAxis dataKey="axis" tick={{ fill: 'var(--ink-2)', fontSize: 12 }} />
           <PolarRadiusAxis domain={[0, max]} tick={false} axisLine={false} />
           <Tooltip content={({ active, payload, label }) => (
             <ChartTooltip active={active} payload={payload?.filter((e) => e.dataKey !== REF)} label={label}
