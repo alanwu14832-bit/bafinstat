@@ -154,3 +154,33 @@ export function featherAlpha(mask: ArrayLike<number>, w: number, h: number, amou
   }
   return out
 }
+
+/**
+ * The one who stands in a photo, from its mask: the largest solid part (with its soft edge), its box, and `c`, the middle of its upper
+ * half — head, shoulders and arms, where a narrow frame has to look. Null when nothing solid is there.
+ */
+export function standing(alpha: Uint8ClampedArray, w: number, h: number): { alpha: Uint8ClampedArray; x: number; y: number; w: number; h: number; c: number } | null {
+  const n = w * h, label = new Int32Array(n).fill(-1), stack = new Int32Array(n)
+  let best = -1, most = 0, id = 0
+  for (let s = 0; s < n; s++) {
+    if (alpha[s] < 128 || label[s] >= 0) continue
+    let top = 0, size = 0
+    stack[top++] = s; label[s] = id
+    while (top) {
+      const p = stack[--top], x = p % w; size++
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) if (q >= 0 && q < n && label[q] < 0 && alpha[q] >= 128) { label[q] = id; stack[top++] = q }
+    }
+    if (size > most) { most = size; best = id }
+    id++
+  }
+  if (best < 0) return null
+  const solid = new Uint8Array(n)
+  let x0 = w, y0 = h, x1 = 0, y1 = 0
+  for (let i = 0; i < n; i++) if (label[i] === best) { solid[i] = 1; const x = i % w, y = (i - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  const near = dilate(solid, w, h, 2), out = new Uint8ClampedArray(n)
+  for (let i = 0; i < n; i++) if (near[i] && (solid[i] || label[i] < 0)) out[i] = alpha[i]
+  const half = y0 + Math.max(1, Math.floor((y1 - y0 + 1) / 2))
+  let sum = 0, all = 0
+  for (let y = y0; y < half; y++) for (let x = x0; x <= x1; x++) { const a = out[y * w + x]; sum += a * (x + 0.5); all += a }
+  return { alpha: out, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, c: all ? sum / all : (x0 + x1 + 1) / 2 }
+}

@@ -12,7 +12,16 @@ export interface PhotoLook {
    *  how bright he is drawn (1 = as taken) and how wide the soft halo round him was cut (0 = a hard cut-out; kept so
    *  the dialog shows it again — the halo itself is in the saved file) */
   fg: { x: number; size: number; bright: number; soft: number; /** across a phone's photo band (computers use `x`) */ px: number }
+  who?: PhotoWho
 }
+
+/**
+ * Where the player stands in the background photo (2026-12-24): the photo's width over its height, his box and the middle of his
+ * body in % of the photo, and a small soft mask of him (a picture with transparency, ~1 KB). With it a page can light him, darken
+ * the rest and put him where its own layout has room (components/ui/Portrait). Worked out when the photo is saved; the photos
+ * already there have theirs in data/photoWho.json, by the photo's place in the bucket.
+ */
+export interface PhotoWho { r: number; x: number; y: number; w: number; h: number; c: number; m: string }
 
 export interface PlayerPhoto { bg?: string; fg?: string; look: PhotoLook }
 
@@ -25,13 +34,23 @@ export const LOOK_LIMITS = {
 const num = (v: unknown, [lo, hi]: readonly [number, number], fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback
 
+/** A stored `who` that can be drawn, else nothing: every number in range and a mask that is a small picture. */
+export function cleanWho(raw: unknown): PhotoWho | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const w = raw as Record<string, unknown>, ok = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
+  if (!ok(w.r, 0.2, 5) || !ok(w.x, 0, 100) || !ok(w.y, 0, 100) || !ok(w.w, 1, 100) || !ok(w.h, 1, 100) || !ok(w.c, 0, 100)) return undefined
+  if (typeof w.m !== 'string' || w.m.length > 40_000 || !/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(w.m)) return undefined
+  return { r: w.r, x: w.x, y: w.y, w: w.w, h: w.h, c: w.c, m: w.m }
+}
+
 /** A stored look made safe: anything missing or out of range falls back to the default. */
 export function cleanLook(raw: unknown): PhotoLook {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { bg?: Record<string, unknown>; fg?: Record<string, unknown> }
-  const bg = r.bg ?? {}, fg = r.fg ?? {}, d = DEFAULT_LOOK, L = LOOK_LIMITS
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { bg?: Record<string, unknown>; fg?: Record<string, unknown>; who?: unknown }
+  const bg = r.bg ?? {}, fg = r.fg ?? {}, d = DEFAULT_LOOK, L = LOOK_LIMITS, who = cleanWho(r.who)
   return {
     bg: { x: num(bg.x, L.bgX, d.bg.x), y: num(bg.y, L.bgY, d.bg.y), zoom: num(bg.zoom, L.zoom, d.bg.zoom), dim: num(bg.dim, L.dim, d.bg.dim) },
     fg: { x: num(fg.x, L.fgX, d.fg.x), size: num(fg.size, L.size, d.fg.size), bright: num(fg.bright, L.bright, d.fg.bright), soft: num(fg.soft, L.soft, d.fg.soft), px: num(fg.px, L.fgPx, d.fg.px) },
+    ...(who ? { who } : {}),
   }
 }
 

@@ -14,6 +14,13 @@
     "api/share.js": { "regions": ["hnd1"], "maxDuration": 10 },
     "api/gone.js": { "regions": ["hnd1"], "maxDuration": 5 }
   },
+  "images": {
+    "sizes": [480, 800, 1200, 1920],
+    "qualities": [74],
+    "formats": ["image/webp"],
+    "minimumCacheTTL": 2592000,
+    "remotePatterns": [{ "protocol": "https", "hostname": "^[a-z0-9-]+\\.supabase\\.co$", "pathname": "^/storage/v1/object/public/player-photos/.*$" }]
+  },
   "rewrites": [
     {
       "source": "/games/:game",
@@ -26,7 +33,7 @@
       "destination": "/api/share"
     },
     {
-      "source": "/((?!assets/).*)",
+      "source": "/((?!assets/|_vercel/).*)",
       "destination": "/index.html"
     },
     {

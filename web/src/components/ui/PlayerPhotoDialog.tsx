@@ -5,9 +5,9 @@ import { Button } from './Button'
 import { Tabs } from './Tabs'
 import { CutoutRefine } from './CutoutRefine'
 import { PlayerPhotoPlanes, type Slack } from './PlayerArt'
-import { canCutout, featherCut, removeBackground, type CutoutProgress } from '../../lib/cutout'
+import { canCutout, featherCut, removeBackground, whoOf, type CutoutProgress } from '../../lib/cutout'
 import { loadPhoto } from '../../lib/storyImage'
-import { cleanLook, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, photoPath, type PhotoLook, type PlayerPhoto } from '../../data/playerPhotos'
+import { cleanLook, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, photoPath, type PhotoLook, type PhotoWho, type PlayerPhoto } from '../../data/playerPhotos'
 import { deletePlayerPhotoRow, removePlayerPhotoFiles, savePlayerPhotoRow, uploadPlayerPhoto } from '../../data/supabase'
 import { refreshPlayerPhotos, usePlayerPhotos } from '../../hooks/usePlayerPhotos'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
@@ -34,6 +34,10 @@ async function pngUrl(src: HTMLCanvasElement | Photo): Promise<string> {
   return blob ? URL.createObjectURL(blob) : ''
 }
 
+const progressText = (p: CutoutProgress): string => (p.stage === 'download'
+  ? `下載去背工具 ${p.total ? Math.round((p.loaded / p.total) * 100) : Math.round(p.loaded / 1e6)}${p.total ? '%' : ' MB'}（約 55 MB，只有第一次要下載）`
+  : p.stage === 'prepare' ? '準備去背工具…' : '正在去背，大約要 10～30 秒…')
+
 /**
  * 球員卡照片 (管理者 only): a background photo and a front photo (cut out on this device, then 手動修邊 if needed), where
  * each sits, and a preview of the card as phones and computers will show it. 儲存 uploads the pictures (WebP) to the
@@ -51,6 +55,9 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
   const [slack, setSlack] = useState<Slack | null>(null)
   const [fgGone, setFgGone] = useState(false)
   const [cutting, setCutting] = useState<CutoutProgress | null>(null)
+  // where he stands in a new background photo (look.who): worked out as soon as it is picked, waited for on 儲存
+  const [finding, setFinding] = useState<CutoutProgress | null>(null)
+  const found = useRef<{ photo: Photo; who: Promise<PhotoWho | undefined> } | null>(null)
   const [refining, setRefining] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -64,7 +71,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
   // object addresses made here go when they are replaced or the dialog closes
   useEffect(() => () => { if (bg) URL.revokeObjectURL(bg.url) }, [bg])
   useEffect(() => () => { if (front?.url) URL.revokeObjectURL(front.url) }, [front])
-  useEffect(() => () => { run.current++ }, [])
+  useEffect(() => () => { run.current++; found.current = null }, [])
 
   const bgUrl = bg?.url ?? (bgGone ? undefined : saved?.bg)
   const fgUrl = front?.url ?? (fgGone ? undefined : saved?.fg)
@@ -78,7 +85,22 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
   const pickBg = async (file?: File) => {
     if (!file) return
     setError(null)
-    try { const photo = await loadPhoto(file); setBg({ photo, file, url: URL.createObjectURL(file) }); setBgGone(false) } catch (e) { setError(e instanceof Error ? e.message : '這張照片讀不出來') }
+    try { const photo = await loadPhoto(file); setBg({ photo, file, url: URL.createObjectURL(file) }); setBgGone(false); findWho(photo) } catch (e) { setError(e instanceof Error ? e.message : '這張照片讀不出來') }
+  }
+
+  /** Where the player stands in this photo (the pages light him and darken the rest). Not found, or a browser that cannot look: the
+   *  photo is shown as it is. */
+  const findWho = (photo: Photo) => {
+    const mine = () => found.current?.photo === photo
+    const look1 = async (): Promise<PhotoWho | undefined> => {
+      if (!canCutout()) return undefined
+      setFinding({ stage: 'prepare' })
+      try { const c = await removeBackground(photo, (p) => { if (mine()) setFinding(p) }); return whoOf(c.mask) } catch { return undefined } finally { if (mine()) setFinding(null) }
+    }
+    setLook((l) => ({ ...l, who: undefined }))
+    const who = look1()
+    found.current = { photo, who }
+    void who.then((w) => { if (mine()) setLook((l) => ({ ...l, who: w })) })
   }
 
   /** The front photo from a picture: one already cut out is used as it is, anything else is cut out here. */
@@ -128,7 +150,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
       if (bg) { const blob = await encodePhoto(bg.photo, 1920, 'image/jpeg', 0.82); const path = photoPath('bg', blob.type); await uploadPlayerPhoto(path, blob); uploaded.push(path); bgPath = path }
       if (front) { const blob = await encodePhoto(front.cut, 1400, 'image/png', 0.9); const path = photoPath('fg', blob.type); await uploadPlayerPhoto(path, blob); uploaded.push(path); fgPath = path }
       if (!bgPath && !fgPath) await deletePlayerPhotoRow(player)
-      else await savePlayerPhotoRow({ player, bg: bgPath, fg: fgPath, look })
+      else await savePlayerPhotoRow({ player, bg: bgPath, fg: fgPath, look: { ...look, who: !bgPath ? undefined : bg ? await found.current?.who : look.who } })
       const unused = [savedRow?.bg, savedRow?.fg].filter((p): p is string => !!p && p !== bgPath && p !== fgPath)
       await removePlayerPhotoFiles(unused)
       await refreshPlayerPhotos()
@@ -139,7 +161,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
     } finally { setBusy(false) }
   }
 
-  const cuttingText = !cutting ? '' : cutting.stage === 'download' ? `下載去背工具 ${cutting.total ? Math.round((cutting.loaded / cutting.total) * 100) : Math.round(cutting.loaded / 1e6)}${cutting.total ? '%' : ' MB'}（約 55 MB，只有第一次要下載）` : cutting.stage === 'prepare' ? '準備去背工具…' : '正在去背，大約要 10～30 秒…'
+  const cuttingText = !cutting ? '' : progressText(cutting)
   const L = LOOK_LIMITS
 
   return (
@@ -169,8 +191,9 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
             <input ref={bgFile} type="file" accept="image/*" className="sr-only" aria-label="選背景照片" onChange={(e) => { void pickBg(e.target.files?.[0]); e.target.value = '' }} />
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" icon={<ImagePlus />} onClick={() => bgFile.current?.click()}>{bgUrl ? '換一張' : '選照片'}</Button>
-              {bgUrl && <Button size="sm" variant="ghost" icon={<Trash2 />} onClick={() => { setBg(null); setBgGone(true) }}>拿掉</Button>}
+              {bgUrl && <Button size="sm" variant="ghost" icon={<Trash2 />} onClick={() => { found.current = null; setFinding(null); setBg(null); setBgGone(true) }}>拿掉</Button>}
             </div>
+            {finding && <p className="text-[11.5px] text-muted" role="status">正在找照片裡的球員{finding.stage === 'download' ? `：${progressText(finding)}` : '…'}</p>}
             {bgUrl && <>
               <Range label="左右" value={look.bg.x} min={L.bgX[0]} max={L.bgX[1]} step={1} onChange={(v) => setBgLook({ x: v })} />
               {slack && !slack.x && <p className="-mt-1.5 pl-10 text-[11.5px] text-muted">左右已經填滿，先放大才能移動</p>}

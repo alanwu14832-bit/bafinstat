@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useDataStore } from '../store/data'
-import { cleanLook, type PlayerPhoto } from '../data/playerPhotos'
+import { cleanLook, cleanWho, type PlayerPhoto } from '../data/playerPhotos'
 import { fetchPlayerPhotos, playerPhotoUrl, type PlayerPhotoRow } from '../data/supabase'
 
 /**
@@ -13,16 +13,19 @@ let loading: Promise<void> | null = null
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
-function toPhoto(r: PlayerPhotoRow): PlayerPhoto {
-  return { bg: r.bg ? playerPhotoUrl(r.bg) : undefined, fg: r.fg ? playerPhotoUrl(r.fg) : undefined, look: cleanLook(r.look) }
+function toPhoto(r: PlayerPhotoRow, whos: Record<string, unknown>): PlayerPhoto {
+  const look = cleanLook(r.look), who = r.bg ? look.who ?? cleanWho(whos[r.bg]) : undefined
+  return { bg: r.bg ? playerPhotoUrl(r.bg) : undefined, fg: r.fg ? playerPhotoUrl(r.fg) : undefined, look: { ...look, who } }
 }
+/** Where the players stand in the photos saved before that was worked out on saving (data/photoWho.json); fetched with the rows. */
+const oldWhos = () => import('../data/photoWho.json').then((m) => m.default as Record<string, unknown>, () => ({} as Record<string, unknown>))
 
 export function refreshPlayerPhotos(): Promise<void> {
   loading = (async () => {
     try {
-      const rows = await fetchPlayerPhotos()
+      const [rows, whos] = await Promise.all([fetchPlayerPhotos(), oldWhos()])
       const map = new Map((rows ?? []).filter((r) => r.bg || r.fg).map((r) => [r.player, r] as const))
-      state = { rows: map, photos: new Map([...map].map(([k, r]) => [k, toPhoto(r)])), missing: rows === null, loaded: true }
+      state = { rows: map, photos: new Map([...map].map(([k, r]) => [k, toPhoto(r, whos)])), missing: rows === null, loaded: true }
     } catch {
       state = { ...state, loaded: true }
     }
