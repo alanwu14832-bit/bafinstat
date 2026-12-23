@@ -102,3 +102,4 @@ const fe = after.base.fielding.filter((f) => f.gameId === G && f.e)
 cmp('守備紀錄的失誤', fe.map((f) => `${f.player} ${f.e}`).join('、') || '沒有', '沒有')
 cmp('錯誤訊息', errs.length, 0)
 console.log(bad ? `共 ${bad} 處不符` : `全部相符：5 項修改後，打者 ${Object.keys(BAT).length} 人 × ${batCols.length} 項、投手 2 人 × ${pitCols.length} 項、局分表、場地、守備失誤`)
+if (bad) process.exitCode = 1

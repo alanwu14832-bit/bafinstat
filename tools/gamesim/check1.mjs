@@ -28,3 +28,4 @@ cmp('局分表 我隊', line?.[1].trim().split('\t').join(' '), LINE.us)
 cmp('局分表 對手', line?.[2].trim().split('\t').join(' '), LINE.opp)
 cmp('紀錄時的提醒', s.notes.length, 0)
 console.log(bad ? `共 ${bad} 處不符` : `全部相符：打者 ${Object.keys(BAT).length} 人 × ${batCols.length} 項、投手 2 人 × ${pitCols.length} 項、局分表`)
+if (bad) process.exitCode = 1

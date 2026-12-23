@@ -231,7 +231,9 @@ function totalsVsSite(label, ds, loFile) {
   log(`✓ ${label} 總表與網站比對 ${cells} 格`)
 }
 if (lo) {
-  execFileSync(`${WEB}node_modules/.bin/esbuild`, [fileURLToPath(new URL('sitestats.ts', import.meta.url)), '--bundle', '--platform=node', '--format=esm', `--outfile=${S}/sitestats.mjs`, '--define:import.meta.env={"BASE_URL":"/"}', '--log-level=warning'])
+  // (the site's numbers with the settings the test build was made with: a 7-inning build against a 9-inning team reads every ERA off by 7/9)
+  const env = JSON.stringify({ BASE_URL: '/', ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('VITE_TEAM_'))) })
+  execFileSync(`${WEB}node_modules/.bin/esbuild`, [fileURLToPath(new URL('sitestats.ts', import.meta.url)), '--bundle', '--platform=node', '--format=esm', `--outfile=${S}/sitestats.mjs`, `--define:import.meta.env=${env}`, '--log-level=warning'])
   totalsVsSite('X7', dsA, lo)
   // the tie-break game: placed runners are no plate appearances in the 總表 either (打席 helper), their runs count
   if (existsSync(`${S}/game3-dataset.json`)) {
@@ -288,3 +290,4 @@ if (lo) {
 for (const p of [A, B, D, H]) if (p.errs.length) problem(`網頁錯誤：${p.errs.join(' / ')}`)
 await b.close()
 console.log(bad ? `共 ${bad} 個問題` : '全部通過')
+if (bad) process.exitCode = 1
