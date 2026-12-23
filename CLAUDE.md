@@ -19,6 +19,8 @@ A database change needs a migration in both repos, and the user must run it in b
   That filled up on 2026-12-05 (about 136 MB a deployment, 83 in a month), so: 網站版本 keeps 10 here (`KEEP` in web/scripts/archive-index.mjs; the
   Cloudflare sites keep 30), and a push that does not touch `web/` neither builds on Vercel (`ignoreCommand`: no change since
   `VERCEL_GIT_PREVIOUS_SHA`, else `HEAD^1`) nor saves a version (the 保存這一版 step checks `HEAD^1`).
+  A file under /assets/ that is not there is answered by `web/api/gone.js` (2026-12-23: 404, not to be kept): with the year-long rule for
+  /assets/ on it, a browser kept the 404 and never asked again once the site went back to that version. The Cloudflare sites' worker does the same.
 - `supabase/schema.sql` + `supabase/migrations/` — the database; the site keeps working (and warns) before a migration runs.
   `supabase/tests/run.sh` (also in auto-deploy) loads them into a plain Postgres and runs `permissions.sql`: add a check
   there for every new table, policy or function.
@@ -423,6 +425,9 @@ A database change needs a migration in both repos, and the user must run it in b
   made in the browser by 帳號管理's `PushKeysCard`; a score's Topic is its game, so a newer score replaces a waiting one).
   Checked with http_ece decrypting its output, a stand-in Supabase and push services, and Chromium (the worker shows a
   delivered push); a real phone was not tried (the session's Chromium has no push service).
+  The migration stops before changing anything where a `push_subscriptions` that is not ours (no `p256dh` column) already stands —
+  the 系隊's database holds one of unknown origin (found 2026-12-23, left alone) — and its message gives the line that renames
+  it; run over it, the file would have looked fine, left notifications dead and taken that table's grants (`taken` in tests/run.sh).
 - 總控台 (2026-12-11, the user: 「一站式監管的平台」, picked 「走 B，開新的私人 repo」; all three sites): the maintainer's private
   console (`alanwu14832-bit/stathq`, its own repo and notes) reads two things from each site, and nothing else here knows about it.
   (1) `/version.json`, written after every build by `web/scripts/version.mjs` (npm `postbuild`, after archive.mjs; never fails

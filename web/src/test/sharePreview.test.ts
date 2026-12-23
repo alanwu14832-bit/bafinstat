@@ -111,6 +111,15 @@ describe('the host sends chat apps there', () => {
       expect(re.test(LINE_BROWSER)).toBe(false)
     }
   })
+  // a missing file under /assets/ must not be kept for a year like the files that are there (worker/index.js does it on Cloudflare)
+  it.runIf(has('api/gone.js'))('Vercel: a file that is not there is a 404 nobody keeps', async () => {
+    const conf = JSON.parse(read('vercel.json')) as { rewrites: Array<{ source: string; destination: string }>; functions: Record<string, unknown> }
+    const at = (path: string) => conf.rewrites.filter((r) => !('has' in r)).find((r) => new RegExp(`^${r.source}$`).test(path))?.destination
+    expect([at('/assets/index-OLD.js'), at('/batting'), at('/v/9f/assets/x.js')]).toEqual(['/api/gone', '/index.html', '/index.html'])
+    expect(Object.keys(conf.functions).every((f) => has(f))).toBe(true)
+    const { GET, HEAD } = await import(/* @vite-ignore */ resolve(__dirname, '../..', 'api/gone.js')) as Record<string, () => Response>
+    for (const answer of [GET, HEAD]) { const r = answer(); expect([r.status, r.headers.get('Cache-Control')]).toEqual([404, 'no-store']) }
+  })
   it.runIf(has('worker/index.js'))('Cloudflare: the worker is switched on and can read the site\'s files', () => {
     const conf = read('wrangler.jsonc')
     expect(conf).toContain('"main": "worker/index.js"')

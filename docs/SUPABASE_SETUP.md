@@ -111,6 +111,8 @@ Gmail 一天最多寄約 500 封。函式只讓管理者用，而且只寄給帳
 沒設定前一切照舊，「比賽通知」會說還沒設定好。每個 Supabase 專案要各設定一次，三個網站各用各的金鑰。
 
 1. **建立資料表**：Supabase → SQL Editor → New query → 貼上 `supabase/migrations/2026-12-11_push.sql` 的全部內容 → Run。
+   如果跳出「這個資料庫已經有一張 push_subscriptions 表，但不是本站建的」，代表資料庫裡有別的程式留下的同名表，這時什麼都還沒改。
+   照訊息最後那一行先把它改名（資料都留著），再重新貼上整份執行。
 2. **建立送通知的函式**：Supabase → 左邊「Edge Functions」→「Deploy a new function」→「Via Editor」→
    函式名稱填 `send-push`（一定要這個名字）→ 把 repo 裡 `supabase/functions/send-push/index.ts` 的全部內容貼進去 →「Deploy function」。
 3. **產生推播金鑰**：用管理者帳號登入網站 →「帳號管理」→「推播金鑰」卡片 →「產生一組」。金鑰是在你的電腦上產生的，不會傳到網站。

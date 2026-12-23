@@ -11,7 +11,8 @@
     }
   },
   "functions": {
-    "api/share.js": { "regions": ["hnd1"], "maxDuration": 10 }
+    "api/share.js": { "regions": ["hnd1"], "maxDuration": 10 },
+    "api/gone.js": { "regions": ["hnd1"], "maxDuration": 5 }
   },
   "rewrites": [
     {
@@ -27,6 +28,10 @@
     {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/assets/(.*)",
+      "destination": "/api/gone"
     }
   ],
   "headers": [

@@ -7,6 +7,18 @@
 -- push_log 讓同一則通知（例如兩台裝置都在記同一場）只送一次。
 -- 沒執行前網站照常運作：「比賽通知」會說還沒設定好。
 
+-- 資料庫裡如果已經有一張同名、但不是本站建的表（沒有 p256dh 欄位），就停在這裡，什麼都不改：直接往下跑看起來會成功，
+-- 但沒有人能開啟通知，還會收掉那張表原本的權限。
+do $$
+begin
+  if to_regclass('public.push_subscriptions') is not null and not exists (
+    select 1 from pg_attribute where attrelid = to_regclass('public.push_subscriptions') and attname = 'p256dh' and not attisdropped
+  ) then
+    raise exception '先停下來，什麼都還沒改：這個資料庫已經有一張 push_subscriptions 表，但不是本站建的。'
+      using hint = '沒有別的程式在用它的話，先單獨執行這一行把它改名（資料都留著，之後也能改回來）：alter table public.push_subscriptions rename to push_subscriptions_old; 再重新執行整份檔案。';
+  end if;
+end $$;
+
 create table if not exists push_subscriptions (
   endpoint text primary key,
   p256dh text not null,
