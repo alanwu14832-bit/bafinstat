@@ -8,6 +8,7 @@ import { mayReload } from './lib/staleFiles'
 import { fetchHeroAhead } from './config/hero'
 import { ARCHIVE } from './config/archive'
 import { watchErrors } from './lib/siteErrors'
+import { isOurs } from './lib/serviceWorkers'
 
 // 網站錯誤次數: errors nothing else caught are counted for the console (lib/siteErrors; not in a saved copy or tests)
 watchErrors()
@@ -26,15 +27,12 @@ whenContentShown(() => {
   logo.src = teamAsset(TEAM.mark === 'mark.png' ? 'mark-s.png' : TEAM.mark)
 })
 
-// Service workers: the old practice-reminder one (it cached pages) is removed from anyone who still has it; the
-// 比賽推播通知 one (public/sw.js: notifications only, no cache) stays, and tells the database this device is still here.
-// A saved version under /v/<id>/ keeps none.
+// Service workers: the old practice-reminder one (it cached pages) is removed from anyone who still has it; the site's own
+// two stay (lib/serviceWorkers: 比賽推播通知, and 離線版 on a recorder's device), and the database hears that this device
+// is still here. A saved version under /v/<id>/ leaves them alone: opened once, it used to take the notifications with it.
 if ('serviceWorker' in navigator) {
   void navigator.serviceWorker.getRegistrations().then((rs) => {
-    for (const r of rs) {
-      const url = r.active?.scriptURL ?? r.installing?.scriptURL ?? r.waiting?.scriptURL ?? ''
-      if (ARCHIVE || !url.endsWith('/sw.js')) void r.unregister()
-    }
+    for (const r of rs) if (!isOurs(r)) void r.unregister()
     if (!ARCHIVE) whenContentShown(() => void import('./lib/push').then((m) => m.refreshPush()).catch(() => undefined))
   }).catch(() => undefined)
 }

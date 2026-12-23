@@ -51,6 +51,15 @@ node tools/gamesim/short8.mjs /tmp/out
 node tools/gamesim/live.mjs /tmp/out
 node tools/gamesim/ballfirst.mjs /tmp/out   # 先點擊球、網站判斷結果（練習模式；一安、內滾→雙殺、缺落點的提醒→外飛）
 ```
+
+`offline.mjs`（2026-12-23）自己一組：真的把網路切斷，走完一天。iPad 在家打開過一次 → 球場沒有網路、登入已過期，冷開網站、從賽程開始記、
+記到一半頁面被關掉再打開、結束比賽按「先存在這台」、接著記第二場 → 接回網路，第一場自己上傳、第二場照常結束，再逐項核對資料庫收到的東西；
+手機和電腦尺寸各走一次短的。資料庫和網站主機都是這台機器上的替身（`offline-net.mjs`），所以要另外打包一份連到它的網站：
+
+```bash
+cd web && node scripts/prebuild.mjs && VITE_SUPABASE_URL=http://localhost:5410 VITE_SUPABASE_ANON_KEY=anon npx vite build --outDir /tmp/offline-site --emptyOutDir
+node tools/gamesim/offline.mjs /tmp/offline-site /tmp/out   # 約 1 分鐘，說「全部相符」就是通過
+```
 其他腳本遇到這兩個問題一律按「不知道」（`answer.mjs`），不影響答案。
 `CHROMIUM=/path/to/chromium` 指定瀏覽器，`GAMESIM_URL` 指定網址。2026-10-08 第一次跑時找到：雙殺把 2 個出局算成 3 個、
 換投後的出局算給前一任投手、代守時同一次失誤算給兩個人、捕手妨礙沒算成失誤（都已修正）。

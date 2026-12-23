@@ -166,6 +166,18 @@ export function writeLocalRegistrations(list: Registration[]) {
 }
 
 // ---------------------------------------------------------------- cloud mode
+/** The cloud's lists as this device read them last: the recording page picks the lineup from them without a network too. */
+const KEPT_KEY = 'bafin.registrations.cloud.v1'
+export function readKeptRegistrations(): Registration[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(KEPT_KEY) ?? '[]')
+    return sortRegistrations((Array.isArray(raw) ? raw : []).map(parseRegistration).filter((r): r is Registration => !!r))
+  } catch { return [] }
+}
+export function keepRegistrations(list: Registration[]) {
+  try { localStorage.setItem(KEPT_KEY, JSON.stringify(list)) } catch { /* storage unavailable */ }
+}
+
 const fromRow = (r: RegistrationRow): Registration => parseRegistration({ season: Number(r.season), tournament: r.tournament, players: r.players ?? [], updatedAt: r.updated_at }) ?? { season: Number(r.season), tournament: r.tournament, players: [] }
 
 /** null when the table is missing (migration not run yet). */

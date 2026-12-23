@@ -9,6 +9,7 @@ import { ARCHIVE } from '../config/archive'
 import { TEAM, teamAsset } from '../config/team'
 import { supabase } from '../data/supabase'
 import { NO_NETWORK, isOffline } from './errorText'
+import { isOurs } from './serviceWorkers'
 
 export type PushTopic = 'start' | 'score' | 'end'
 export const PUSH_TOPICS: Array<{ key: PushTopic; label: string }> = [
@@ -83,7 +84,8 @@ export const PUSH_OFF_READER: Record<PushOff, string> = { missing: '通知還沒
 async function registration(): Promise<ServiceWorkerRegistration> {
   const url = `${import.meta.env.BASE_URL}${SW}`
   const have = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL)
-  const reg = have?.active?.scriptURL.endsWith(`/${SW}`) ? have : await navigator.serviceWorker.register(url, { scope: import.meta.env.BASE_URL })
+  // (a recorder's device has the one that also keeps 離線版: it shows notifications too, and stays)
+  const reg = have && isOurs(have) ? have : await navigator.serviceWorker.register(url, { scope: import.meta.env.BASE_URL })
   await navigator.serviceWorker.ready
   return reg
 }

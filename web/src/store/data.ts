@@ -13,11 +13,11 @@ import { generateDemo, mergeDatasets } from '../data/demo'
 import { SEED_DATASET } from '../data/seed'
 import { TEAM } from '../config/team'
 import { ARCHIVE } from '../config/archive'
-import { SPEEDS_COLUMN, claimEditor, cloudConfigured, currentUser, deleteCloudGame, fetchCanEditAlbums, fetchMyRole, type Role, END_TIME_COLUMN, fetchCloudDataset, fetchIsEditor, type EditorAccess, onAuthChange, OPP_HAND_COLUMN, OPP_PITCHER_COLUMN, pushCloudDataset, ERRORS_COLUMN, EVENTS_COLUMN, pushRoster, BATTING_ERRORS, OPP_BATS_COLUMN, PITCHING_RBI, PRIOR_PITCHERS_COLUMN, PITCHING_RUNNER, RUNNER_COLUMN, SAVE_GAMES_FN, SAVE_GAMES_UNSUPPORTED, subscribeCloudChanges, subscribeRegistrationChanges, updateGameDayRosters, updateGameHolds } from '../data/supabase'
+import { SPEEDS_COLUMN, claimEditor, cloudConfigured, currentUser, storedUser, deleteCloudGame, fetchCanEditAlbums, fetchMyRole, type Role, END_TIME_COLUMN, fetchCloudDataset, fetchIsEditor, type EditorAccess, onAuthChange, OPP_HAND_COLUMN, OPP_PITCHER_COLUMN, pushCloudDataset, ERRORS_COLUMN, EVENTS_COLUMN, pushRoster, BATTING_ERRORS, OPP_BATS_COLUMN, PITCHING_RBI, PRIOR_PITCHERS_COLUMN, PITCHING_RUNNER, RUNNER_COLUMN, SAVE_GAMES_FN, SAVE_GAMES_UNSUPPORTED, subscribeCloudChanges, subscribeRegistrationChanges, updateGameDayRosters, updateGameHolds } from '../data/supabase'
 import { applyRosterChange, renamesOf, validateRosterChange, type RosterChange } from '../data/roster'
 import { deleteCloudAlbum, loadCloudAlbums, readLocalAlbums, saveCloudAlbum, writeLocalAlbums, type AlbumLink } from '../data/albums'
 import {
-  applyRegistrationMoves, deleteCloudRegistration, loadCloudRegistrations, parseRegistration, readLocalRegistrations, registrationMoves, removeFromRegistrations, renameInRegistrations, saveCloudRegistration,
+  applyRegistrationMoves, deleteCloudRegistration, loadCloudRegistrations, parseRegistration, readLocalRegistrations, registrationMoves, keepRegistrations, readKeptRegistrations, removeFromRegistrations, renameInRegistrations, saveCloudRegistration,
   withoutRegistration, withRegistration, writeLocalRegistrations, REGISTRATIONS_UNSUPPORTED,
 } from '../data/registrations'
 import { DAY_ROSTER_UNSUPPORTED, ERRORS_UNSUPPORTED, EVENTS_UNSUPPORTED, RUNNER_UNSUPPORTED } from '../data/gameRoster'
@@ -79,6 +79,20 @@ function settleAccess(userId: string, asked: number, answer: { role: Role | null
   keepRole(userId, role)
   useDataStore.setState({ cloud: { ...c, isEditor: canWrite(role), role, access: role ? null : answer.access } })
   checkAlbumEditor(userId, role)
+}
+const enterQuick = (user: User) => useDataStore.setState({ cloud: { ...useDataStore.getState().cloud, user, isEditor: true, role: 'recorder', access: null } })
+/** The same for a 快速登入 account: 'ok' while its session is live; anything else and nobody is signed in — also where the
+ *  page started with it (2026-12-23), or an expired one would stay 紀錄員 on this device with every save refused. */
+async function askQuick(user: User) {
+  const asked = ++accessTick
+  const a = await claimEditor()
+  accessFailed = false
+  if (a === 'ok') { accessYes = ++accessTick; keepRole(user.id, 'recorder'); enterQuick(user); return }
+  // (an answer from before the password was accepted never takes it back)
+  if (asked < accessYes) return
+  keepRole(user.id, null)
+  const c = useDataStore.getState().cloud
+  if (c.user?.id === user.id) useDataStore.setState({ cloud: { ...c, user: null, isEditor: false, role: null, access: null } })
 }
 /** 可編輯相簿 (2026-12-05): a player or coach an admin ticked in 帳號管理 also adds and changes albums */
 function checkAlbumEditor(userId: string, role: Role | null) {
@@ -190,6 +204,11 @@ interface DataState {
 interface Persisted { base: Dataset; importedAt: string | null }
 
 const persisted = readJSON<Persisted>(DATA_KEY)
+/** Who is signed in on this device, when the database has said before what the account may do: the page opens with it, and
+ *  asks again meanwhile. Renewing a session takes a network: without one the recorder looked at a skeleton for 26
+ *  seconds and was then asked to sign in (2026-12-23). */
+const held = cloudConfigured && !ARCHIVE ? storedUser() : null
+const heldRole = held ? keptRole(held.id) : undefined
 // With a database the site starts empty and waits for it (2026-12-22: the two built-in games used to be shown first, as
 // if they were the season). Without one, BaFiN's site starts from its recorded games; any other team empty (VITE_TEAM_SEED=0).
 const STARTER = TEAM.seed && !cloudConfigured ? SEED_DATASET : EMPTY_DATASET
@@ -241,7 +260,8 @@ export const useDataStore = create<DataState>((set, get) => ({
   filters: DEFAULT_FILTERS,
   seasonFrom: '',
   params: { ...DEFAULT_PARAMS, ...(readJSON<Partial<StatParams>>(PARAMS_KEY) ?? {}) },
-  cloud: { configured: cloudConfigured, status: cloudConfigured ? 'loading' : 'off', error: null, user: null, lastSync: null, pushing: false, isEditor: false, role: null, authReady: !cloudConfigured || !!ARCHIVE },
+  cloud: { configured: cloudConfigured, status: cloudConfigured ? 'loading' : 'off', error: null, lastSync: cloudConfigured ? persisted?.importedAt ?? null : null, pushing: false,
+    user: heldRole ? held : null, isEditor: canWrite(heldRole), role: heldRole ?? null, authReady: !cloudConfigured || !!ARCHIVE || !!heldRole },
   setFilters: (patch) => set({ filters: { ...get().filters, ...patch } }),
   resetFilters: () => set({ filters: { ...DEFAULT_FILTERS, from: get().seasonFrom } }),
   setSeasonFrom: (from) => set({ seasonFrom: from }),
@@ -419,13 +439,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       // a 快速登入 account counts as signed in only once the database says it is a live quick session: while the
       // password is being checked, after a wrong one, or once it expired, the site shows the sign-in form
       if (c0.user?.id !== user.id) set({ cloud: { ...c0, user: null, isEditor: false, role: null, access: null } })
-      const enter = () => set({ cloud: { ...get().cloud, user, isEditor: true, role: 'recorder', access: null } })
-      void claimEditor().then((a) => {
-        accessFailed = false
-        if (a === 'ok') { keepRole(user.id, 'recorder'); enter() }
-        // (an answer from before the password was accepted never takes it back)
-        else if (get().cloud.user?.id !== user.id) keepRole(user.id, null)
-      }, () => { accessFailed = true; if (keptRole(user.id) && !get().cloud.user) enter() })
+      void askQuick(user).catch(() => { accessFailed = true; if (keptRole(user.id) && !get().cloud.user) enterQuick(user) })
       return
     }
     // the same account again (the screen came back, the session was renewed) keeps what is known of it
@@ -439,12 +453,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   recheckAccess: async () => {
     const user = get().cloud.user ?? (await currentUser())
     if (!user) return
-    if (user.is_anonymous) {
-      const a = await claimEditor()
-      accessFailed = false
-      if (a === 'ok') { keepRole(user.id, 'recorder'); set({ cloud: { ...get().cloud, user, isEditor: true, role: 'recorder', access: null } }) }
-      return
-    }
+    if (user.is_anonymous) { await askQuick(user); return }
     const asked = ++accessTick
     settleAccess(user.id, asked, await askAccess(user))
   },
@@ -487,7 +496,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
   dayRosterSupported: true,
   recordFields: ALL_RECORD_FIELDS,
-  registrations: cloudConfigured ? [] : readLocalRegistrations(),
+  registrations: cloudConfigured ? readKeptRegistrations() : readLocalRegistrations(),
   registrationsSupported: true,
   loadRegistrations: async () => {
     if (!cloudConfigured) { set({ registrations: readLocalRegistrations() }); return }
@@ -495,6 +504,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const list = await loadCloudRegistrations()
       if (list === null) { set({ registrationsSupported: false }); return }
       set({ registrations: list, registrationsSupported: true })
+      keepRegistrations(list)
       // live refresh only once the table is known to exist (see subscribeRegistrationChanges)
       if (!registrationsLive && typeof window !== 'undefined') { registrationsLive = true; subscribeRegistrationChanges(() => { void useDataStore.getState().loadRegistrations() }) }
     } catch { /* offline: keep what we have */ }

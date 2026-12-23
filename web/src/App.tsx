@@ -6,6 +6,9 @@ import { PageErrorBoundary } from './components/layout/PageErrorBoundary'
 import { RequireCoach, RequireLevel } from './components/layout/Gate'
 import { ARCHIVE } from './config/archive'
 import { useDataStore } from './store/data'
+import { useAccess } from './hooks/useAccess'
+import { hasDraft } from './record/draft'
+import { useWaiting } from './record/waitingList'
 import { markContentShown, whenContentShown } from './lib/contentShown'
 import { fetchAhead } from './lib/staleFiles'
 import { fetchEditor, fetchStory } from './components/ui/lazy'
@@ -112,9 +115,14 @@ export const ROUTER_BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '')
  */
 function RecordRoute() {
   const [params] = useSearchParams()
+  const access = useAccess()
   const practice = !ARCHIVE && params.get('practice') === '1'
+  // (a game in progress on this device, or one that waits there for a network, stays in sight when the sign-in has ended;
+  // nothing of it reaches the cloud until a 紀錄員 is signed in again)
+  const { games: waiting } = useWaiting()
+  const inPlay = !ARCHIVE && access.level < 2 && (hasDraft() || waiting.length > 0)
   const tryIt = <Link to="/record?practice=1" className="press inline-flex items-center h-10 px-5 rounded-full border border-border text-ink text-[14px] font-medium hover:bg-surface-2 transition-colors">先練習看看（不用登入、不會存檔）</Link>
-  return <RequireLevel level={2} title="紀錄比賽" open={practice} extra={tryIt}><RecordPage /></RequireLevel>
+  return <RequireLevel level={2} title="紀錄比賽" open={practice || inPlay} extra={tryIt}><RecordPage /></RequireLevel>
 }
 
 /** The site: every page inside the shell (sidebar, top bar, filters). */

@@ -19,13 +19,61 @@ export const cloudConfigured = !!(url && anon)
 
 /** how long a database request may go without an answer (the answer's own download is not counted) */
 const ANSWER_MS = 30_000
+/** and how long one try at renewing the sign-in */
+const RENEW_MS = 12_000
+
+/** Where the sign-in client keeps the session on this device: its own default, spelled out because it is read here too. */
+const AUTH_KEY = url ? `sb-${new URL(url).hostname.split('.')[0]}-auth-token` : ''
+/**
+ * The account signed in on this device, as the sign-in client keeps it. It is still there while the session cannot be
+ * renewed — it is good for an hour, and renewing it takes a network —, when the client itself answers "nobody"
+ * (2026-12-23: a recorder without a signal was locked out of 紀錄比賽 that way). Signing out, or a session the server
+ * refuses, removes it.
+ */
+export function storedUser(): User | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(AUTH_KEY) ?? 'null') as { refresh_token?: unknown; user?: User } | null
+    return s?.refresh_token && s.user?.id ? s.user : null
+  } catch { return null }
+}
+
+/** The session renewed now, if it can be. The client remembers a renewal that failed for a minute and answers every request
+ *  with it, also once the signal is back: that memory is dropped first. */
+async function renewedToken(): Promise<string | null> {
+  const auth = supabase().auth
+  Object.assign(auth, { lastRefreshFailure: null })
+  const { data } = await auth.getSession()
+  return data.session?.access_token ?? null
+}
+/**
+ * How the client's requests go out. Two things it does not do itself (2026-12-23):
+ * - renewing the session has a time limit too: every other request waits for it;
+ * - nothing is written as nobody. With no session to send, the client puts the site's public key on the request, so the
+ *   first saves after the signal came back reached the database as a reader's: refused, or answered "not on the list",
+ *   and the recorder's page closed in the middle of a game. Now the session is renewed first; when it cannot be, the
+ *   request fails the way it does without a network, and whoever sent it tries again later.
+ */
+async function send(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const to = input instanceof Request ? input.url : String(input), method = (init.method ?? 'GET').toUpperCase()
+  if (to.startsWith(`${url}/auth/`)) return fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(RENEW_MS) })
+  const headers = new Headers(init.headers), as = headers.get('Authorization')
+  if (method === 'GET' || method === 'HEAD' || (as && as !== `Bearer ${anon}`) || !storedUser()) return fetch(input, init)
+  // (the browser's own "no network" is sometimes wrong, so it is tried then too — for a moment: the client would go on
+  // trying for 25 seconds)
+  const token = await Promise.race([renewedToken(), givenUp(init.signal), ...(navigator.onLine === false ? [new Promise<null>((ok) => setTimeout(() => ok(null), 4000))] : [])])
+  if (!token) throw new TypeError('Failed to fetch')
+  headers.set('Authorization', `Bearer ${token}`)
+  return fetch(input, { ...init, headers })
+}
+/** null once the request itself has been given up (ANSWER_MS) */
+const givenUp = (signal?: AbortSignal | null) => new Promise<null>((ok) => { if (signal?.aborted) ok(null); else signal?.addEventListener('abort', () => ok(null), { once: true }) })
 
 let client: SupabaseClient | null = null
 export function supabase(): SupabaseClient {
   if (!cloudConfigured) throw new Error('Supabase 未設定（缺少 VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY）')
   // (`timeout`: a request that gets no answer at all is given up; at the edge of a signal one could hang for minutes, and
   // every later save of the game waited behind it)
-  if (!client) client = createClient(url!, anon!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }, db: { timeout: ANSWER_MS } })
+  if (!client) client = createClient(url!, anon!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: AUTH_KEY }, db: { timeout: ANSWER_MS }, global: { fetch: send } })
   return client
 }
 
@@ -195,6 +243,9 @@ export const ERRORS_COLUMN = 'errors'
 /** batting_pa.events / pitching_pa.events (runner moves between pitches), added with the play-events migration. */
 export const EVENTS_COLUMN = 'events'
 type PgError = { message: string; code?: string }
+/** The database refused (42501). Its words name the table or the function as well, and that is not "not there yet": a
+ *  refused save of the progress used to count as saved, a refused look at the list as 管理者 (2026-12-23). */
+const refused = (e: { code?: string } | null) => e?.code === '42501'
 /** Optional games columns a PostgREST error says are missing: PGRST204 "Could not find the 'day_roster' column of
  *  'games' in the schema cache", or 42703 "column games.day_roster does not exist". */
 export function missingGameColumns(e: PgError | null): string[] {
@@ -252,8 +303,12 @@ export function pushCloudDataset(ds: Dataset, mode: 'replace' | 'append' | 'upse
 async function pushNow(ds: Dataset, mode: 'replace' | 'append' | 'upsert'): Promise<{ games: number; skipped: number; dropped: string[] }> {
   const sb = supabase()
   const fail = (ctx: string, e: { message: string } | null) => { if (e) throw new Error(`${ctx}: ${e.message}`) }
-  if (ds.roster.length) {
-    const { error } = await sb.from('players').upsert(ds.roster.map(toPlayerRow), { onConflict: 'name' })
+  // (a game's save only adds the players of that game the cloud does not have: this device's list may be days old — a page
+  // opened without a network —, and used to put old numbers and positions, and players taken off the list, back)
+  const inGame = mode === 'upsert' ? new Set([...ds.batting.flatMap((p) => [p.batter, p.runner]), ...ds.pitching.map((p) => p.pitcher), ...ds.fielding.map((f) => f.player)]) : null
+  const roster = inGame ? ds.roster.filter((p) => inGame.has(p.name)) : ds.roster
+  if (roster.length) {
+    const { error } = await sb.from('players').upsert(roster.map(toPlayerRow), { onConflict: 'name', ...(inGame ? { ignoreDuplicates: true } : {}) })
     fail('球員名單', error)
   }
   let written = 0
@@ -382,14 +437,14 @@ export type EditorAccess = 'ok' | 'need_code' | 'bad_code' | 'expired' | 'locked
 export async function claimEditor(code?: string): Promise<EditorAccess | null> {
   const clean = code?.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
   const { data, error } = await supabase().rpc('claim_editor', { code: clean || null })
-  if (error) { if (error.code === 'PGRST202' || error.code === '42883' || /claim_editor/.test(error.message)) return null; throw new Error(error.message) }
+  if (error) { if (missingFn(error, 'claim_editor')) return null; throw new Error(error.message) }
   return data as EditorAccess
 }
 /** Before the security migration: is this signed-in email on the `editors` list? (true when there is no list at all) */
 export async function fetchIsEditor(email: string | undefined | null): Promise<boolean> {
   if (!email) return false
   const { data, error } = await supabase().from('editors').select('email').eq('email', email.toLowerCase()).limit(1)
-  if (error) { if (error.code === '42P01' || /editors/.test(error.message)) return true; throw new Error(error.message) }
+  if (error) { if (!refused(error) && (error.code === '42P01' || /editors/.test(error.message))) return true; throw new Error(error.message) }
   return (data ?? []).length > 0
 }
 
@@ -407,7 +462,7 @@ export async function listEditors(): Promise<Editor[]> {
   if (error) throw new Error(error.message)
   return (data ?? []) as Editor[]
 }
-const missingFn = (e: { code?: string; message: string }, fn: string) => e.code === 'PGRST202' || e.code === '42883' || e.message.includes(fn)
+const missingFn = (e: { code?: string; message: string }, fn: string) => !refused(e) && (e.code === 'PGRST202' || e.code === '42883' || e.message.includes(fn))
 /** Adds a recorder; returns the one-time 邀請碼 to hand over (null on a database without the security migration). */
 export async function addEditor(email: string, note: string): Promise<string | null> {
   const { data, error } = await supabase().rpc('add_editor', { p_email: email.trim().toLowerCase(), p_note: note.trim() || null })
@@ -477,7 +532,7 @@ export async function removeEditor(email: string) {
 
 // ---------------------------------------------------------------- live-scoring drafts (cross-device continuation)
 export interface CloudDraft<T = unknown> { game_id: string; state: T; updated_by: string | null; updated_at: string }
-const draftsMissing = (e: { message: string; code?: string } | null) => !!e && (e.code === '42P01' || /record_drafts/.test(e.message))
+const draftsMissing = (e: PgError | null) => !!e && !refused(e) && (e.code === '42P01' || /record_drafts/.test(e.message))
 /**
  * Put the in-progress state in the cloud. Silently a no-op when the table has not been created yet (false). With `seen`
  * (the time of the copy this device last wrote or loaded) only that copy is replaced: 'moved' = it is not there any
@@ -537,7 +592,7 @@ export async function deleteCloudGame(id: string) {
 // ---------------------------------------------------------------- auth
 export async function currentUser(): Promise<User | null> {
   const { data } = await supabase().auth.getSession()
-  return data.session?.user ?? null
+  return data.session?.user ?? storedUser()   // (it could not be renewed now: nobody signed out)
 }
 export async function signInWithPassword(email: string, password: string) {
   const { error } = await supabase().auth.signInWithPassword({ email, password })
@@ -559,16 +614,26 @@ export async function signUpWithPassword(email: string, password: string) {
   if (data.user && !data.user.identities?.length) throw new AccountExistsError()
   if (!data.session) throw new Error('帳號已建立，但需要先到信箱確認；請管理員到 Supabase 關閉「Confirm email」')
 }
+/** tells the site that nobody is signed in any more (onAuthChange) */
+let signedOutHere: () => void = () => undefined
+/** This device forgets the session by itself: without a network the client keeps one it cannot renew. */
+function forgetSession() {
+  try { localStorage.removeItem(AUTH_KEY) } catch { /* storage unavailable */ }
+  signedOutHere()
+}
 export async function signOut() {
+  if (navigator.onLine === false) return forgetSession()
   // a 快速登入 session ends with it (supabase/migrations/2026-10-10_quick_login.sql)
   const { data } = await supabase().auth.getSession()
   if (data.session?.user.is_anonymous) await supabase().rpc('quick_logout').then(() => undefined, () => undefined)
-  await supabase().auth.signOut()
+  // (this device only: signing out of a laptop used to end the iPad's sign-in too, in the middle of a game)
+  await supabase().auth.signOut({ scope: 'local' })
+  if (storedUser()) forgetSession()
 }
 
 // ---------------------------------------------------------------- 快速登入 (supabase/migrations/2026-10-10_quick_login.sql)
 const QUICK_SQL = '資料庫還沒有快速登入：請管理員在 Supabase 執行 supabase/migrations/2026-10-10_quick_login.sql'
-const quickMissing = (e: { code?: string; message: string }) => e.code === 'PGRST202' || e.code === '42883' || /quick_login/.test(e.message)
+const quickMissing = (e: PgError) => !refused(e) && (e.code === 'PGRST202' || e.code === '42883' || /quick_login/.test(e.message))
 /**
  * 快速登入: the shared password makes this device a recorder for some days, without an account of its own. The site
  * signs in anonymously (a throwaway account), and the database checks the password (it never comes to the site) and
@@ -617,7 +682,9 @@ export async function setOwnPassword(password: string) {
 /** Sign out every other device of this account (after taking it over with a 邀請碼). */
 export async function signOutOtherDevices() { await supabase().auth.signOut({ scope: 'others' }) }
 export function onAuthChange(cb: (user: User | null) => void) {
-  const { data } = supabase().auth.onAuthStateChange((_e, session) => cb(session?.user ?? null))
+  signedOutHere = () => cb(null)
+  // (no session, and it is still on this device: it could not be renewed now)
+  const { data } = supabase().auth.onAuthStateChange((_e, session) => cb(session?.user ?? storedUser()))
   return () => data.subscription.unsubscribe()
 }
 
@@ -645,7 +712,7 @@ export interface AlbumRow { id: string; game_id: string | null; title: string | 
 /** Returns null when the albums table does not exist yet. */
 export async function fetchAlbums(): Promise<AlbumRow[] | null> {
   const { data, error } = await supabase().from('albums').select('*').order('date', { ascending: false, nullsFirst: false }).limit(2000)
-  if (error) { if (error.code === '42P01' || /albums/.test(error.message)) return null; throw new Error(error.message) }
+  if (error) { if (!refused(error) && (error.code === '42P01' || /albums/.test(error.message))) return null; throw new Error(error.message) }
   return (data ?? []) as AlbumRow[]
 }
 export async function upsertAlbum(row: Omit<AlbumRow, 'created_at' | 'updated_at'> & { id?: string }): Promise<AlbumRow> {
@@ -661,7 +728,7 @@ export async function deleteAlbumRow(id: string) {
 // ---------------------------------------------------------------- 球員卡照片 (2026-12-05, data/playerPhotos.ts)
 export interface PlayerPhotoRow { player: string; bg: string | null; fg: string | null; look: unknown; updated_at: string }
 const PHOTO_BUCKET = 'player-photos'
-const photosMissing = (e: PgError | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /player_photos/.test(e.message))
+const photosMissing = (e: PgError | null) => !!e && !refused(e) && (e.code === '42P01' || e.code === 'PGRST205' || /player_photos/.test(e.message))
 const photosError = (e: { message: string }) => new Error(/row-level security|permission denied|Unauthorized|not authorized/i.test(e.message) ? '只有管理者可以改球員照片' : /player_photos|Bucket not found/i.test(e.message) ? '球員照片需要管理員先在 Supabase 執行 supabase/migrations/2026-12-05_player_photos.sql' : e.message)
 /** Returns null when the player_photos table does not exist yet (the migration has not been run). */
 export async function fetchPlayerPhotos(): Promise<PlayerPhotoRow[] | null> {
@@ -674,7 +741,9 @@ export function playerPhotoUrl(path: string): string {
   return supabase().storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl
 }
 export async function uploadPlayerPhoto(path: string, file: Blob): Promise<void> {
-  const { error } = await supabase().storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false })
+  // (a file picked from the device is read first: Safari can send an empty one from a page that a service worker looks after)
+  const whole = new Blob([await file.arrayBuffer()], { type: file.type })
+  const { error } = await supabase().storage.from(PHOTO_BUCKET).upload(path, whole, { contentType: file.type, cacheControl: '31536000', upsert: false })
   if (error) throw photosError(error)
 }
 export async function savePlayerPhotoRow(row: { player: string; bg: string | null; fg: string | null; look: unknown }): Promise<void> {
@@ -693,7 +762,7 @@ export async function removePlayerPhotoFiles(paths: string[]): Promise<void> {
 
 // ---------------------------------------------------------------- tournament registration lists (報名名單)
 export interface RegistrationRow { season: number; tournament: string; players: string[]; updated_by: string | null; updated_at: string }
-const registrationsMissing = (e: PgError | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /registrations/.test(e.message))
+const registrationsMissing = (e: PgError | null) => !!e && !refused(e) && (e.code === '42P01' || e.code === 'PGRST205' || /registrations/.test(e.message))
 const registrationsError = (e: PgError) => new Error(/row-level security/.test(e.message) ? '你的帳號不在紀錄員名單，不能修改資料' : registrationsMissing(e) ? '報名名單需要管理員先在 Supabase 執行 supabase/migrations/2026-09-26_rosters.sql' : e.message)
 /** Returns null when the registrations table does not exist yet (supabase/migrations/2026-09-26_rosters.sql not run). */
 export async function fetchRegistrations(): Promise<RegistrationRow[] | null> {

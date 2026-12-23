@@ -641,6 +641,24 @@ A database change needs a migration in both repos, and the user must run it in b
   限動 and 球員照片 from `components/ui/lazy.tsx` and every chart, `WinProbChart` too, from `components/charts/lazy.tsx`** (紀錄比賽 imports GameEditor
   itself: it must open without a signal). A game's page brings 106 KB of files instead of 313, 比賽 112 instead of 319 (gzip, beside the entry bundle).
   `loadCloud` keeps the same `base` object when the rows are the same, so a page in view is not worked out again every time the tab comes back.
+- 沒網路也打得開紀錄比賽 (2026-12-23, the user's pick; all three sites): **the devices of 紀錄員 and 管理者 keep a whole copy of the site**, readers none.
+  `web/offline/build.ts` (vite plugin, after every build) lists the built files, gives them a version, writes `dist/sw-offline.js` (= `public/sw.js`, the
+  notifications, + `offline/worker.js` with the list) and puts the version and the files 紀錄比賽 cannot open without into the page (`<meta name="bafin-copy">`).
+  The worker stores its page last (a copy that has it is whole), answers a page with the server's when that comes within 2.5 s — a newer version only with
+  those files in hand, 5 s in all —, else with the kept one, keeps the three versions before it (an open page still asks for its files), and leaves /v/, /api/
+  and addresses with a dot alone. `lib/offline.ts` registers it (`useKeepCopy` in AppShell). **Never unregister a worker to change what it does** (the
+  notifications go with the registration; `lib/serviceWorkers.isOurs` knows both files), **never leave sw-offline.js out of a build** (the off switch
+  `KEEP_COPY = false` writes one that takes the copies away), **never message the worker to ask it something** (a message while a newer one takes over leaves
+  that one waiting for good in Chromium: a page looks in `caches` itself).
+  Sign-in without a signal: `storedUser()` + the kept role open the page as the 紀錄員 at once; `send()` is the client's fetch: a write never goes out as
+  nobody (the session is renewed first, else it fails the way it does without a network); a refusal (42501) is never "the table is not there yet"; signing out
+  is for this device only. A game's save only adds that game's players the cloud does not have (this device's list may be days old).
+  結束比賽 without a network offers 「先存在這台」: the game goes to `record/waitingList` (`bafin.record.waiting.v1`), the page is free for the next one of the
+  day (its number stays taken), and `hooks/useSendWaiting` → `record/sendWaiting` sends it from any page once there is a network, with the recording page's
+  own check (`record/askCloud`): another device's copy waits for 處理, another game under its number gives it the next one. A sign-in that ends mid-game no
+  longer closes the page. `record/OfflineReady`: the setup screen's line on whether this device is ready — on an iPad Safari and the home-screen icon are two
+  places, each with its own copy, sign-in and data. `src/test/offlineWorker.test.ts`, `offlineSignIn.test.ts`, `waitingGames.test.tsx`;
+  `tools/gamesim/offline.mjs` plays a whole day with the network cut (rerun it after changes to the worker, the sign-in or the saving). A real iPad was not tried.
 
 ## Security (docs/SECURITY.md)
 - Writes are allowed only for the account bound to an `editors` row (`is_bound_editor()` checks `user_id = auth.uid()`;
