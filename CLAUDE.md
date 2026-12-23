@@ -659,16 +659,28 @@ A database change needs a migration in both repos, and the user must run it in b
   longer closes the page. `record/OfflineReady`: the setup screen's line on whether this device is ready — on an iPad Safari and the home-screen icon are two
   places, each with its own copy, sign-in and data.
   From the review of it (four agents, 25 findings, all fixed before it went live): rows in the cloud are this device's own only when it knows of a save of its
-  own (`landed`; an empty copy it once read is not one); two games are the same one from 12 comparable plate appearances on and 0.7 alike (`sameGame`: on the
-  three sites' records two whole different games are at most 0.47 alike). A game started from the 賽程 keeps its number whatever the entry says since
-  (`RecordState.planned`); any other takes the next one, and the note says which game has it. What would lose plate appearances that are on this device alone
-  says how many and asks (`onlyHere`). Two tabs share one progress: a page takes the kept one over, never writes its own over another game's (`adopt`, `inTheWay`).
+  own (`landed`; an empty copy it once read is not one, nor one with more rows, a 勝投 or an end time than the save whose answer got lost had); two games are
+  the same one from 12 comparable plate appearances on and 0.7 alike (`sameGame`: on the three sites' records two whole different games are at most 0.47
+  alike). A game started from the 賽程 keeps its number whatever the entry says since (`RecordState.planned`; `false` = typed in by hand); any other takes the
+  next one that nobody uses, and the note says which game has it. What would lose plate appearances that were never uploaded says how many and asks
+  (`onlyHere`). **A device keeps one progress, whichever tab records it**: before every
+  write and every save a page compares what stands on the device with the words it last wrote there (`followTab` in pages/Record): another tab's is taken over,
+  one finished, put aside or given up there is let go of (`bafin.record.gone.v1`), and only the tab that records sends to the cloud (`lent`).
   結束比賽's picks are kept beside the progress (`KeptFinish`); a waiting game opened again keeps them while the same side is ahead. The sender looks the game
   up again right before it saves, tries a refusal again after 2–10 minutes and keeps on taking the finished game's progress out of the cloud until that is
-  answered (`bafin.record.left.v1`). A dot on 紀錄 and a line on every other page (`layout/WaitingLine`) tell of a game that waits.
+  answered (`bafin.record.left.v1`; `clearProgress(id, seen, after)`: on that list before anything is waited for, off it once a save still on its way has
+  ended). A dot on 紀錄 and a line on every other page (`layout/WaitingLine`) tell of a game that waits.
   **賽程 entries are saved with `saveEntry` / `deleteEntry`** (the cloud is asked first: an old list on the device used to write an entry over a game recorded
-  since), 報名名單 and 編輯名單 are to read until the cloud has answered.
-  `src/test/offlineWorker.test.ts`, `offlineSignIn.test.ts`, `waitingGames.test.tsx`, `scheduleEntries.test.tsx`, `waitingLine.test.tsx`;
+  since; a new one is sent as `saveEntry(game, sent)`, `sent` = what its form has sent without an answer, so it is there once, and leaves out the number of a
+  game being recorded), 報名名單 and 編輯名單 are to read until the cloud has answered.
+  The worker falls back on any whole copy when its own is damaged or slow (`any`, each cache looked at by itself), and **every wait for the browser's store has
+  an end** (`within`, `promptly`): a damaged one can hang, and the browser holds every page of the site back until the worker's `activate` has ended — one
+  old copy that could not be deleted kept the whole site shut, network or not. A new worker is ready only 3 s after its copy is whole and asks to take over a
+  second time 3 s later: where it met the old one busy with the page just opened it waited, and the next opening hung (3 in 20 in a driven Chromium, none in
+  one with nothing attached). Live updates the browser refuses (`listen` in data/supabase) and the files of a page being left (`lib/staleFiles`: Safari calls
+  them failed, and the reload took the reader back) no longer decide what opens. Checked by a second review of the fixes (two agents) with random days: one
+  device, two devices, two windows, fixes typed in 修改資料 meanwhile.
+  `src/test/offlineWorker.test.ts`, `offlineCopy.test.ts`, `offlineSignIn.test.ts`, `waitingGames.test.tsx`, `scheduleEntries.test.tsx`, `waitingLine.test.tsx`;
   `tools/gamesim/offline.mjs` plays a whole day with the network cut (rerun it after changes to the worker, the sign-in or the saving). A real iPad was not tried.
 
 ## Security (docs/SECURITY.md)

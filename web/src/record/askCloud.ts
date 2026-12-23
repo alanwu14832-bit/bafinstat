@@ -16,12 +16,12 @@ import type { RecordState } from './model'
  */
 export interface StaleDraft {
   gameId: string; draftPAs: number; cloudPAs: number; why: 'more' | 'other' | 'ended'; head?: DraftHead | null
-  /** no plate appearance of this device's is known to have been in the cloud under that number: what is there may be
-   *  another game */
+  /** neither a plate appearance of this device's is known to have been in the cloud under that number, nor its progress: what
+   *  is there may be another game */
   fresh?: boolean
   /** `more`, and the progress in the cloud is this device's own: they were put in with 修改資料 while it was recording */
   own?: boolean
-  /** how many plate appearances are on this device alone: they go when its progress does */
+  /** how many plate appearances are on this device alone, never uploaded: they go when its progress does */
   onlyHere: number
   /** the opponent of the game that is there, when it reads another one */
   vs?: string
@@ -29,8 +29,8 @@ export interface StaleDraft {
 /** what to do with the cloud's copy. `another`: under this number it holds a game against someone else (two games of a
  *  day, started on devices that had not heard of each other). While one is being recorded there the recorder is asked: the
  *  opponent's name may only have been put right on that device, and this one's old progress would count every plate
- *  appearance twice (2026-12-23) */
-export interface CloudAnswer { stale: StaleDraft | null; another: boolean; head: DraftHead | null | undefined; now: CloudGame | null }
+ *  appearance twice (2026-12-23). `same`: most of what it holds went the way this one did */
+export interface CloudAnswer { stale: StaleDraft | null; another: boolean; same: boolean; head: DraftHead | null | undefined; now: CloudGame | null }
 
 /** Without a network the client goes on trying for 7 seconds, for 25 while the sign-in has run out: where the browser says
  *  there is none, 4 are enough to see whether it is wrong (it sometimes is). */
@@ -64,14 +64,17 @@ export async function askCloud(s: RecordState, rows: boolean, mine: { seen: () =
   const draftPAs = s.batting.length + s.pitching.length, cloudPAs = count(now)
   const was = mine.rows, there = now?.game
   // This device's own rows are in the cloud under that number: read back after a save, or like those of a save whose
-  // answer got lost. A check that was answered before a save that was not says nothing of the kind (2026-12-23: another
-  // recorder's finished game was written over by one that had waited for a network).
-  const landed = count(was?.known) > 0 || (cloudPAs > 0 && count(was?.lost) > 0 && cameFrom(now, was!.known, was!.lost) !== was!.known)
+  // answer got lost — with no more of them than it had, and no 勝投 or end time it did not have: those were never sent from
+  // here. A check that was answered before a save that was not says nothing of the kind (2026-12-23: another recorder's
+  // finished game was written over by one that had waited for a network).
+  const beyond = cloudPAs > count(was?.lost) || (['winningPitcher', 'losingPitcher', 'endTime'] as const).some((k) => there?.[k] && !was?.lost?.game?.[k])
+  const landed = count(was?.known) > 0 || (cloudPAs > 0 && !beyond && cameFrom(now, was!.known, was!.lost) !== was!.known)
   const fresh = !mine.seen() && !landed
   const differs = !!there && (there.opponent !== s.game.opponent || there.tournament !== s.game.tournament)
-  // (a schedule entry put there after this device last heard of the schedule is another game too)
   const same = !!now && sameGame(s, now)
-  const another = fresh && !head && differs && (cloudPAs > 0 ? !same : !!there!.status && !s.planned)
+  // (a schedule entry put there after this device last heard of the schedule is another game too — unless this progress is
+  // from before they carried the mark: it may have been started from that entry)
+  const another = fresh && !head && differs && (cloudPAs > 0 ? !same : !!there!.status && s.planned === false)
   // (a save whose answer got lost on the way is still this device's own)
   const ahead = cloudPAs > Math.max(draftPAs, count(was?.known), count(was?.lost))
   // (rows nobody here has written, and nobody is recording any more: finished on another device. A progress from before
@@ -87,9 +90,12 @@ export async function askCloud(s: RecordState, rows: boolean, mine: { seen: () =
     took = whose(head)
   }
   const why = took ?? (over ? 'ended' : more ? 'more' : null)
+  // (uploaded: what is there now, and what was there when this device last read it — another one may have put a result right
+  // since. A progress that was in the cloud itself, 接續 on this device, is of that game too)
+  const uploaded = Math.max(now && (landed || same || mine.seen()) ? alike(s, now) : 0, was?.known ? alike(s, was.known) : 0)
   const stale: StaleDraft | null = why && {
-    gameId: id, draftPAs, cloudPAs, why, head, fresh: !landed, own: why === 'more' && !!head && !fresh,
-    onlyHere: now && (landed || same) ? draftPAs - alike(s, now) : draftPAs, ...(differs ? { vs: there!.opponent } : {}),
+    gameId: id, draftPAs, cloudPAs, why, head, fresh: !landed && (!mine.seen() || differs), own: why === 'more' && !!head && !fresh,
+    onlyHere: draftPAs - uploaded, ...(differs ? { vs: there!.opponent } : {}),
   }
-  return { stale, another, head, now }
+  return { stale, another, same, head, now }
 }

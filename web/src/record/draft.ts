@@ -8,9 +8,20 @@ export const DRAFT_KEY = 'bafin.record.draft.v1'
 /** 練習紀錄's own progress, apart from the real one (the 即時比分 page only reads DRAFT_KEY, so it never shows a practice) */
 export const PRACTICE_KEY = 'bafin.record.practice.v1'
 export const hasDraft = (): boolean => { try { return localStorage.getItem(DRAFT_KEY) !== null } catch { return false } }
-export const readDraft = (key: string = DRAFT_KEY): RecordState | null => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as RecordState) : null } catch { return null } }
+/** The progress word for word: a page that last wrote or read other words sees by it that another tab has gone on since. */
+export const draftText = (key: string = DRAFT_KEY): string | null => { try { return localStorage.getItem(key) } catch { return null } }
+export const parseDraft = (text: string | null): RecordState | null => { try { return text ? (JSON.parse(text) as RecordState) : null } catch { return null } }
+export const readDraft = (key: string = DRAFT_KEY): RecordState | null => parseDraft(draftText(key))
 /** false when the browser refused to keep it (storage full or blocked): the page then says the progress is not on this device */
-export const writeDraft = (s: RecordState | null, key: string = DRAFT_KEY): boolean => { try { if (s) localStorage.setItem(key, JSON.stringify(s)); else { localStorage.removeItem(key); localStorage.removeItem(playKey(key)); localStorage.removeItem(finishKey(key)) } return true } catch { return false } }
+export const writeDraft = (s: RecordState | null, key: string = DRAFT_KEY): boolean => { try { if (s) { localStorage.setItem(key, JSON.stringify(s)); if (isGone(s)) keepGone(gone().filter((x) => x !== s.startedAt)) } else { localStorage.removeItem(key); localStorage.removeItem(playKey(key)); localStorage.removeItem(finishKey(key)) } return true } catch { return false } }
+
+/** The last few progresses taken off this device (the game finished, put aside or given up): the same game still open in
+ *  another tab is let go of there. One that comes back to the page is not among them any more. */
+const GONE_KEY = 'bafin.record.gone.v1'
+const gone = (): string[] => { try { const v = JSON.parse(localStorage.getItem(GONE_KEY) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
+const keepGone = (list: string[]) => { try { if (list.length) localStorage.setItem(GONE_KEY, JSON.stringify(list.slice(-10))); else localStorage.removeItem(GONE_KEY) } catch { /* the other tab asks, then */ } }
+export const isGone = (s: Pick<RecordState, 'startedAt'>): boolean => !!s.startedAt && gone().includes(s.startedAt)
+export const markGone = (s: Pick<RecordState, 'startedAt'>): void => { if (s.startedAt && !isGone(s)) keepGone([...gone(), s.startedAt]) }
 
 /**
  * The plate appearance being filled in and not sent yet (its result, the ball, the runners), kept next to the progress

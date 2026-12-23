@@ -49,12 +49,13 @@ import { useAccess } from '../hooks/useAccess'
 import { useSendWaiting } from '../hooks/useSendWaiting'
 import { useDataStore } from '../store/data'
 import { normalizeGameEdit } from '../data/edit'
-import { hasDraft, readDraft, writeDraft } from '../record/draft'
+import { hasDraft, isGone, markGone, readDraft, writeDraft } from '../record/draft'
 import { keepBase, setSeen } from '../record/oneDevice'
 import { commitPA, defaultPlan, newGame, toGameEdit } from '../record/model'
-import { rereadWaiting, waiting } from '../record/waitingList'
+import { putWaiting, rereadWaiting, waiting } from '../record/waitingList'
 import { answered } from './answered'
 
+Element.prototype.scrollIntoView ??= () => {}
 const G1 = 'G20261222-01', G2 = 'G20261222-02', T0 = '2026-12-22T05:00:00.000Z'
 const lineup = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬'].map((name, i) => ({ name, pos: ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'][i] }))
 const game = { id: G1, date: '2026-12-22', tournament: '聯賽', opponent: '政大', homeAway: '主' as const }
@@ -78,6 +79,8 @@ function Site() {
 const mount = () => render(<MemoryRouter initialEntries={['/record']}><Routes><Route path="/record" element={<Site />} /><Route path="/games" element={<p>比賽頁</p>} /></Routes></MemoryRouter>)
 const pass = async (ms: number) => { for (let left = ms; left > 0; left -= 250) await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(250, left)) }) }
 const open = async (s: RecordState) => { writeDraft(s); mount(); await pass(1500) }
+/** the game went on: as if it had been recorded on this page */
+const later = async (s: RecordState) => { writeDraft(s); await act(async () => { document.dispatchEvent(new Event('visibilitychange')) }); await pass(300) }
 const press = async (name: string | RegExp, i = 0) => { await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[i]) }); await pass(100) }
 const ball = () => fireEvent.click(screen.getByRole('button', { name: /^壞球/ }))
 const online = async () => { net.down = false; await act(async () => { window.dispatchEvent(new Event('online')) }); await pass(1000) }
@@ -273,6 +276,68 @@ describe('when the cloud has something else', () => {
     expect(screen.getByText('另一台裝置也有這場的紀錄，要你決定用哪一份')).toBeInTheDocument()
   })
 
+  it('nor when it holds the very plate appearances of the save that got no answer, and more: those were never sent from here', async () => {
+    net.hang = 'save'
+    await open(played(5))
+    net.down = true; net.hang = ''; for (const r of net.release.splice(0)) r()
+    await pass(1000)
+    // (the game went on without a network; the other recorder typed the speeds from the sixth on)
+    await later(played(14, '2026-12-22T06:30:00.000Z'))
+    await finish(); await aside(); await pass(500)
+    const theirs = rowsOf(played(14), { winningPitcher: '乙', endTime: '15:10' })
+    theirs.pitching.forEach((p, i) => { if (i > 4) p.speeds = [120 + i, 121 + i] })
+    cloud.games[G1] = copy(theirs); cloud.saves = []
+    await online(); await pass(5000)
+    expect(cloud.saves).toEqual([])
+    expect(inCloud(G1)).toEqual(theirs)
+    expect(screen.getByText('另一台裝置也有這場的紀錄，要你決定用哪一份')).toBeInTheDocument()
+  })
+
+  it('nor when somebody else finished it with no more than that save had', async () => {
+    net.hang = 'save'
+    await open(played(5))
+    net.down = true; net.hang = ''; for (const r of net.release.splice(0)) r()
+    await pass(1000)
+    await finish(); await aside(); await pass(500)
+    const theirs = rowsOf(played(5), { winningPitcher: '乙', endTime: '15:10' })
+    cloud.games[G1] = copy(theirs); cloud.saves = []
+    await online(); await pass(5000)
+    expect(cloud.saves).toEqual([])
+    expect(inCloud(G1)).toEqual(theirs)
+    expect(screen.getByText('另一台裝置也有這場的紀錄，要你決定用哪一份')).toBeInTheDocument()
+  })
+
+  it.each([0, 3])('the next number is that of a game another device is recording (%i plate appearances so far): this one gets the one after', async (n) => {
+    net.down = true
+    await open(played(4))
+    await finish(); await aside(); await pass(500)
+    cloud.games[G1] = rowsOf(played(2, T0, { opponent: '東吳' }), { losingPitcher: '甲' })
+    const theirs = { ...played(n, '2026-12-22T05:20:00.000Z', { id: G2, opponent: '清大' }), device: 'the-other-one' }
+    cloud.drafts[G2] = { at: '2026-12-22T05:20:01.000Z', by: '小華', state: copy(theirs) }
+    if (n) cloud.games[G2] = rowsOf(theirs)
+    await online(); await pass(1500)
+    expect(waiting().games).toEqual([])
+    expect(inCloud('G20261222-03')?.game).toMatchObject({ opponent: '政大', losingPitcher: '甲' })
+    expect(inCloud(G2)?.pitching ?? []).toHaveLength(n)
+    expect(Object.keys(cloud.drafts)).toEqual([G2])
+    expect(screen.getByText(/G20261222-01 已經是另一場（vs 東吳），這場改用 G20261222-03/)).toBeInTheDocument()
+  })
+
+  it('the next number holds this very game, kept by somebody else too: asked, not saved twice', async () => {
+    net.down = true
+    await open(played(14))
+    await finish(); await aside(); await pass(500)
+    cloud.games[G1] = rowsOf(played(2, T0, { opponent: '東吳' }), { losingPitcher: '甲' })
+    cloud.games[G2] = rowsOf(played(14, T0, { id: G2 }), { losingPitcher: '甲', endTime: '15:00' })
+    await online(); await pass(1500)
+    expect(Object.keys(cloud.games)).toEqual([G1, G2])
+    expect(screen.getByText('另一台裝置也有這場的紀錄，要你決定用哪一份')).toBeInTheDocument()
+    await press('處理'); await pass(1500)
+    expect(screen.getByText('這場已經在另一台裝置結束')).toBeInTheDocument()
+    expect(readDraft()?.game.id).toBe(G2)
+    expect(Object.keys(cloud.games)).toEqual([G1, G2])
+  })
+
   it('a field left empty in 結束比賽 takes nothing away: the 敗投 put in meanwhile stays', async () => {
     await open(played(4))
     net.down = true
@@ -393,6 +458,54 @@ describe('when the cloud has something else', () => {
   })
 })
 
+describe('a save of the progress still on its way when the game is finished', () => {
+  // (the page is closed before that save is answered, or given up on: up to half a minute)
+  const left = () => Object.keys(JSON.parse(localStorage.getItem('bafin.record.left.v1') ?? '{}') as object)
+  const closed = async () => {
+    expect(cloud.drafts[G1]).toBeDefined()
+    expect(left()).toEqual([G1])
+    cleanup(); rereadWaiting(); net.refuse = ''; net.hang = ''
+    mount(); await pass(1500)
+    expect(cloud.drafts).toEqual({})
+    // (what a closed page was waiting for goes with it; here the old one's request is still there: it fails)
+    net.down = true; for (const r of net.release.splice(0)) r()
+    await pass(500); net.down = false; await pass(35_000)
+    expect(left()).toEqual([])
+  }
+
+  it('the finished game does not go on reading 比賽進行中 when the page is closed right after', async () => {
+    await open(played(6))
+    net.hang = 'draft'; ball(); await pass(1500)
+    net.refuse = 'delete'
+    await finish(); await pass(9000)
+    expect(screen.getByText('比賽頁')).toBeInTheDocument()
+    await closed()
+  })
+
+  it('nor when that save goes in after its progress was taken out', async () => {
+    // (the very first save of a game: nothing says which copy it goes over, so it goes in whatever is there)
+    net.hang = 'draft'
+    await open(played(6))
+    await finish(); await pass(9000)
+    expect(screen.getByText('比賽頁')).toBeInTheDocument()
+    expect(left()).toEqual([G1])
+    net.hang = ''; for (const r of net.release.splice(0)) r()
+    await pass(1500)
+    expect(cloud.drafts).toEqual({})
+    expect(left()).toEqual([])
+  })
+
+  it('nor one that was put aside first', async () => {
+    await open(played(6))
+    net.hang = 'draft'; ball(); await pass(1500)
+    net.refuse = 'delete'
+    await finish(); await pass(5500)   // (結束比賽 waits for that save; it may be put aside from the fifth second on)
+    await aside(); await pass(3000)
+    expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+    await closed()
+  })
+})
+
 describe('a game that waits', () => {
   it('opens again to go on with it: what 結束比賽 was told is still there', async () => {
     net.down = true
@@ -420,6 +533,58 @@ describe('a game that waits', () => {
     expect(waiting().games).toEqual([])
     expect(inCloud(G1)?.game?.losingPitcher).toBeUndefined()   // (not finished: it is being gone on with)
     expect((cloud.drafts[G1].state as RecordState).pitches).toEqual(['B'])
+  })
+
+  it('is not offered as one in progress on another device', async () => {
+    await open(played(6))
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) }); await pass(500)   // (the list of those is read)
+    net.down = true
+    await finish(); await aside(); await pass(500)
+    expect(screen.getByText('還沒上傳的比賽')).toBeInTheDocument()
+    expect(screen.queryByText('雲端有進行中的比賽')).toBeNull()
+    expect(screen.queryByRole('button', { name: '接續' })).toBeNull()
+    // (nor once it was sent, the page still open: its progress is no longer there)
+    await online(); await pass(5000)
+    expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+    expect(cloud.drafts).toEqual({})
+    expect(screen.queryByText('雲端有進行中的比賽')).toBeNull()
+  })
+
+  it('opened again at home for a forgotten batter: the game still ended when it did', async () => {
+    const hhmm = (at: string) => new Date(at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })
+    const times = () => [...sheet().querySelectorAll('input')].map((i) => i.value)
+    const FIRST = '2026-12-22T05:00:00.000Z', LAST = '2026-12-22T07:20:00.000Z'
+    vi.setSystemTime(new Date('2026-12-22T07:25:00.000Z'))
+    net.down = true
+    await open({ ...played(9, LAST), startedAt: FIRST, firstPitchAt: FIRST, lastPlayAt: LAST })
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    expect(times()).toEqual([hhmm(FIRST), hhmm(LAST)])
+    // (the umpire's last call was a quarter of an hour later)
+    const END = hhmm('2026-12-22T07:35:00.000Z')
+    fireEvent.change([...sheet().querySelectorAll('input')][1], { target: { value: END } })
+    await press('再想想'); await pass(1000)
+    await finish(); await aside(); await pass(500)
+    vi.setSystemTime(new Date('2026-12-22T10:30:00.000Z'))
+    await press('打開'); await pass(300)
+    for (const name of [/^好球・未揮/, /^揮空/, /^揮空/, /^送出/]) await press(name)
+    expect(readDraft()?.pitching).toHaveLength(10)
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    expect(times()).toEqual([hhmm(FIRST), END])
+  })
+
+  it('opened again and played on, the rain over: it ended when that did', async () => {
+    const hhmm = (at: string) => new Date(at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })
+    const FIRST = '2026-12-22T05:00:00.000Z', RAIN = '2026-12-22T06:10:00.000Z', LAST = '2026-12-22T07:20:00.000Z'
+    vi.setSystemTime(new Date('2026-12-22T06:12:00.000Z'))
+    net.down = true
+    await open({ ...played(9, RAIN), startedAt: FIRST, firstPitchAt: FIRST, lastPlayAt: RAIN })
+    await finish(); await aside(); await pass(500)
+    vi.setSystemTime(new Date('2026-12-22T07:25:00.000Z'))
+    await press('打開'); await pass(300)
+    await later({ ...played(12, LAST), startedAt: FIRST, firstPitchAt: FIRST, lastPlayAt: LAST })
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    expect([...sheet().querySelectorAll('input')].map((i) => i.value)).toEqual([hhmm(FIRST), hhmm(LAST)])
+    expect((within(sheet()).getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('甲')
   })
 
   const reopened = async (then: RecordState) => {
@@ -527,6 +692,132 @@ describe('two tabs of one device', () => {
     expect(inCloud(G2)?.pitching).toHaveLength(2)
   })
 
+  // (2026-12-23, second review: tab A shows the second game; tab B puts it aside and opens the first one again. Back in A,
+  // one ball wrote the second over the first, and B went on with the second too: the first was nowhere any more)
+  const second = (n: number, at = '2026-12-22T07:00:00.000Z') => ({ ...played(n, at, { id: G2, opponent: '清大' }), startedAt: '2026-12-22T06:30:00.000Z' })
+  const reopened = 'the first game, opened again in the other tab'
+  it(`a page left on the second game goes on with ${reopened}, though that one was changed last hours ago`, async () => {
+    await open(second(3))
+    writeDraft(played(6))
+    await back()
+    expect(screen.getByText('這台裝置的另一個分頁正在記 12/22 vs 政大，這裡跟著換過來。')).toBeInTheDocument()
+    ball(); await pass(1500)
+    expect(readDraft()).toMatchObject({ pitches: ['B'], game: { id: G1, opponent: '政大' } })
+    expect(readDraft()?.pitching).toHaveLength(6)
+    expect(inCloud(G1)?.pitching).toHaveLength(6)
+  })
+
+  it(`tapped before it has noticed, it writes nothing over ${reopened}`, async () => {
+    net.down = true
+    await open(second(3))
+    writeDraft(played(6))
+    ball(); await pass(1500)
+    expect(readDraft()).toMatchObject({ pitches: [], game: { id: G1 } })
+    expect(readDraft()?.pitching).toHaveLength(6)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('政大')
+    // … nor does a 結束比賽 pressed on the old page take it off the device
+    writeDraft(second(3)); fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    await act(async () => { fireEvent.click(within(sheet()).getByRole('button', { name: /儲存並結束/ })) }); await pass(500)
+    expect(readDraft()).toMatchObject({ game: { id: G2 } })
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('清大')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  /** the first game, begun once */
+  const first = (n: number, at?: string) => ({ ...played(n, at), startedAt: T0 })
+  /** the other tab, in a window beside this one: this page hears of what it writes */
+  const beside = async (s: RecordState | null) => { writeDraft(s); await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'bafin.record.draft.v1' })) }); await pass(100) }
+  const comeBack = async () => { await act(async () => { window.dispatchEvent(new Event('focus')) }); await pass(100) }
+
+  it('a page beside it (two windows on an iPad) follows as it is recorded, a 復原 too', async () => {
+    await open(first(4, '2026-12-22T05:05:00.000Z'))
+    await beside({ ...first(4, '2026-12-22T05:06:00.000Z'), pitches: ['B', 'B'] })
+    ball(); await pass(100)
+    expect(readDraft()?.pitches).toEqual(['B', 'B', 'B'])
+    await beside(first(3))   // (the state 復原 goes back to is an older one)
+    ball(); await pass(100)
+    expect(readDraft()).toMatchObject({ pitches: ['B'] })
+    expect(readDraft()?.pitching).toHaveLength(3)
+  })
+
+  it('and leaves the sending to the one that records, until the recorder comes to it', async () => {
+    await open(first(4))
+    cloud.saves = []; const was = cloud.drafts[G1].at
+    await beside(first(5, '2026-12-22T05:09:00.000Z'))
+    await pass(20_000)
+    expect(screen.getByText('這場正在另一個分頁紀錄')).toBeInTheDocument()
+    expect(cloud.saves).toEqual([]); expect(cloud.drafts[G1].at).toBe(was)
+    await comeBack(); await pass(1500)
+    expect(inCloud(G1)?.pitching).toHaveLength(5)
+    expect(screen.getByText(/^已同步到雲端/)).toBeInTheDocument()
+  })
+
+  it('a play half filled in stays with the game it was opened on', async () => {
+    await open(second(3))
+    ball(); fireEvent.click(screen.getAllByRole('button', { name: /^擊進場內/ })[0]); await pass(100)
+    fireEvent.click(screen.getAllByRole('button', { name: '一安' })[0]); await pass(100)
+    expect(screen.getByRole('button', { name: /^送出/ })).toBeInTheDocument()
+    writeDraft(played(6))
+    await back()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('政大')
+    expect(screen.queryByRole('button', { name: /^送出/ })).toBeNull()
+  })
+
+  it.each(['put aside', 'finished'])('a game %s in the other tab leaves this one, and nothing of it is written any more', async (how) => {
+    const s = played(4)
+    await open(s)
+    ball(); await pass(300)
+    const last = readDraft()!
+    cloud.saves = []
+    // (the other tab: it has the rows with the 敗投 in the cloud, and the progress out of it — this page's next save is due)
+    if (how === 'finished') cloud.games[G1] = rowsOf(last, { losingPitcher: '甲' })
+    else putWaiting({ at: '2026-12-22T07:00:00.000Z', state: last, finish: { w: '', l: '甲', sv: '', holds: [], start: '', end: '', live: false }, seen: null, rows: null })
+    delete cloud.drafts[G1]
+    markGone(last); writeDraft(null)
+    if (how === 'put aside') net.down = true
+    await pass(5000)
+    expect(cloud.drafts).toEqual({}); expect(cloud.saves).toEqual([])
+    expect(screen.getByRole('button', { name: '開始紀錄' })).toBeInTheDocument()
+    expect(waiting().games).toHaveLength(how === 'finished' ? 0 : 1)
+    expect(readDraft()).toBeNull()
+    if (how === 'finished') expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+  })
+
+  it('a progress that is gone from the device for no such reason stays on the page, and is written there again', async () => {
+    net.down = true
+    await open(played(4))
+    localStorage.removeItem('bafin.record.draft.v1')
+    await back()
+    ball(); await pass(300)
+    expect(readDraft()?.pitching).toHaveLength(4)
+    expect(readDraft()?.pitches).toEqual(['B'])
+  })
+
+  it('a game opened again is no longer among those that are gone', async () => {
+    net.down = true
+    await open(first(4))
+    await finish(); await aside(); await pass(500)
+    expect(isGone(first(4))).toBe(true)
+    await press('打開'); await pass(300)
+    expect(isGone(first(4))).toBe(false)
+  })
+
+  it('a game this device had no room for is only on that page: it stays there, and is not written over another one', async () => {
+    net.down = true
+    await open(played(4))
+    const real = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) { if (k === 'bafin.record.draft.v1') throw new DOMException('full', 'QuotaExceededError'); real.call(this, k, v) })
+    ball(); await pass(300)
+    vi.mocked(Storage.prototype.setItem).mockRestore()
+    writeDraft(second(3))
+    await back()
+    ball(); await pass(300)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('政大')
+    expect(readDraft()).toMatchObject({ pitches: [], game: { id: G2 } })
+    await online(); await pass(1500)
+    expect((cloud.drafts[G1]?.state as RecordState | undefined)?.pitches).toEqual(['B', 'B'])
+  })
+
   it('a waiting game is not opened over it: it stays where it is, and the page says which one is being recorded', async () => {
     net.down = true
     await open(played(4))
@@ -615,6 +906,35 @@ describe('the recorder is asked before anything that is on this device alone goe
     await press('接續另一台的紀錄'); await pass(500)
     expect(asked).toEqual([])
     expect(readDraft()?.pitching).toHaveLength(6)
+  })
+})
+
+describe('接續 on a second device while the first one goes on', () => {
+  const there = (n: number, minute: string) => {
+    const s = { ...played(n, `2026-12-22T05:${minute}:00.000Z`), device: 'the-other-one' }
+    cloud.drafts[G1] = { at: `2026-12-22T05:${minute}:01.000Z`, by: '小華', state: copy(s) }; cloud.games[G1] = rowsOf(s)
+  }
+  it.each([[6, 8], [20, 23]])('the list was read at %i plate appearances, the game is at %i: nothing is only here, and it is no other game', async (had, has) => {
+    there(had, '05'); mount(); await pass(1500)
+    there(has, '09')
+    await press('接續'); await pass(2500)
+    expect(screen.getByText('另一台裝置接著記了這場')).toBeInTheDocument()
+    expect(screen.queryByText(/還沒上傳/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '這是另一場，兩場都留' })).toBeNull()
+    await press('接續另一台的紀錄'); await pass(500)
+    expect(asked).toEqual([])
+    expect(readDraft()?.pitching).toHaveLength(has)
+  })
+
+  it('a result put right there since: what this device had uploaded was uploaded', async () => {
+    await open(played(10))
+    const s = copy(cloud.drafts[G1].state as RecordState)
+    s.pitching[2].result = '失誤'
+    const theirs = { ...s, device: 'the-other-one', updatedAt: '2026-12-22T05:20:00.000Z' }
+    cloud.drafts[G1] = { at: '2026-12-22T05:20:01.000Z', by: '小華', state: theirs }; cloud.games[G1] = rowsOf(theirs)
+    ball(); await pass(2500)
+    expect(screen.getByText('另一台裝置接著記了這場')).toBeInTheDocument()
+    expect(screen.queryByText(/還沒上傳/)).toBeNull()
   })
 })
 

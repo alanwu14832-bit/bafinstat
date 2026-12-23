@@ -48,8 +48,14 @@ export function listCopy(dir: string, code: string): OfflineCopy {
 }
 
 const GONE = `
-// 離線版 is switched off (offline/build.ts): the kept copies go, and every page and file comes from the server
-self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((names) => Promise.all(names.filter((k) => k.startsWith('offline-')).map((k) => caches.delete(k))))))
+// 離線版 is switched off (offline/build.ts): the kept copies go, and every page and file comes from the server. (Nothing waits
+// here for a store that gives no answer, and it takes over in a quiet moment: offline/worker.js says why.)
+const goodbye = async () => Promise.all((await caches.keys()).filter((k) => k.startsWith('offline-')).map((k) => caches.delete(k)))
+self.addEventListener('install', (e) => e.waitUntil((async () => {
+  if (self.registration.active) await new Promise((r) => { setTimeout(r, 3000) })
+  setTimeout(() => void self.skipWaiting(), 3000)
+})()))
+self.addEventListener('activate', (e) => e.waitUntil(Promise.race([goodbye().catch(() => undefined), new Promise((r) => { setTimeout(r, 2500) })])))
 `
 
 /** Write the worker into the finished site, and the version into its page. */

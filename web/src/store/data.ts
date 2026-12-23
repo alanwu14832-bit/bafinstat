@@ -14,12 +14,12 @@ import { nextGameId } from '../data/gameIds'
 import { SEED_DATASET } from '../data/seed'
 import { TEAM } from '../config/team'
 import { ARCHIVE } from '../config/archive'
-import { SPEEDS_COLUMN, claimEditor, cloudConfigured, currentUser, storedUser, deleteCloudGame, fetchCanEditAlbums, fetchMyRole, type Role, END_TIME_COLUMN, fetchCloudDataset, fetchCloudGame, fetchIsEditor, type EditorAccess, onAuthChange, OPP_HAND_COLUMN, OPP_PITCHER_COLUMN, pushCloudDataset, ERRORS_COLUMN, EVENTS_COLUMN, pushRoster, BATTING_ERRORS, OPP_BATS_COLUMN, PITCHING_RBI, PRIOR_PITCHERS_COLUMN, PITCHING_RUNNER, RUNNER_COLUMN, SAVE_GAMES_FN, SAVE_GAMES_UNSUPPORTED, subscribeCloudChanges, subscribeRegistrationChanges, updateGameDayRosters, updateGameHolds } from '../data/supabase'
+import { SPEEDS_COLUMN, claimEditor, cloudConfigured, currentUser, storedUser, deleteCloudGame, fetchCanEditAlbums, fetchMyRole, type Role, END_TIME_COLUMN, fetchCloudDataset, fetchCloudGame, fetchDraftHead, fetchIsEditor, type EditorAccess, onAuthChange, OPP_HAND_COLUMN, OPP_PITCHER_COLUMN, pushCloudDataset, ERRORS_COLUMN, EVENTS_COLUMN, pushRoster, BATTING_ERRORS, OPP_BATS_COLUMN, PITCHING_RBI, PRIOR_PITCHERS_COLUMN, PITCHING_RUNNER, RUNNER_COLUMN, SAVE_GAMES_FN, SAVE_GAMES_UNSUPPORTED, subscribeCloudChanges, subscribeRegistrationChanges, updateGameDayRosters, updateGameHolds } from '../data/supabase'
 import { applyRosterChange, renamesOf, validateRosterChange, type RosterChange } from '../data/roster'
 import { deleteCloudAlbum, loadCloudAlbums, readLocalAlbums, saveCloudAlbum, writeLocalAlbums, type AlbumLink } from '../data/albums'
 import {
   applyRegistrationMoves, deleteCloudRegistration, loadCloudRegistrations, parseRegistration, readLocalRegistrations, registrationMoves, keepRegistrations, readKeptRegistrations, removeFromRegistrations, renameInRegistrations, saveCloudRegistration,
-  withoutRegistration, withRegistration, writeLocalRegistrations, REGISTRATIONS_UNSUPPORTED,
+  seasonOf, withoutRegistration, withRegistration, writeLocalRegistrations, REGISTRATIONS_UNSUPPORTED,
 } from '../data/registrations'
 import { DAY_ROSTER_UNSUPPORTED, ERRORS_UNSUPPORTED, EVENTS_UNSUPPORTED, RUNNER_UNSUPPORTED } from '../data/gameRoster'
 import { applyGameEdit, normalizeGameEdit, removeGame, type GameEdit } from '../data/edit'
@@ -166,9 +166,10 @@ interface DataState {
   saveGame: (edit: GameEdit) => Promise<GameWarning[]>
   deleteGame: (id: string) => Promise<void>
   /** An entry of the 賽程, saved or taken out. Written the way a game is, it takes away the plate appearances the game has
-   *  got since — another device recorded it, and the list on this one is an old one —: the cloud is asked first. A new
-   *  one never goes over a game that has its number already. */
-  saveEntry: (game: Game) => Promise<void>
+   *  got since — another device recorded it, and the list on this one is an old one —: the cloud is asked first.
+   *  `sent`: a new one, whose number is found here. It never goes over a game that has the number already; the form
+   *  keeps in it what it has sent without an answer, so pressed again on a poor line the entry is there once. */
+  saveEntry: (game: Game, sent?: Game[]) => Promise<void>
   deleteEntry: (id: string) => Promise<void>
   /** Add / edit / rename / remove players (renames follow through to every record). */
   saveRoster: (change: RosterChange) => Promise<void>
@@ -245,15 +246,19 @@ async function onlyPlanned(id: string): Promise<void> {
   await useDataStore.getState().loadCloud()
   throw new Error('這場已經有比賽紀錄了，賽程沒有改')
 }
+const sameEntry = (a: Game, b: Game) => (['date', 'time', 'opponent', 'tournament', 'homeAway', 'status'] as const).every((k) => (a[k] ?? '') === (b[k] ?? ''))
 let registrationsLive = false
 /** Renaming a tournament renames its 報名名單 (data/registrations registrationMoves): `before` / `after` are the games
  *  around a save. Never fails the save that triggered it: what could not be moved comes back as a warning. */
 async function followTournamentRenames(before: Game[], after: Game[]): Promise<GameWarning[]> {
-  let moves = registrationMoves(useDataStore.getState().registrations, before, after)
+  // (this device's own copy may be days old — a page opened without a network —, or there is none: until the lists are
+  // read every 杯賽 may have one, and they are asked for before anything is moved)
+  const read = useDataStore.getState().registrationsRead
+  const lists = read ? useDataStore.getState().registrations : before.map((g) => ({ season: seasonOf(g.date), tournament: g.tournament, players: [] }))
+  let moves = registrationMoves(lists, before, after)
   if (!moves.length) return []
   try {
-    // (this device's own copy may be days old — a page opened without a network —: a list is never moved out of that)
-    if (!useDataStore.getState().registrationsRead) moves = registrationMoves(await loadCloudRegistrations() ?? [], before, after)
+    if (!read) moves = registrationMoves(await loadCloudRegistrations() ?? [], before, after)
     const { cloud, registrations, registrationsSupported } = useDataStore.getState()
     if (!moves.length) return []
     if (cloud.configured) {
@@ -405,21 +410,30 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (fixed.some((r, i) => r !== regs[i])) writeLocalRegistrations(fixed)
     set({ base: next, source: 'imported', importedAt, registrations: fixed })
   },
-  saveEntry: async (game) => {
-    const { cloud, base } = get(), entry = (g: Game) => ({ game: g, batting: [], pitching: [], fielding: [] })
-    if (!cloud.configured) { await get().saveGame(entry(game)); return }
+  saveEntry: async (game, sent) => {
+    const { cloud } = get(), entry = (g: Game) => ({ game: g, batting: [], pitching: [], fielding: [] })
+    const free = (taken: string[] = []) => nextGameId(game.date, [...get().base.games.map((x) => x.id), ...taken])
+    if (!cloud.configured) { await get().saveGame(entry(sent ? { ...game, id: free() } : game)); return }
     if (!cloud.user || !cloud.isEditor) throw denied(cloud)
-    if (base.games.some((g) => g.id === game.id)) { await onlyPlanned(game.id); await get().saveGame(entry(game)); return }
-    const taken: string[] = []
-    for (let g = game; ;) {
-      if ((await get().appendDataset({ ...EMPTY_DATASET, games: [g] }))?.games) return
-      // the number is in use: by this very entry, sent before without an answer — or by a game this device had not heard of
-      const there = get().base.games.find((x) => x.id === g.id)
-      if (there && (['date', 'time', 'opponent', 'tournament', 'homeAway', 'status'] as const).every((k) => (there[k] ?? '') === (g[k] ?? ''))) return
+    if (!sent) { await onlyPlanned(game.id); await get().saveGame(entry(game)); return }
+    for (const taken: string[] = []; taken.length < 10;) {
+      const g = { ...game, id: sent[0]?.id ?? free(taken) }
+      // (a game being recorded has no row there until its first plate appearance, which would then go over this entry)
+      if (sent.length || !await fetchDraftHead(g.id)) {
+        sent.push(g)
+        if ((await get().appendDataset({ ...EMPTY_DATASET, games: [g] }))?.games) return
+        // the number is in use. By this very entry, sent before without an answer or put in by another recorder: what was
+        // typed here goes on it. By another game: the next number
+        const { game: there, batting, pitching } = await fetchCloudGame(g.id)
+        if (there && !batting.length && !pitching.length && sent.some((x) => x.id === g.id && sameEntry(there, x))) {
+          await get().saveGame(entry({ ...there, ...Object.fromEntries(Object.entries(g).filter(([, v]) => v !== undefined)) }))
+          return
+        }
+      }
       taken.push(g.id)
-      if (taken.length > 9) throw new Error('沒有存成功：這天的比賽編號都有人用了')
-      g = { ...g, id: nextGameId(g.date, [...get().base.games.map((x) => x.id), ...taken]) }
+      sent.splice(0, sent.length, ...sent.filter((x) => x.id !== g.id))
     }
+    throw new Error('沒有存成功：這天的比賽編號都有人用了')
   },
   deleteEntry: async (id) => { if (get().cloud.configured) await onlyPlanned(id); await get().deleteGame(id) },
   deleteGame: async (id) => {

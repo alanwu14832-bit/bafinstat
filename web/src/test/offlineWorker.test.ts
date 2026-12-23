@@ -17,17 +17,22 @@ const page = (version: string, need: string[] = ['assets/app.js']) => `<!doctype
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } })
 const js = (body: string) => new Response(body, { headers: { 'content-type': 'text/javascript' } })
 
-/** the browser's caches, as far as the worker uses them */
+/** the browser's caches, as far as the worker uses them (`damaged`: those the browser cannot read any more; `stuck`: those
+ *  that never answer; `ms`: how long it takes to look anything up) */
 class Box {
   all = new Map<string, Map<string, Response>>()
+  damaged = new Set<string>()
+  stuck = new Set<string>()
+  ms = 0
   open = async (name: string) => {
+    if (this.ms) await new Promise((r) => { setTimeout(r, this.ms) })
     if (!this.all.has(name)) this.all.set(name, new Map())
     const m = this.all.get(name)!
-    return { match: async (u: string) => m.get(u)?.clone(), put: async (u: string, r: Response) => { m.set(u, r) }, keys: async () => [...m.keys()].map((url) => ({ url })) }
+    const read = async () => { if (this.stuck.has(name)) await new Promise(() => undefined); if (this.damaged.has(name)) throw new TypeError('Unexpected internal error.') }
+    return { match: async (u: string) => { await read(); return m.get(u)?.clone() }, put: async (u: string, r: Response) => { await read(); m.set(u, r) }, keys: async () => { await read(); return [...m.keys()].map((url) => ({ url })) } }
   }
-  match = async (u: string) => { for (const m of this.all.values()) if (m.has(u)) return m.get(u)!.clone(); return undefined }
   keys = async () => [...this.all.keys()]
-  delete = async (name: string) => this.all.delete(name)
+  delete = async (name: string) => { this.damaged.delete(name); return this.all.delete(name) }
   names = () => [...this.all.keys()]
   paths = (name: string) => [...(this.all.get(name)?.keys() ?? [])].map((u) => u.slice(ORIGIN.length))
 }
@@ -38,9 +43,11 @@ let box: Box
 let server: (path: string) => Response | Promise<Response>
 let asked: string[]
 let nav: { onLine: boolean }
-function worker(copy: unknown = COPY) {
+/** `active`: another version's worker is in charge */
+function worker(copy: unknown = COPY, active: unknown = null) {
   const on: Record<string, Handler> = {}
-  const self = { location: new URL(`${ORIGIN}/sw-offline.js`), addEventListener: (k: string, f: Handler) => { on[k] = f } }
+  const skipWaiting = vi.fn(async () => undefined)
+  const self = { location: new URL(`${ORIGIN}/sw-offline.js`), addEventListener: (k: string, f: Handler) => { on[k] = f }, skipWaiting, registration: { active } }
   const fetch = async (r: string | { url: string }) => { const path = (typeof r === 'string' ? r : r.url).slice(ORIGIN.length); asked.push(path); return server(path) }
   new Function('self', 'caches', 'fetch', 'navigator', code.replace('__COPY__', () => JSON.stringify(copy)))(self, box, fetch, nav)
   const run = async (kind: string, more: object = {}) => { const work: Array<Promise<unknown>> = []; on[kind]({ ...more, waitUntil: (p: Promise<unknown>) => work.push(p) }); await Promise.all(work) }
@@ -50,7 +57,7 @@ function worker(copy: unknown = COPY) {
     on.fetch({ request: { url: ORIGIN + path, method: 'GET', mode: 'navigate', headers: new Headers(), ...r }, respondWith: (p: Promise<Response>) => { out = p }, waitUntil: () => undefined })
     return out
   }
-  return { install: () => run('install'), activate: () => run('activate'), message: (data: unknown) => run('message', { data }), get, text: async (path: string, r?: object) => (await get(path, r))!.text() }
+  return { skipWaiting, install: () => run('install'), activate: () => run('activate'), message: (data: unknown) => run('message', { data }), get, text: async (path: string, r?: object) => (await get(path, r))!.text() }
 }
 const good = (path: string) => (path === '/' ? html(page('v1')) : js(path))
 beforeEach(() => { box = new Box(); server = good; asked = []; nav = { onLine: true } })
@@ -86,6 +93,32 @@ describe('making the copy', () => {
     await w.message('something else'); expect(box.names()).toEqual([])
     await w.message('keep-copy')
     expect(box.paths('offline-v1')).toContain('/')
+  })
+
+  // (Chromium: a change of workers that was missed, the old one busy with the page just opened, was made up for by the next
+  // opening of the site — which then never got its page)
+  it('takes over in a quiet moment, and asks for it a second time', async () => {
+    vi.useFakeTimers()
+    let made = false
+    const w = worker(COPY, { state: 'activated' })
+    void w.install().then(() => { made = true })
+    await vi.advanceTimersByTimeAsync(2900)
+    expect(box.paths('offline-v1')).toContain('/'); expect(made).toBe(false)   // (whole, the page just opened still asking the old one)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(made).toBe(true); expect(w.skipWaiting).not.toHaveBeenCalled()       // (the first time is the notifications' half: public/sw.js)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(w.skipWaiting).toHaveBeenCalledTimes(1)
+    // the first one on a device has nobody to wait for
+    box = new Box(); made = false
+    void worker().install().then(() => { made = true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(made).toBe(true)
+    // one that did not come whole takes nothing over
+    box = new Box(); server = () => { throw new TypeError('Failed to fetch') }
+    const half = worker()
+    await expect(half.install()).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(half.skipWaiting).not.toHaveBeenCalled()
   })
 
   it('a new version keeps the three before it, and drops half-made ones and other caches\' none', async () => {
@@ -157,10 +190,104 @@ describe('opening a page', () => {
   it('the browser\'s storage in error: every page and file from the server, as if there were no worker', async () => {
     const w = await ready()
     const broken = async () => { throw new TypeError('Failed reading data from the file system') }
-    box.open = broken; box.match = broken
+    box.open = broken; box.keys = broken
     server = (p) => (p.startsWith('/assets/') ? js(`from the server ${p}`) : html(`from the server ${p}`))
     expect(await w.text('/record')).toBe('from the server /record')
     expect(await w.text('/assets/app.js', { mode: 'cors' })).toBe('from the server /assets/app.js')
+  })
+
+  it('one version of it damaged: the others still open the site, and the page has that one made anew', async () => {
+    await worker().install()
+    const v2 = worker({ version: 'v2', files: [['assets/app2.js'], ['assets/Record.js']] })
+    server = (p) => (p === '/' ? html(page('v2')) : js(p))
+    await v2.install(); await v2.activate()
+    const gone = () => { throw new TypeError('Failed to fetch') }
+    box.damaged.add('offline-v2')
+    for (const onLine of [false, true]) {
+      nav.onLine = onLine; server = gone
+      expect(await v2.text('/record')).toBe(page('v1'))
+      for (const f of ['/assets/app.js', '/assets/Record.js']) expect(await v2.text(f, { mode: 'cors' })).toBe(f)
+    }
+    server = (p) => (p === '/' ? html(page('v2')) : js(p)); asked = []
+    await v2.message('keep-copy')
+    expect(box.paths('offline-v2').sort()).toEqual(['/', '/assets/Record.js', '/assets/app2.js'])
+    expect(asked.sort()).toEqual(['/', '/assets/app2.js'])   // (what the older one has too comes from there)
+    // (and the older one damaged says nothing about this one)
+    box.damaged.add('offline-v1'); server = gone; nav.onLine = false
+    expect(await v2.text('/record')).toBe(page('v2'))
+    await v2.activate(); expect(box.names()).toEqual(['offline-v2'])
+  })
+
+  it('a device that takes its time to read it: without a network the page and its files still come', async () => {
+    const w = await ready()
+    vi.useFakeTimers()
+    box.ms = 4000; server = () => { throw new TypeError('Failed to fetch') }
+    const came: string[] = []
+    for (const [path, r] of [['/record'], ['/assets/Record.js', { mode: 'cors' }]] as Array<[string, object?]>) void w.text(path, r).then((t) => { came.push(t) }, (e) => { came.push(String(e)) })
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(came.sort()).toEqual(['/assets/Record.js', page('v1')])
+  })
+
+  describe('one that never answers (a damaged store can hang, not only fail)', () => {
+    const v2 = () => worker({ version: 'v2', files: [['assets/app2.js'], ['assets/Record.js']] })
+    const next = (p: string) => (p === '/' || p === '/record' ? html(page('v2', ['assets/app2.js'])) : js(p))
+    const gone = () => { throw new TypeError('Failed to fetch') }
+    /** what came of it within so many seconds */
+    const within = async (s: number, p: Promise<unknown>) => { let out: unknown = 'no answer'; void p.then((r) => { out = r }, (e) => { out = e instanceof Error ? 'an error' : e }); await vi.advanceTimersByTimeAsync(s * 1000); return out }
+    /** v1 whole and then stuck, before v2 */
+    const old = async () => { await worker().install(); box.stuck.add('offline-v1'); server = next; asked = []; vi.useFakeTimers(); return v2() }
+
+    it('the one before it: the new version is made and takes over, and the site opens', async () => {
+      const w = await old()
+      expect(await within(3, w.install().then(() => 'made'))).toBe('made')   // (it is waited for once, not once a file)
+      expect(box.paths('offline-v2').sort()).toEqual(['/', '/assets/Record.js', '/assets/app2.js'])
+      // (until it has taken over, the browser holds every page of the site back)
+      expect(await within(5, w.activate().then(() => 'taken over'))).toBe('taken over')
+      expect(await within(1, w.text('/record'))).toBe(page('v2', ['assets/app2.js']))
+      server = gone; nav.onLine = false
+      expect(await within(1, w.text('/record'))).toBe(page('v2', ['assets/app2.js']))
+      expect(await within(1, w.text('/assets/app2.js', { mode: 'cors' }))).toBe('/assets/app2.js')
+    })
+
+    it('this version\'s own: the server\'s page and files, without waiting for it again each time', async () => {
+      await worker().install()
+      const w = v2(); server = next
+      await w.install(); await w.activate()
+      box.stuck.add('offline-v2'); vi.useFakeTimers()
+      expect(await within(3, w.text('/record'))).toBe(page('v2', ['assets/app2.js']))
+      expect(await within(0.1, w.text('/assets/app2.js', { mode: 'cors' }))).toBe('/assets/app2.js')
+      expect(await within(0.1, w.text('/record'))).toBe(page('v2', ['assets/app2.js']))
+      // the server's answer takes its time, and nothing else is there: it is shown when it comes
+      box.all.delete('offline-v1'); await vi.advanceTimersByTimeAsync(61_000)
+      server = async (p) => { await new Promise((r) => { setTimeout(r, 6000) }); return next(p) }
+      expect(await within(9, w.text('/record'))).toBe(page('v2', ['assets/app2.js']))
+    })
+
+    it('this version\'s own, without a network: the version before it', async () => {
+      await worker().install()
+      const w = v2(); server = next
+      await w.install(); await w.activate()
+      box.stuck.add('offline-v2'); vi.useFakeTimers(); server = gone
+      for (const onLine of [false, true]) {
+        nav.onLine = onLine
+        expect(await within(6, w.text('/record'))).toBe(page('v1'))
+        for (const f of ['/assets/app.js', '/assets/Record.js']) expect(await within(6, w.text(f, { mode: 'cors' }))).toBe(f)
+      }
+    })
+
+    it('none that answers and no network: an error in the end, never a page that goes on loading', async () => {
+      const w = await ready()
+      box.stuck.add('offline-v1'); vi.useFakeTimers(); server = gone
+      for (const [path, r] of [['/record'], ['/assets/app.js', { mode: 'cors' }]] as Array<[string, object?]>) expect(await within(40, w.text(path, r))).toBe('an error')
+    })
+
+    it('made anew when a page says so', async () => {
+      const w = await ready()
+      box.stuck.add('offline-v1'); vi.useFakeTimers()
+      box.delete = async (name) => { box.stuck.delete(name); return box.all.delete(name) }
+      expect(await within(30, w.message('keep-copy').then(() => 'done'))).toBe('done')
+      expect(box.paths('offline-v1').sort()).toEqual(['/', '/assets/Record.js', '/assets/app.js'])
+    })
   })
 
   it('no room left on the device: a newer version is shown all the same', async () => {
@@ -237,9 +364,28 @@ describe('the build step', () => {
     expect(off).not.toContain("'fetch'")
     expect(readFileSync(join(d, 'index.html'), 'utf8')).not.toContain('bafin-copy')
     await box.open('offline-v1'); await box.open('bafin-cutout-v1')
-    let done: Promise<unknown> = Promise.resolve()
-    new Function('self', 'caches', off)({ addEventListener: (_: string, f: (e: object) => void) => f({ waitUntil: (p: Promise<unknown>) => { done = p } }) }, box)
-    await done
+    const run = async (kind: string) => {
+      const self = { skipWaiting: vi.fn(), registration: { active: {} }, addEventListener: (k: string, f: (e: object) => void) => { if (k === kind) f({ waitUntil: (p: Promise<unknown>) => { done = p } }) } }
+      let done: Promise<unknown> | null = null
+      new Function('self', 'caches', off)(self, box)
+      return { self, done: done as Promise<unknown> | null }
+    }
+    await (await run('activate')).done
     expect(box.names()).toEqual(['bafin-cutout-v1'])
+    // (one that cannot be taken away holds nobody back, and the others go)
+    vi.useFakeTimers()
+    for (const v of ['v1', 'v2']) await box.open(`offline-${v}`)
+    const { delete: del } = box
+    box.delete = async (name) => (name === 'offline-v1' ? new Promise(() => undefined) : del(name))
+    let over = false
+    void (await run('activate')).done!.then(() => { over = true })
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(over).toBe(true); expect(box.names()).toEqual(['bafin-cutout-v1', 'offline-v1'])
+    // (and it takes over as the others do)
+    const { self } = await run('install')
+    await vi.advanceTimersByTimeAsync(5900)
+    expect(self.skipWaiting).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(self.skipWaiting).toHaveBeenCalledTimes(1)
   })
 })

@@ -127,6 +127,17 @@ describe('a save with a session that has run out', () => {
     expect(asked.filter((a) => a.path.startsWith('/auth/v1/token')).length).toBeGreaterThan(0)
   })
 
+  it.each([['an address with a capital letter', 'https://X.supabase.co', 'anon'], ['a slash and a space after the address', 'https://x.supabase.co/ ', 'anon'], ['a line break after the key', 'https://x.supabase.co', 'anon\n']])('however the host\'s settings have it: %s', async (_, address, key) => {
+    vi.stubEnv('VITE_SUPABASE_URL', address); vi.stubEnv('VITE_SUPABASE_ANON_KEY', key)
+    expired(); net = 'down'; online(false)
+    const api = await load()
+    await after(save(api), 40_000)
+    expect(asked).toEqual([])
+    net = 'up'; online(true)
+    expect(await after(save(api), 10_000)).toEqual({ ok: true })
+    expect(writes().map((a) => a.as)).toEqual(['new'])
+  })
+
   it('goes out too when only the browser thinks there is no network', async () => {
     expired(); online(false)
     const api = await load()
@@ -245,11 +256,12 @@ describe('the 報名名單, while they are only this device\'s old copy', () => 
     expect(store.getState()).toMatchObject({ registrationsRead: true, registrations: [{ players: ['甲', '乙', '丙'] }] })
   })
 
-  it('a renamed 杯賽 takes the list with it as the cloud has it, not as this device remembers it', async () => {
-    localStorage.setItem(KEY, JSON.stringify(session('good', now() + 3600))); old()
+  it.each([['an old copy', [{ season: 2026, tournament: '秋季聯賽', players: ['甲'] }]], ['none at all', []]])('a renamed 杯賽 takes the list with it as the cloud has it, not as this device remembers it: %s', async (_, kept) => {
+    localStorage.setItem(KEY, JSON.stringify(session('good', now() + 3600)))
     const store = await loadStore()
-    cloudLists()
-    store.setState({ registrationsRead: false, registrations: [{ season: 2026, tournament: '秋季聯賽', players: ['甲'] }], base: { ...EMPTY_DATASET, games: [listed] },
+    await wait(100)   // (its own first look at them is over)
+    cloudLists(); asked = []
+    store.setState({ registrationsRead: false, registrations: kept, base: { ...EMPTY_DATASET, games: [listed] },
       cloud: { ...store.getState().cloud, user: session('good', now() + 3600).user as never, isEditor: true, status: 'ready' } })
     await after(store.getState().saveGame({ game: { ...listed, tournament: '2026秋季聯賽' }, batting: [], pitching: [], fielding: [] }), 20_000)
     const put = asked.filter((a) => a.path.startsWith('/rest/v1/registrations') && a.method === 'POST')
@@ -275,4 +287,17 @@ describe('the players a game\'s save writes', () => {
     const prefer = vi.mocked(fetch).mock.calls.find(([u, i]) => String(u).includes('/rest/v1/players') && i?.method === 'POST')![1]!
     expect(new Headers(prefer.headers).get('Prefer')).toContain('resolution=ignore-duplicates')
   })
+})
+
+// (Safari throws where the page may not open the connection; it was asked for while the site's own file was read, so the
+// page stayed blank: found on a test build, 2026-12-23)
+it('live updates that cannot be had do not keep the page from opening', async () => {
+  vi.stubGlobal('WebSocket', class { constructor() { throw new DOMException('The operation is insecure.', 'SecurityError') } })
+  const cloud = await load()
+  const stop = cloud.subscribeCloudChanges(() => undefined), stop2 = cloud.subscribeRegistrationChanges(() => undefined)
+  expect(() => { stop(); stop2() }).not.toThrow()
+  const store = await loadStore()
+  await wait(1000)
+  expect(asked.some((a) => a.path.startsWith('/rest/v1/games'))).toBe(true)
+  expect(store.getState().cloud.status).not.toBe('error')
 })

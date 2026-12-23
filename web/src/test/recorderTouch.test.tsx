@@ -130,4 +130,11 @@ describe('at the field', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     expect(mayReload()).toBe(false)
   })
+  it('nor do the files of a page that is being left (Safari calls them failed): it took the reader back to that page', () => {
+    vi.useFakeTimers()
+    window.dispatchEvent(new Event('beforeunload'))
+    expect(mayReload()).toBe(false)
+    vi.advanceTimersByTime(20_000)   // (he stayed after all)
+    expect(mayReload()).toBe(true)
+  })
 })

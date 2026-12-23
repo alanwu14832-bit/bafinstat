@@ -10,4 +10,8 @@ export function fetchAhead(load: () => Promise<unknown>): void {
   ahead++
   void load().catch(() => undefined).finally(() => { ahead-- })
 }
-export const mayReload = (): boolean => ahead === 0 && navigator.onLine !== false
+/** A page being left gives up the files it was still loading, and Safari calls those failed: the reload then took the reader
+ *  back to the page he had just left (2026-12-23). For a while only: he may have stayed. */
+let left = -Infinity
+if (typeof window !== 'undefined') for (const k of ['beforeunload', 'pagehide'] as const) window.addEventListener(k, () => { left = Date.now() })
+export const mayReload = (): boolean => ahead === 0 && navigator.onLine !== false && Date.now() - left > 15_000

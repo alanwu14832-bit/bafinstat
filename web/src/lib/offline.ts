@@ -23,10 +23,15 @@ async function current(): Promise<ServiceWorkerRegistration | null> {
   return r && (keeps(r.active) || keeps(r.waiting) || keeps(r.installing)) ? r : null
 }
 
-/** Whether a whole copy is on this device: the worker stores its page last (offline/worker.js), so a copy that has it has
- *  everything. Looked up every time — the browser may clear it — and in the caches, never by asking the worker. */
+/** null: no answer in time (a damaged store can hang, not only fail) */
+const within = <T,>(ms: number, p: Promise<T>): Promise<T | null> => Promise.race([p, new Promise<null>((r) => { window.setTimeout(r, ms, null) })])
+/** Whether one version's copy is whole: the worker stores its page last (offline/worker.js), so a copy that has it has
+ *  everything. null: the browser cannot read it (a full device, a power cut). */
+const isWhole = (name: string): Promise<boolean | null> => within(4000, caches.open(name).then((c) => c.match(BASE)).then((r) => !!r)).catch(() => null)
+/** Whether there is a whole one on this device, of any version: the worker shows what it has. Looked up every time — the
+ *  browser may clear it — and in the caches, never by asking the worker. */
 async function hasCopy(): Promise<boolean> {
-  for (const name of await caches.keys()) if (name.startsWith('offline-') && await (await caches.open(name)).match(BASE)) return true
+  for (const name of await within(4000, caches.keys()) ?? []) if (name.startsWith('offline-') && await isWhole(name)) return true
   return false
 }
 
@@ -44,8 +49,9 @@ export async function keepCopy(): Promise<void> {
   const r = await current()
   if (!r) { await navigator.serviceWorker.register(BASE + SW, { scope: BASE, updateViaCache: 'none' }); return }
   if (r.installing || r.waiting) return
-  // (the files cleared, the worker still there: nothing new for the browser to install, so it is told to fetch them again)
-  if (keeps(r.active) && !await hasCopy()) r.active!.postMessage('keep-copy')
+  // (the files cleared or damaged, the worker still there: nothing new for the browser to install, so it is told to fetch
+  // them again)
+  if (keeps(r.active) && (!await hasCopy() || await isWhole(`offline-${copyVersion()}`) === null)) r.active!.postMessage('keep-copy')
   await r.update()
 }
 

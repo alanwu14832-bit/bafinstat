@@ -14,7 +14,7 @@ import { parseDayRoster } from './gameRoster'
 
 // (a space or a slash after the address, as it was typed into the host's settings, is no part of it)
 const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/+$/, '')
-const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const anon = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim()
 
 export const cloudConfigured = !!(url && anon)
 
@@ -56,7 +56,7 @@ async function renewedToken(): Promise<string | null> {
  */
 async function send(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const to = input instanceof Request ? input.url : String(input), method = (init.method ?? 'GET').toUpperCase()
-  if (to.startsWith(`${url}/auth/`)) return fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(to.includes('grant_type=refresh_token') ? RENEW_MS : ANSWER_MS) })
+  if (new URL(to).pathname.includes('/auth/v1/')) return fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(to.includes('grant_type=refresh_token') ? RENEW_MS : ANSWER_MS) })
   const headers = new Headers(init.headers), as = headers.get('Authorization')
   if (method === 'GET' || method === 'HEAD' || (as && as !== `Bearer ${anon}`) || !storedUser()) return fetch(input, init)
   // (the browser's own "no network" is sometimes wrong, so it is tried then too — for a moment: the client would go on
@@ -691,6 +691,9 @@ export function onAuthChange(cb: (user: User | null) => void) {
   return () => data.subscription.unsubscribe()
 }
 
+/** Live updates are an extra: where the browser will not open the connection (Safari throws at once), the page goes on
+ *  without them, and still reads again when it comes back into view. */
+function listen(ch: ReturnType<ReturnType<typeof supabase>['channel']>) { try { ch.subscribe() } catch { /* none, then */ } }
 /** Refetch whenever any table changes (debounced). registrations is subscribed separately (subscribeRegistrationChanges),
  *  only once the table is known to exist: a missing table in this channel would break live refresh for all of them. */
 export function subscribeCloudChanges(onChange: () => void): () => void {
@@ -698,7 +701,7 @@ export function subscribeCloudChanges(onChange: () => void): () => void {
   const bump = () => { if (timer) clearTimeout(timer); timer = setTimeout(onChange, 800) }
   const ch = supabase().channel('bafin-data')
   for (const table of ['games', 'batting_pa', 'pitching_pa', 'fielding_lines', 'players']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, bump)
-  ch.subscribe()
+  listen(ch)
   return () => { if (timer) clearTimeout(timer); void supabase().removeChannel(ch) }
 }
 /** Live refresh of 報名名單 (debounced). Call only after fetchRegistrations returned rows (table exists). */
@@ -706,7 +709,7 @@ export function subscribeRegistrationChanges(onChange: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   const ch = supabase().channel('bafin-registrations')
   ch.on('postgres_changes', { event: '*', schema: 'public', table: 'registrations' }, () => { if (timer) clearTimeout(timer); timer = setTimeout(onChange, 800) })
-  ch.subscribe()
+  listen(ch)
   return () => { if (timer) clearTimeout(timer); void supabase().removeChannel(ch) }
 }
 

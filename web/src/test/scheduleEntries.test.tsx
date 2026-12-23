@@ -9,11 +9,12 @@ import { MemoryRouter } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import type { Dataset, Game } from '../data/types'
 
-const cloud = vi.hoisted(() => ({ games: {} as Record<string, { game: unknown; batting: unknown[]; pitching: unknown[] }>, writes: [] as string[], down: false, lose: false }))
+const cloud = vi.hoisted(() => ({ games: {} as Record<string, { game: unknown; batting: unknown[]; pitching: unknown[] }>, drafts: [] as string[], writes: [] as string[], down: false, lose: false }))
 const wire = () => { if (cloud.down) throw new Error('TypeError: Failed to fetch') }
 vi.mock('../data/supabase', async (orig) => ({
   ...(await orig<typeof import('../data/supabase')>()),
   fetchCloudGame: async (id: string) => { wire(); return cloud.games[id] ?? { batting: [], pitching: [] } },
+  fetchDraftHead: async (id: string) => { wire(); return cloud.drafts.includes(id) ? { at: '2026-12-25T05:00:00.000Z', stateAt: null, device: 'x', by: '小明' } : null },
   deleteCloudGame: async (id: string) => { wire(); cloud.writes.push(`delete ${id}`); delete cloud.games[id] },
   pushCloudDataset: async (ds: Dataset, mode: string) => {
     wire()
@@ -38,7 +39,7 @@ const press = async (name: string) => { await act(async () => { fireEvent.click(
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T03:00:00.000Z') })
-  Object.assign(cloud, { games: {}, writes: [], down: false, lose: false })
+  Object.assign(cloud, { games: {}, drafts: [], writes: [], down: false, lose: false })
   useDataStore.setState({ loadCloud, base: { roster: [], games: [entry], batting: [], pitching: [], fielding: [] },
     cloud: { ...before.cloud, configured: true, status: 'ready', user: { id: 'u1', email: 'a@b.c' } as User, isEditor: true, role: 'recorder', authReady: true } })
   vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -77,6 +78,22 @@ describe('an entry that is still one', () => {
   })
 })
 
+describe('while an answer is on its way', () => {
+  it('no button can be pressed twice', async () => {
+    cloud.games[ID] = { game: entry, batting: [], pitching: [] }
+    let answer = () => undefined as void
+    const saveEntry = vi.fn(() => new Promise<void>((r) => { answer = r }))
+    const own = useDataStore.getState().saveEntry
+    useDataStore.setState({ saveEntry })
+    await mount(); await press('編輯'); await press('標記為取消')
+    for (const name of ['儲存', '儲存中…', '刪除']) expect(screen.getByRole('button', { name })).toBeDisabled()
+    await act(async () => { answer() })
+    expect(saveEntry).toHaveBeenCalledTimes(1)
+    expect(screen.queryByLabelText('對手')).toBeNull()
+    useDataStore.setState({ saveEntry: own })
+  })
+})
+
 describe('a new entry', () => {
   const fill = async (opponent: string) => { await mount(); await press('新增賽程'); type('日期', '2026-12-25'); type('對手', opponent) }
 
@@ -88,13 +105,55 @@ describe('a new entry', () => {
     expect(cloud.games[ID].batting).toHaveLength(2)
   })
 
-  it('sent again after its answer got lost, it is there once', async () => {
+  it('nor takes the number of one that is being recorded: that has no row there until its first plate appearance', async () => {
     useDataStore.setState({ base: { ...useDataStore.getState().base, games: [] } })
-    cloud.lose = true
+    cloud.drafts = [ID]
     await fill('東吳'); await press('儲存')
-    expect(screen.getByRole('alert')).toHaveTextContent('沒有網路')
-    await press('儲存')
-    expect(cloud.writes).toEqual([`append ${ID} 東吳`])
+    expect(cloud.writes).toEqual(['append G20261225-02 東吳'])
+  })
+
+  describe('sent again after its answer got lost, it is there once', () => {
+    const none = () => useDataStore.setState({ base: { ...useDataStore.getState().base, games: [] } })
+    const there = () => Object.entries(cloud.games).map(([id, g]) => { const { opponent, venue, note } = g.game as Game; return [id, opponent, venue, note].filter(Boolean).join(' ') })
+    const lost = async () => { none(); cloud.lose = true; await fill('東吳'); await press('儲存'); expect(screen.getByRole('alert')).toHaveTextContent('沒有網路') }
+
+    it('as it was', async () => {
+      await lost(); await press('儲存')
+      expect(there()).toEqual([`${ID} 東吳`])
+      expect(screen.queryByLabelText('對手')).toBeNull()
+    })
+    it('with the list read again in between', async () => {
+      await lost(); await act(async () => { await loadCloud() }); await press('儲存')
+      expect(there()).toEqual([`${ID} 東吳`])
+    })
+    it('with the list not read this time either', async () => {
+      await lost()
+      useDataStore.setState({ loadCloud: async () => undefined })
+      await press('儲存')
+      expect(there()).toEqual([`${ID} 東吳`])
+    })
+    it('with something put right or added before the second press', async () => {
+      await lost(); type('對手', '政治'); type('集合／備註', '12:30 集合'); await press('儲存')
+      expect(there()).toEqual([`${ID} 政治 12:30 集合`])
+    })
+    it('under the next number, when the first one was another game\'s', async () => {
+      cloud.games[ID] = recorded()
+      await lost(); await press('儲存')
+      expect(there()).toEqual([`${ID} 政治`, 'G20261225-02 東吳'])
+      expect(cloud.games[ID].batting).toHaveLength(2)
+    })
+    it('and another entry typed after it is one of its own', async () => {
+      await lost(); await press('取消')
+      await press('新增賽程'); type('日期', '2026-12-25'); type('對手', '輔仁'); await press('儲存')
+      expect(there()).toEqual([`${ID} 東吳`, 'G20261225-02 輔仁'])
+    })
+  })
+
+  it('the same one put in by another recorder: what was typed here goes on it', async () => {
+    useDataStore.setState({ base: { ...useDataStore.getState().base, games: [] } })
+    cloud.games[ID] = { game: { ...entry, venue: '亞太主' }, batting: [], pitching: [] }
+    await fill('政治'); type('時間', '14:30'); type('杯賽', '聯賽'); type('集合／備註', '12:30 集合'); await press('儲存')
     expect(Object.keys(cloud.games)).toEqual([ID])
+    expect(cloud.games[ID].game).toMatchObject({ opponent: '政治', venue: '亞太主', note: '12:30 集合' })
   })
 })

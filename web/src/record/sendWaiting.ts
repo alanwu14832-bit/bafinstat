@@ -11,7 +11,7 @@ import type { Game } from '../data/types'
 import { errorText, isOffline } from '../lib/errorText'
 import { sendPush } from '../lib/push'
 import { liveGameEnded } from '../hooks/useLiveGames'
-import { md } from '../data/pitchRest'
+import { md } from '../lib/dates'
 import { askCloud } from './askCloud'
 import { deviceTag, takenOver } from './oneDevice'
 import { cameFrom, mergeOutsideEdits, type CloudGame } from './outsideEdits'
@@ -51,10 +51,15 @@ async function takeOut(id: string, seen: string | null): Promise<boolean> {
     return true
   } catch { return false }
 }
+/** the ones of which a save (`after`) is still on its way: it may yet put the progress back */
+const held = new Set<string>()
 /** Tried again a few times, and once more whenever the site is opened: left there, a finished game would go on reading
- *  比賽進行中 for hours. */
-export async function clearProgress(id: string, seen: string | null): Promise<void> {
-  setProgressLeft(id, seen)
+ *  比賽進行中 for hours. On the device's list from the first moment — the page may be closed before `after` is answered —
+ *  and not off it before that. */
+export async function clearProgress(id: string, seen: string | null, after?: Promise<unknown> | null): Promise<void> {
+  setProgressLeft(id, seen); held.add(id)
+  await Promise.resolve(after).catch(() => undefined)
+  held.delete(id)
   for (const pause of [0, 3, 10, 30, 60]) {
     if (pause) await new Promise((r) => window.setTimeout(r, pause * 1000))
     if (await takeOut(id, seen)) { setProgressLeft(id); return }
@@ -65,7 +70,7 @@ async function clearLeft(): Promise<void> {
   if (!user || !isEditor) return   // (nobody else may take it out: the database answers with nothing done)
   for (const [id, seen] of Object.entries(progressLeft())) {
     if (!await takeOut(id, seen)) return
-    setProgressLeft(id)
+    if (!held.has(id)) setProgressLeft(id)
     void liveGameEnded(id)
   }
 }
@@ -84,14 +89,15 @@ async function sendOne(w: WaitingGame): Promise<void> {
   } else {
     let asked = await askCloud(last, true, { seen: () => seen, rows })
     const taken: string[] = [], vs = asked.now?.game?.opponent
-    for (; asked.another; asked = await askCloud(last, true, { seen: () => null, rows: null })) {
-      // (another game of that day under this number: this one gets the next free one, as while recording)
+    // (another game of that day under this number: this one gets the next free one, as while recording. That may be in use as
+    // well, by a game this device has not heard of: the one after it then — unless it is this very game, kept by somebody else)
+    for (; asked.another || (taken.length > 0 && !!asked.stale && !asked.same); asked = await askCloud(last, true, { seen: () => null, rows: null })) {
       taken.push(last.game.id)
       last = renumbered(last, nextGameId(last.game.date, [...store().base.games.map((g) => g.id), ...numbersHere(), ...taken]))
       rows = null; seen = null
     }
     if (taken.length) notes.push(numberNote(taken[0], vs, last.game.id))
-    if (asked.stale) { patchWaiting(w.at, { asks: true, error: undefined }); return }
+    if (asked.stale) { patchWaiting(w.at, { asks: true, error: undefined, ...(taken.length ? { state: last, seen, rows, notes } : {}) }); return }
     const m = mergeOutsideEdits(last, rows && cameFrom(asked.now, rows.known, rows.lost), asked.now)
     for (const n of leftOut(m)) if (!notes.includes(n)) notes.push(n)
     last = m.state
@@ -108,7 +114,7 @@ async function sendOne(w: WaitingGame): Promise<void> {
   addSent({ id, label: `${md(last.game.date)} vs ${last.game.opponent}`, notes: [...notes, ...newsOf(warnings)] })
   // 終場 to the devices that asked for it — not of a game that is no news any more
   if (!last.suspended && Date.now() - Date.parse(w.at) < 12 * 3_600_000) void sendPush(endMessage(last))
-  void before.then(() => clearProgress(id, seen)).then(() => liveGameEnded(id))
+  void clearProgress(id, seen, before).then(() => liveGameEnded(id))
 }
 
 /** When a game that did not go through is tried again: after 2 minutes, then 4, 8 and every 10 (a database waking up

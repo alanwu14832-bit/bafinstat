@@ -3,7 +3,8 @@
 // opened cold, a scheduled game is recorded (the page thrown away and opened again in the middle of a plate appearance),
 // finished and left waiting on the device (先存在這台), and a second game is started. Then the network comes back: the
 // first game goes by itself, the second one syncs and is finished the usual way. What the database holds in the end is
-// compared with the script. The screens are also looked at on a phone and a computer. Exit code 1 when anything is off.
+// compared with the script. Then two tabs of one device, each left on another game, and side by side on a slow one: nothing
+// of either game may go. The screens are also looked at on a phone and a computer. Exit code 1 when anything is off.
 //   node tools/gamesim/offline.mjs <the built site> [folder for pictures]     (how to build it: README.md)
 import { createRequire } from 'node:module'
 const { chromium } = await import('playwright').catch(() => createRequire(`${process.cwd()}/`)('playwright'))
@@ -32,6 +33,10 @@ async function device(view) {
 /** a page of the site as somebody opens it: nothing of it was there before */
 async function open(ctx, path = '/') {
   for (const old of ctx.pages()) await old.close()
+  return tab(ctx, path)
+}
+/** one more beside those that are open */
+async function tab(ctx, path) {
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.accept())
   const t = Date.now()
@@ -98,15 +103,18 @@ want(!(await s.main.innerText()).includes('vs 政治（'), '賽程不再帶入�
 await picture(s.p, '3-waiting')
 
 // the second game of the day, while the first one still waits
-await s.main.getByLabel('對手', { exact: true }).last().fill('東吳')
-if (!(await s.main.getByLabel('杯賽').first().inputValue())) await s.main.getByLabel('杯賽').first().fill('聯賽')
+const against = async ({ main }, name) => {
+  await main.getByLabel('對手', { exact: true }).last().fill(name)
+  if (!(await main.getByLabel('杯賽').first().inputValue())) await main.getByLabel('杯賽').first().fill('聯賽')
+}
+await against(s, '東吳')
 await start(s)
 await strikeout(s); await hit(s, '一安', 8)
 want(cloud.db.record_drafts.length === 0 && cloud.db.batting_pa.length + cloud.db.pitching_pa.length === 0, '到這裡雲端什麼都還沒有')
 
 // ---------------------------------------------------------------- the network is back
 await back(ipad)
-const until = async (ok, ms = 40_000) => { for (const t = Date.now(); Date.now() - t < ms; await s.p.waitForTimeout(250)) if (ok()) return true; return false }
+const until = async (ok, ms = 40_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 250))) if (ok()) return true; return false }
 const game = (n) => cloud.db.games.find((g) => g.id === id(n)), rows = (t, n) => cloud.db[t].filter((r) => r.game_id === id(n))
 want(await until(() => rows('pitching_pa', 1).length > 0), '接回網路：第一場自己上傳')
 want(await until(() => cloud.db.record_drafts.some((d) => d.game_id === id(2))), '第二場的進度也同步了')
@@ -125,9 +133,40 @@ await s.p.waitForTimeout(500)
 want(await s.p.evaluate(() => !localStorage.getItem('bafin.record.waiting.v1') && !localStorage.getItem('bafin.record.draft.v1')), '裝置上沒有留下沒上傳的東西')
 await ipad.close()
 
+// ---------------------------------------------------------------- two tabs of one device: it keeps one progress, whichever records
+{
+  for (const t of ['games', 'batting_pa', 'pitching_pa', 'fielding_lines', 'record_drafts']) cloud.db[t] = []
+  const ctx = await device({ viewport: { width: 1180, height: 820 } })
+  const aside = async (t) => { await finish(t, ''); await sheet(t.p).getByRole('button', { name: '先存在這台' }).click({ timeout: 20_000 }); await t.main.getByText('還沒上傳的比賽').waitFor() }
+  const front = async (t) => { await t.p.bringToFront(); await t.p.evaluate(() => window.dispatchEvent(new Event('focus'))); await t.p.waitForTimeout(300) }
+  const one = (x) => (x ? `${x.game.opponent} ${x.batting.length + x.pitching.length}` : '沒有')
+  const here = async (t) => { const [d, w] = await t.p.evaluate(() => ['bafin.record.draft.v1', 'bafin.record.waiting.v1'].map((k) => JSON.parse(localStorage.getItem(k) ?? 'null'))); return `在記：${one(d)}；等上傳：${(w ?? []).map((x) => one(x.state)).join('、') || '沒有'}` }
+  const A = await open(ctx, '/record'); await ready(A.p); await cut(ctx)
+  await against(A, '政治'); await start(A); await strikeout(A); await strikeout(A); await aside(A)
+  await against(A, '東吳'); await start(A); await strikeout(A)
+  const B = await tab(ctx, '/record'); await aside(B)
+  await B.main.getByRole('listitem').filter({ hasText: '政治' }).getByRole('button', { name: '打開' }).click(); await B.p.waitForTimeout(300)
+  await front(A); await pitch(A, 'B')                                                        // (A was left on 東吳)
+  want((await here(A)) === '在記：政治 2；等上傳：東吳 1', `兩個分頁各停在一場：點了舊的那頁，兩場都還在（${await here(A)}）`)
+  for (const t of [A, B]) await (await ctx.newCDPSession(t.p)).send('Emulation.setCPUThrottlingRate', { rate: 6 })
+  for (let i = 0; i < 6; i++) await strikeout(i % 2 ? B : A)
+  await B.p.waitForTimeout(1500)
+  want((await here(B)) === '在記：政治 8；等上傳：東吳 1', `兩個視窗並排輪流記：一個打席都沒少（${await here(B)}）`)
+  await back(ctx); await front(A)
+  const has = (name) => { const g = cloud.db.games.find((x) => x.opponent === name); return g ? ['batting_pa', 'pitching_pa'].flatMap((t) => cloud.db[t]).filter((r) => r.game_id === g.id).length : 0 }
+  want(await until(() => has('東吳') === 1), '接回網路：等著的那場自己上傳')
+  await finish(A, ''); await A.p.waitForURL(/\/games/, { timeout: 30_000 }).catch(() => undefined)
+  await B.p.waitForTimeout(3000)
+  want(has('政治') === 8 && cloud.db.games.length === 2 && cloud.db.record_drafts.length === 0, `在一頁結束後，另一頁沒有再寫東西（政治 ${has('政治')} 個打席、${cloud.db.games.length} 場、進行中 ${cloud.db.record_drafts.length} 場）`)
+  want(await B.main.getByRole('button', { name: '開始紀錄' }).count() > 0, '另一頁也回到空的紀錄比賽')
+  await ctx.close()
+}
+
 // ---------------------------------------------------------------- the same screens on a phone and a computer
 for (const [name, view] of [['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }], ['desktop', { viewport: { width: 1440, height: 900 } }]]) {
-  cloud.db.games = cloud.db.games.filter((g) => g.id !== id(1)).concat({ id: id(3), date, time: '13:00', tournament: '聯賽', opponent: '政治', home_away: '主', venue: null, status: 'scheduled', updated_at: '2026-12-20T00:00:00+00:00' })
+  // (a day of its own for each: with the phone's game still there, the computer would rightly stop and ask)
+  for (const t of ['batting_pa', 'pitching_pa', 'fielding_lines']) cloud.db[t] = cloud.db[t].filter((r) => r.game_id !== id(3))
+  cloud.db.games = cloud.db.games.filter((g) => g.id !== id(1) && g.id !== id(3)).concat({ id: id(3), date, time: '13:00', tournament: '聯賽', opponent: '政治', home_away: '主', venue: null, status: 'scheduled', updated_at: '2026-12-20T00:00:00+00:00' })
   const ctx = await device(view)
   s = await open(ctx, '/record')
   want(await ready(s.p) && await sideways(s.p) <= 0, `${name}：離線狀態看得到、不會左右捲動`)
