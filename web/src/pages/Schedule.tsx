@@ -20,6 +20,7 @@ import type { Game } from '../data/types'
 import { TEAM } from '../config/team'
 import { cx } from '../lib/format'
 import { localDate } from '../lib/dates'
+import { errorText } from '../lib/errorText'
 
 // (the device's own day: toISOString() is UTC, so a Taiwan morning before 08:00 read as yesterday)
 const today = () => localDate()
@@ -71,8 +72,8 @@ function GameForm({ initial, onSave, onCancel, onDelete }: { initial: Game | nul
  *  `children` come under what is ahead (the 比賽 page's newest results, 2026-12-22). */
 export function ScheduleSection({ children }: { children?: ReactNode }) {
   const base = useDataStore((s) => s.base)
-  const saveGame = useDataStore((s) => s.saveGame)
-  const deleteGame = useDataStore((s) => s.deleteGame)
+  const saveEntry = useDataStore((s) => s.saveEntry)
+  const deleteEntry = useDataStore((s) => s.deleteEntry)
   const canEdit = useDataStore((s) => s.canEdit)()
   const coach = canCoach(useAccess())
   // a scheduled game already being recorded (before its first plate appearance is saved) says so
@@ -83,8 +84,8 @@ export function ScheduleSection({ children }: { children?: ReactNode }) {
   const upcoming = useMemo(() => scheduledGames(base.games).filter((g) => g.date >= t), [base.games, t])
   const missed = useMemo(() => base.games.filter((g) => g.status === 'scheduled' && g.date < t).sort((a, b) => b.date.localeCompare(a.date)), [base.games, t])
   const cancelled = useMemo(() => base.games.filter((g) => g.status === 'cancelled').sort((a, b) => b.date.localeCompare(a.date)), [base.games])
-  const save = async (g: Game) => { try { await saveGame({ game: g, batting: [], pitching: [], fielding: [] }); setEditing(null); setError(null) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }
-  const remove = async (id: string) => { try { await deleteGame(id); setEditing(null) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }
+  const save = async (g: Game) => { try { await saveEntry(g); setEditing(null); setError(null) } catch (e) { setError(errorText(e)) } }
+  const remove = async (id: string) => { try { await deleteEntry(id); setEditing(null); setError(null) } catch (e) { setError(errorText(e)) } }
 
   const Row = ({ g, tone }: { g: Game; tone: 'up' | 'past' | 'off' }) => {
     const n = daysUntil(g.date)

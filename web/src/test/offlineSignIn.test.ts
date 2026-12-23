@@ -205,6 +205,59 @@ describe('the store of a page opened without a network', () => {
   })
 })
 
+describe('signing in on a slow line', () => {
+  it('may take longer than one try at renewing the session', async () => {
+    renew = () => json(session('new', now() + 3600))
+    const real = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).includes('grant_type=password')) await new Promise((ok, no) => { setTimeout(ok, 20_000); init?.signal?.addEventListener('abort', () => no(init.signal!.reason), { once: true }) })
+      return real(input, init)
+    })
+    const api = await load()
+    expect(await after(api.signInWithPassword('a@b.c', 'pw'), 40_000)).not.toHaveProperty('error')
+    expect(api.storedUser()?.id).toBe('u1')
+  })
+
+  it.each(['/', ' ', '//'])('a database address typed with %j after it works the same', async (tail) => {
+    vi.stubEnv('VITE_SUPABASE_URL', `${HOST}${tail}`)
+    expired()
+    const api = await load()
+    expect(await after(api.saveCloudDraft('G20261222-01', { a: 1 }, null, { at: '2026-12-22T05:00:00.000Z' }), 40_000)).toEqual({ ok: true })
+    // (a store of a test before this one may still ask who is signed in)
+    expect(asked.map((a) => a.path.split('?')[0]).filter((x) => !x.includes('/rpc/'))).toEqual(['/auth/v1/token', '/rest/v1/record_drafts'])
+    expect(writes().every((a) => a.as === 'new')).toBe(true)
+  })
+})
+
+describe('the 報名名單, while they are only this device\'s old copy', () => {
+  const LISTS = 'bafin.registrations.cloud.v1'
+  const old = () => localStorage.setItem(LISTS, JSON.stringify([{ season: 2026, tournament: '秋季聯賽', players: ['甲'] }]))
+  const cloudLists = () => { rest = (a) => (a.path.startsWith('/rest/v1/registrations') && a.method === 'GET' ? json([{ season: 2026, tournament: '秋季聯賽', players: ['甲', '乙', '丙'], updated_at: null }]) : a.path.includes('/rpc/') ? json(1) : json([])) }
+  const listed = { id: 'G20261222-01', date: '2026-12-22', tournament: '秋季聯賽', opponent: '政大', homeAway: '主' as const }
+
+  it('are to read, not to change, until the cloud has answered', async () => {
+    localStorage.setItem(KEY, JSON.stringify(session('good', now() + 3600))); old(); net = 'down'; online(false)
+    const store = await loadStore()
+    await wait(60_000)
+    expect(store.getState()).toMatchObject({ registrationsRead: false, registrations: [{ players: ['甲'] }] })
+    net = 'up'; online(true); cloudLists()
+    await store.getState().loadRegistrations()
+    expect(store.getState()).toMatchObject({ registrationsRead: true, registrations: [{ players: ['甲', '乙', '丙'] }] })
+  })
+
+  it('a renamed 杯賽 takes the list with it as the cloud has it, not as this device remembers it', async () => {
+    localStorage.setItem(KEY, JSON.stringify(session('good', now() + 3600))); old()
+    const store = await loadStore()
+    cloudLists()
+    store.setState({ registrationsRead: false, registrations: [{ season: 2026, tournament: '秋季聯賽', players: ['甲'] }], base: { ...EMPTY_DATASET, games: [listed] },
+      cloud: { ...store.getState().cloud, user: session('good', now() + 3600).user as never, isEditor: true, status: 'ready' } })
+    await after(store.getState().saveGame({ game: { ...listed, tournament: '2026秋季聯賽' }, batting: [], pitching: [], fielding: [] }), 20_000)
+    const put = asked.filter((a) => a.path.startsWith('/rest/v1/registrations') && a.method === 'POST')
+    expect(put).toHaveLength(1)
+    expect(JSON.stringify(JSON.parse(put[0].body))).toContain('"players":["甲","乙","丙"]')
+  })
+})
+
 describe('the players a game\'s save writes', () => {
   const player = (name: string, jersey: number) => ({ name, jersey, active: true })
   const game = { id: 'G20261222-01', date: '2026-12-22', tournament: '聯賽', opponent: '政大', homeAway: '主' as const }

@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { writeCopy, WORKER } from '../../offline/build'
+// @ts-expect-error -- a build script, no types
+import { leaveWorkers } from '../../scripts/leave-workers.mjs'
 
 const ORIGIN = 'https://site.test'
 const page = (version: string, need: string[] = ['assets/app.js']) => `<!doctype html><head><meta name="bafin-copy" content="${[version, ...need].join(' ')}" /></head>`
@@ -152,11 +154,57 @@ describe('opening a page', () => {
     expect(await w.text('/record')).toBe('from the server /record')
   })
 
+  it('the browser\'s storage in error: every page and file from the server, as if there were no worker', async () => {
+    const w = await ready()
+    const broken = async () => { throw new TypeError('Failed reading data from the file system') }
+    box.open = broken; box.match = broken
+    server = (p) => (p.startsWith('/assets/') ? js(`from the server ${p}`) : html(`from the server ${p}`))
+    expect(await w.text('/record')).toBe('from the server /record')
+    expect(await w.text('/assets/app.js', { mode: 'cors' })).toBe('from the server /assets/app.js')
+  })
+
+  it('no room left on the device: a newer version is shown all the same', async () => {
+    const w = await ready()
+    const v2 = page('v2', ['assets/app2.js', 'assets/Record2.js'])
+    const open = box.open
+    server = (p) => (p === '/' ? html(v2) : js(p))
+    // (the cache opens and takes nothing; or it does not even open)
+    box.open = async (name) => ({ ...(await open(name)), put: async () => { throw new DOMException('Quota exceeded.', 'QuotaExceededError') } })
+    expect(await w.text('/record')).toBe(v2)
+    box.open = async (name) => { if (name !== 'offline-v1') throw new TypeError('no room'); return open(name) }
+    expect(await w.text('/record')).toBe(v2)
+    // (one that did not come at all still counts)
+    server = (p) => { if (p === '/') return html(v2); throw new TypeError('Failed to fetch') }
+    expect(await w.text('/record')).toBe(page('v1'))
+  })
+
+  it('the site at another address now: the browser is sent there', async () => {
+    const w = await ready()
+    const moved = { type: 'opaqueredirect', ok: false, status: 0, headers: new Headers(), text: async () => 'on its way' } as unknown as Response
+    server = () => moved
+    expect(await w.get('/record')).toBe(moved)
+    expect(asked).toEqual(['/', '/record'])
+  })
+
   it('leaves alone what is not the site\'s own page or file', async () => {
     const w = await ready()
     const other: Array<[string, object?]> = [['/v/abc/record'], ['/api/share'], ['/version.json'], ['/template.xlsx'], ['/record', { method: 'POST' }], ['/assets/app.js', { mode: 'cors', headers: new Headers({ range: 'bytes=0-' }) }], ['/hero.jpg', { mode: 'no-cors' }]]
     for (const [path, r] of other) expect(w.get(path, r), path).toBeUndefined()
     expect(w.get('/x', { url: 'https://db.test/rest/v1/games', mode: 'cors' })).toBeUndefined()
+  })
+})
+
+describe('網站版本 from before the copy', () => {
+  it('no longer takes the worker off this address', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'archive-'))
+    const put = (id: string, file: string, body: string) => { mkdirSync(join(dir, id, 'assets'), { recursive: true }); writeFileSync(join(dir, id, 'assets', file), body) }
+    put('old', 'index-A1.js', 'navigator.serviceWorker.getRegistrations().then(e=>e.forEach(t=>t.unregister()))')
+    put('old', 'Record-B2.js', 'x.unregister()')
+    put('new', 'index-C3.js', 'nothing()')
+    mkdirSync(join(dir, 'empty'))
+    expect(leaveWorkers(dir)).toBe(1)
+    expect(readFileSync(join(dir, 'old/assets/index-A1.js'), 'utf8')).toBe('navigator.serviceWorker.getRegistrations().then(e=>e.forEach(t=>t.scope))')
+    expect(readFileSync(join(dir, 'new/assets/index-C3.js'), 'utf8')).toBe('nothing()')
   })
 })
 

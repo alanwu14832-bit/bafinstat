@@ -7,6 +7,7 @@
  * one loads the rest (record/sendWaiting).
  */
 import { useSyncExternalStore } from 'react'
+import { readDraft } from './draft'
 import type { CloudRows } from './oneDevice'
 import type { RecordState } from './model'
 
@@ -27,6 +28,8 @@ export interface WaitingGame {
   asks?: boolean
   /** why it did not go through, unless that was the network */
   error?: string
+  /** what the recorder is told once it has gone: another number, changes that could not be taken in */
+  notes?: string[]
 }
 /** sent since the page was opened */
 export interface SentGame { id: string; label: string; notes: string[] }
@@ -34,8 +37,20 @@ export interface SentGame { id: string; label: string; notes: string[] }
 const KEY = 'bafin.record.waiting.v1'
 const read = (): WaitingGame[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? '[]') as WaitingGame[]; return Array.isArray(v) ? v.filter((w) => w?.state?.game?.id && w.finish) : [] } catch { return [] } }
 
-interface Snap { games: WaitingGame[]; sent: SentGame[]; /** the one on its way (its `at`) */ busy: string | null }
-let snap: Snap = { games: read(), sent: [], busy: null }
+/** Games that went up whose progress is still to come out of the cloud, with the copy of it this device saw last: kept
+ *  until that was answered. (A page closed right after the save left a finished game reading 比賽進行中 for hours.) */
+const LEFT_KEY = 'bafin.record.left.v1'
+export const progressLeft = (): Record<string, string | null> => { try { const v = JSON.parse(localStorage.getItem(LEFT_KEY) ?? '{}') as Record<string, string | null>; return v && typeof v === 'object' ? v : {} } catch { return {} } }
+export function setProgressLeft(id: string, seen?: string | null): void {
+  const { [id]: _, ...all } = progressLeft()
+  if (seen !== undefined) all[id] = seen
+  try { if (Object.keys(all).length) localStorage.setItem(LEFT_KEY, JSON.stringify(all)); else localStorage.removeItem(LEFT_KEY) } catch { /* tried for as long as the page is open (record/sendWaiting) */ }
+  show({ left: anyLeft() })
+}
+const anyLeft = () => Object.keys(progressLeft()).length > 0
+
+interface Snap { games: WaitingGame[]; sent: SentGame[]; /** the one on its way (its `at`) */ busy: string | null; /** a progress is still to come out of the cloud */ left: boolean }
+let snap: Snap = { games: read(), sent: [], busy: null, left: anyLeft() }
 const subs = new Set<() => void>()
 const show = (next: Partial<Snap>) => { snap = { ...snap, ...next }; for (const fn of [...subs]) fn() }
 const onStorage = (e: StorageEvent) => { if (e.key === null || e.key === KEY) show({ games: read() }) }
@@ -52,14 +67,20 @@ function change(fn: (games: WaitingGame[]) => WaitingGame[]): boolean {
   show({ games })
   return true
 }
+/** the game as the device has it now: gone once another tab has sent or opened it */
+export const findWaiting = (at: string): WaitingGame | undefined => read().find((w) => w.at === at)
+/** the numbers taken on this device: the games waiting, and the one being recorded */
+export const numbersHere = (): string[] => [...read().map((w) => w.state.game.id), readDraft()?.game.id ?? ''].filter(Boolean)
 
 export const waiting = (): Snap => snap
 export const useWaiting = (): Snap => useSyncExternalStore(subscribe, waiting)
 export const putWaiting = (w: WaitingGame): boolean => change((games) => [...games.filter((x) => x.at !== w.at), w])
 export const patchWaiting = (at: string, patch: Partial<WaitingGame>): boolean => change((games) => games.map((x) => (x.at === at ? { ...x, ...patch } : x)))
 export const dropWaiting = (at: string): boolean => change((games) => games.filter((x) => x.at !== at))
+/** why it did not go (said on this page also where the device has no room to keep that) */
+export const waitingFailed = (at: string, error: string): void => { if (!patchWaiting(at, { error })) show({ games: snap.games.map((x) => (x.at === at ? { ...x, error } : x)) }) }
 export const setBusy = (busy: string | null): void => show({ busy })
 export const addSent = (g: SentGame): void => show({ sent: [...snap.sent, g] })
 export const clearSent = (): void => { if (snap.sent.length) show({ sent: [] }) }
 /** read again from the device (tests start from an empty one) */
-export const rereadWaiting = (): void => show({ games: read(), sent: [], busy: null })
+export const rereadWaiting = (): void => show({ games: read(), sent: [], busy: null, left: anyLeft() })

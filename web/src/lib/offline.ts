@@ -55,19 +55,24 @@ const EVERY = 10 * 60_000
 export function useKeepCopy(staff: boolean) {
   useEffect(() => {
     if (!staff || !copyVersion() || !able()) return
-    let last = 0, busy = false, retry = 0
+    let live = true, last = 0, busy = false, retry = 0
     const go = async () => {
-      if (busy || document.visibilityState !== 'visible') return
+      if (!live || busy || document.visibilityState !== 'visible') return
       busy = true
+      let ready = false
       try {
         const s = await copyState()
-        if (s === 'getting' || (s === 'ready' && Date.now() - last < EVERY)) return
+        ready = s === 'ready'
+        if (s === 'getting' || (ready && Date.now() - last < EVERY)) return
         last = Date.now()
         await keepCopy()
-        // (a poor signal: once more in a minute, without the recorder having to do anything)
+      } catch { last = 0 } finally {
+        busy = false
         window.clearTimeout(retry)
-        retry = window.setTimeout(again, 60_000)
-      } catch { last = 0 } finally { busy = false }
+        // (a poor signal — the worker's own file may not have come —: once more in a minute, without the recorder having
+        // to do anything)
+        if (live && !ready) retry = window.setTimeout(again, 60_000)
+      }
     }
     const again = () => void go()
     const stop = whenContentShown(again)
@@ -76,7 +81,7 @@ export function useKeepCopy(staff: boolean) {
     window.addEventListener('pageshow', again)
     // (kept for as long as the browser can: Safari gives this to home-screen apps, and asks nobody)
     void navigator.storage?.persisted?.().then((kept) => { if (!kept && matchMedia('(display-mode: standalone)').matches) void navigator.storage.persist() }).catch(() => undefined)
-    return () => { stop(); window.clearTimeout(retry); document.removeEventListener('visibilitychange', again); window.removeEventListener('online', again); window.removeEventListener('pageshow', again) }
+    return () => { live = false; stop(); window.clearTimeout(retry); document.removeEventListener('visibilitychange', again); window.removeEventListener('online', again); window.removeEventListener('pageshow', again) }
   }, [staff])
 }
 

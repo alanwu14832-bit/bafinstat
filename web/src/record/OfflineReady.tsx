@@ -11,7 +11,7 @@ export function OfflineReady() {
   const inSafari = isIOS() && !isStandalone()
   const note = useInfoNote(<>
     比賽前，在要帶去的裝置上有網路時打開這頁，看到綠點就可以。{isIOS() && 'Safari 和主畫面圖示是分開的：用哪一個記，就要在哪一個登入、打開這頁一次。'}
-    沒有網路時照常記，紀錄先存在這台裝置，有網路會自動上傳。
+    沒有網路時照常記，紀錄先存在這台裝置；回到有網路的地方再打開網站，就會自動上傳。
   </>, { what: '離線使用', className: 'text-[13px]' })
   if (!state || state === 'off') return null
   const text = state === 'ready' ? (inSafari ? '這個 Safari 沒有網路也打得開（主畫面圖示要另外打開一次）' : '這台裝置沒有網路也打得開')

@@ -1,5 +1,6 @@
 import type { BallFacts } from './infer'
 import type { PAPlan, RecordState } from './model'
+import type { FinishForm } from './waitingList'
 
 // v1 on purpose: fields added later (starters, bench, reentry, subs) are optional and every reader defaults them,
 // so a game in progress when the app updates can still be resumed
@@ -9,7 +10,7 @@ export const PRACTICE_KEY = 'bafin.record.practice.v1'
 export const hasDraft = (): boolean => { try { return localStorage.getItem(DRAFT_KEY) !== null } catch { return false } }
 export const readDraft = (key: string = DRAFT_KEY): RecordState | null => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as RecordState) : null } catch { return null } }
 /** false when the browser refused to keep it (storage full or blocked): the page then says the progress is not on this device */
-export const writeDraft = (s: RecordState | null, key: string = DRAFT_KEY): boolean => { try { if (s) localStorage.setItem(key, JSON.stringify(s)); else { localStorage.removeItem(key); localStorage.removeItem(playKey(key)) } return true } catch { return false } }
+export const writeDraft = (s: RecordState | null, key: string = DRAFT_KEY): boolean => { try { if (s) localStorage.setItem(key, JSON.stringify(s)); else { localStorage.removeItem(key); localStorage.removeItem(playKey(key)); localStorage.removeItem(finishKey(key)) } return true } catch { return false } }
 
 /**
  * The plate appearance being filled in and not sent yet (its result, the ball, the runners), kept next to the progress
@@ -27,3 +28,17 @@ export const readOpenPlay = (s: RecordState, key: string): OpenPlay | null => {
 export const writeOpenPlay = (p: OpenPlay | null, key: string): void => {
   try { if (p) localStorage.setItem(playKey(key), JSON.stringify(p)); else localStorage.removeItem(playKey(key)) } catch { /* storage unavailable */ }
 }
+
+/** What was filled in under 結束比賽 (勝投, the times), kept next to the progress the same way: a page that was dropped, or
+ *  closed because there was no network, asked for all of it again. `n`: how many plate appearances the game had then.
+ *  `lead`: the game was finished with it and put aside, and who was ahead (1 us, -1 them, 0 nobody): a forgotten batter
+ *  added since changes no 勝投 while the same side is ahead. */
+export interface KeptFinish { id: string; at: string; n: number; lead?: number; form: FinishForm }
+const finishKey = (key: string) => `${key}.finish`
+export const readFinish = (id: string, key: string = DRAFT_KEY): KeptFinish | null => {
+  try {
+    const f = JSON.parse(localStorage.getItem(finishKey(key)) ?? 'null') as KeptFinish | null
+    return f && f.id === id && f.form ? f : null
+  } catch { return null }
+}
+export const keepFinish = (f: KeptFinish, key: string = DRAFT_KEY): void => { try { localStorage.setItem(finishKey(key), JSON.stringify(f)) } catch { /* storage unavailable */ } }

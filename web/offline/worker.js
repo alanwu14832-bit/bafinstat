@@ -103,11 +103,12 @@ self.addEventListener('message', (e) => { if (e.data === 'keep-copy') e.waitUnti
 
 /* ------------------------------------------------------------------ answering */
 
-/** The server's page, read to the end: a weak signal can stop half-way. Null when there is none worth showing. (Asked
- *  for at the site's own address: every page of the site is the same file.) */
+/** The server's page, read to the end: a weak signal can stop half-way. Null when there is none worth showing; `moved`
+ *  when the site has another address now. (Asked for at the site's own address: every page of the site is the same file.) */
 async function newest() {
   try {
-    const res = await fetch(at(''), { cache: 'no-store', ...upTo(10000) })
+    const res = await fetch(at(''), { cache: 'no-store', redirect: 'manual', ...upTo(10000) })
+    if (res.type === 'opaqueredirect') return { moved: true }
     if (!res.ok || !/html/.test(res.headers.get('content-type') ?? '')) return null
     const html = await res.text()
     const it = about(html)
@@ -115,18 +116,25 @@ async function newest() {
   } catch { return null }
 }
 
-/** Another version's files, before its page is shown: they go where that version's own worker will look for them. */
+const none = () => undefined
+
+/** Another version's files, before its page is shown: they go where that version's own worker will look for them. One that
+ *  came is in hand also where there was no room to keep it: a full device went on with its old version, release after
+ *  release. */
 async function bring({ version, need }) {
-  const cache = await caches.open(PREFIX + version)
-  await Promise.all(need.map(async (path) => { if (!(await cache.match(at(path), LOOSE))) await keep(cache, path, '', ALL_MS) }))
+  const cache = await caches.open(PREFIX + version).catch(none)
+  const soft = { put: async (url, res) => cache?.put(url, res).catch(none) }
+  await Promise.all(need.map(async (path) => { if (!(await cache?.match(at(path), LOOSE).catch(none))) await keep(soft, path, '', ALL_MS) }))
 }
 
+/** (An error here is "nothing kept", for the page and for every file: the browser's list of caches can be damaged — a full
+ *  device, a power cut —, and an answer that never came would have closed the whole site on that device, for good.) */
 const mine = async (url) => (await caches.open(MINE)).match(url, LOOSE)
 
 let silentAt = 0
 async function page(event) {
   const start = Date.now()
-  const kept = await within(ANSWER_MS, mine(at('')))
+  const kept = await within(ANSWER_MS, mine(at('')).catch(none))
   if (!kept) return fetch(event.request)          // the browser cleared the copy: as if there were no worker
   if (navigator.onLine === false) return kept
   const asked = newest().then((got) => { if (got) silentAt = 0; return got })
@@ -134,6 +142,7 @@ async function page(event) {
   // (a field's Wi-Fi without internet: only the first page waits for it)
   const got = Date.now() - silentAt < 60000 ? null : await within(ANSWER_MS, asked)
   if (!got) { silentAt = Date.now(); return kept }
+  if (got.moved) return fetch(event.request)      // the browser goes there itself
   if (got.version === COPY.version) return got.page
   const files = bring(got).then(() => true, () => false)
   event.waitUntil(files)
@@ -143,7 +152,7 @@ async function page(event) {
 /** A file of the site: from this copy, from the version an open page still runs, else from the server. */
 async function file(request) {
   const kept = async () => (await mine(request.url)) ?? caches.match(request.url, LOOSE)
-  return (await within(ANSWER_MS, kept())) ?? fetch(request)
+  return (await within(ANSWER_MS, kept().catch(none))) ?? fetch(request)
 }
 
 const TOP = new Set(COPY.files.map(([path]) => path).filter((path) => !path.startsWith('assets/')))

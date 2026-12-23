@@ -6,6 +6,7 @@ import { AccountExistsError, quickSignIn, signInWithPassword, signUpWithPassword
 import { checkNewPassword } from '../../data/editors'
 import { useDataStore } from '../../store/data'
 import { TEAM } from '../../config/team'
+import { errorText } from '../../lib/errorText'
 
 // 快速登入 (the shared password a 紀錄員 sets on 資料匯入) makes this device a 紀錄員 for some days; 球員, 紀錄員 and
 // 管理者 otherwise sign in with their own account
@@ -29,7 +30,7 @@ export function LoginForm({ onDone, autoFocus, intro }: { onDone?: () => void; a
   const [msg, setMsg] = useState<string | null>(null)
   const run = async (fn: () => Promise<void>, ok: string, done = false) => {
     setBusy(true); setMsg(null)
-    try { await fn(); setMsg(ok); keepMode(mode); if (done) onDone?.() } catch (e) { setMsg(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try { await fn(); setMsg(ok); keepMode(mode); if (done) onDone?.() } catch (e) { setMsg(errorText(e)) } finally { setBusy(false) }
   }
   return (
     <form className="flex flex-col gap-2.5 text-[13px]" onSubmit={(e) => {

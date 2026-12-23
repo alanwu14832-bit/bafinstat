@@ -206,6 +206,7 @@ export function PlayersPage() {
   const saveRoster = useDataStore((st) => st.saveRoster)
   const registrations = useDataStore((st) => st.registrations)
   const registrationsSupported = useDataStore((st) => st.registrationsSupported)
+  const registrationsRead = useDataStore((st) => st.registrationsRead)
   const saveRegistration = useDataStore((st) => st.saveRegistration)
   const deleteRegistration = useDataStore((st) => st.deleteRegistration)
   const canEdit = !cloud.configured || (!!cloud.user && cloud.isEditor)
@@ -619,7 +620,8 @@ export function PlayersPage() {
           </>}
           footer={<>
             <Button size="sm" variant="ghost" icon={<ClipboardList />} onClick={() => { setShowRegs(true); setOpen(false) }} title="各杯賽每年的報名名單">報名名單</Button>
-            {canEdit && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => { setEditingRoster(true); setOpen(false) }}>編輯名單</Button>}
+            {/* (saving the list writes every player on it: never from a copy the cloud has not answered for in this visit) */}
+            {canEdit && (!cloud.configured || !!cloud.read) && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => { setEditingRoster(true); setOpen(false) }}>編輯名單</Button>}
           </>} />
       </Card>
       </div>
@@ -634,7 +636,7 @@ export function PlayersPage() {
       {editingRoster && <CompletenessCard ds={base} />}
       {showRegs && (
         <Card title="報名名單" subtitle="每個杯賽每年一份；先發陣容與紀錄比賽選到那個杯賽的比賽時，只列出名單上的人" action={<Button variant="ghost" size="sm" icon={<X />} onClick={() => setShowRegs(false)}>關閉</Button>}>
-          <RegistrationEditor registrations={registrations} roster={base.roster} games={base.games} supported={registrationsSupported} canEdit={canEdit}
+          <RegistrationEditor registrations={registrations} roster={base.roster} games={base.games} supported={registrationsSupported} canEdit={canEdit && registrationsRead}
             focusTournament={filters.tournament.length === 1 ? filters.tournament[0] : undefined} onSave={saveRegistration} onDelete={deleteRegistration} />
         </Card>
       )}

@@ -17,7 +17,7 @@ export function WaitingGames({ onOpen, onAgain }: { onOpen: ((w: WaitingGame) =>
     : w.asks ? '另一台裝置也有這場的紀錄，要你決定用哪一份'
       : !canSave ? '存在這台裝置，紀錄員登入後會自動上傳'
         : w.error ? `沒有存成功：${w.error}`
-          : '存在這台裝置，有網路會自動上傳'
+          : '存在這台裝置：回到有網路的地方再打開網站，就會自動上傳'
   return (
     <Card title={games.length ? '還沒上傳的比賽' : '已上傳'} still flush>
       <ul className="divide-y divide-[var(--border)]">

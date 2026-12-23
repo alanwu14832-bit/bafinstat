@@ -11,6 +11,7 @@ import { useUiStore } from '../../store/ui'
 import { cx } from '../../lib/format'
 import { openGameId } from '../../lib/pageViews'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
+import { useGameWaits } from './WaitingLine'
 
 /** 數據: the four stats pages behind one tab; the top bar's 總覽｜打擊｜投球｜守備 switch moves between them (DataSwitch). */
 export const DATA_PAGES = [
@@ -59,6 +60,7 @@ export function BottomNav() {
   const access = useAccess()
   // a game being recorded right now: a red dot on 即時 (the user's list, item 3)
   const live = anyPlaying(useLiveIds())   // (保留比賽 may wait for days: no dot)
+  const waits = useGameWaits()
   const [lastData, setLastData] = useState(readLastData)
   useEffect(() => {
     const page = dataPageOf(pathname)
@@ -77,11 +79,12 @@ export function BottomNav() {
     // (the open tab's word is ink, its icon keeps the team's colour: gold over a dark page read 2.8:1 through the glass)
     on ? 'text-ink font-semibold' : 'text-ink-2 font-medium')
   // the lit pill is one element that moves to the tab now open (framer's shared layout), not five that switch on and off
-  const mark = (on: boolean, Icon: NavIcon, extra?: 'live' | 'lock') => (
+  const mark = (on: boolean, Icon: NavIcon, extra?: 'live' | 'waits' | 'lock') => (
     <span className="relative inline-flex items-center justify-center h-7 w-[52px]">
       {on && <motion.span layoutId="bottom-tab-pill" className="absolute inset-0 rounded-full bg-accent-soft" transition={reduced ? { duration: 0 } : { type: 'spring', visualDuration: 0.28, bounce: 0.15 }} />}
       <Icon className={cx('relative size-[22px]', on && 'text-accent-text')} strokeWidth={on ? 2.1 : 1.8} />
       {extra === 'live' && <span aria-hidden data-live-dot className="absolute top-0.5 right-3 size-2.5 rounded-full bg-[var(--critical)] ring-2 ring-[var(--bg)] motion-safe:animate-pulse" />}
+      {extra === 'waits' && <span aria-hidden data-waits-dot className="absolute top-0.5 right-3 size-2.5 rounded-full bg-[var(--warning)] ring-2 ring-[var(--bg)]" />}
       {extra === 'lock' && <Lock aria-hidden className="absolute -top-0.5 right-2.5 size-3 text-muted" strokeWidth={2.2} />}
     </span>
   )
@@ -101,9 +104,9 @@ export function BottomNav() {
             </button>
           )
           const href = target(key, to)!
-          const lock = locked(href), dot = key === 'live' && live
-          const name = `${label}${dot ? '（比賽進行中）' : ''}${lock ? '（登入後才能看）' : ''}`
-          return <Link key={key} to={href} aria-label={name !== label ? name : undefined} aria-current={on ? 'page' : undefined} onClick={on && isOwn(href) ? toTop : undefined} className={item(on)}>{mark(on, icon, dot ? 'live' : lock ? 'lock' : undefined)}{label}</Link>
+          const lock = locked(href), dot = key === 'live' && live ? 'live' : key === 'record' && waits ? 'waits' : undefined
+          const name = `${label}${dot === 'live' ? '（比賽進行中）' : dot ? '（有比賽還沒上傳）' : ''}${lock ? '（登入後才能看）' : ''}`
+          return <Link key={key} to={href} aria-label={name !== label ? name : undefined} aria-current={on ? 'page' : undefined} onClick={on && isOwn(href) ? toTop : undefined} className={item(on)}>{mark(on, icon, dot ?? (lock ? 'lock' : undefined))}{label}</Link>
         })}
       </div>
     </nav>

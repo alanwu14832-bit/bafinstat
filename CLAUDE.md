@@ -657,7 +657,18 @@ A database change needs a migration in both repos, and the user must run it in b
   day (its number stays taken), and `hooks/useSendWaiting` → `record/sendWaiting` sends it from any page once there is a network, with the recording page's
   own check (`record/askCloud`): another device's copy waits for 處理, another game under its number gives it the next one. A sign-in that ends mid-game no
   longer closes the page. `record/OfflineReady`: the setup screen's line on whether this device is ready — on an iPad Safari and the home-screen icon are two
-  places, each with its own copy, sign-in and data. `src/test/offlineWorker.test.ts`, `offlineSignIn.test.ts`, `waitingGames.test.tsx`;
+  places, each with its own copy, sign-in and data.
+  From the review of it (four agents, 25 findings, all fixed before it went live): rows in the cloud are this device's own only when it knows of a save of its
+  own (`landed`; an empty copy it once read is not one); two games are the same one from 12 comparable plate appearances on and 0.7 alike (`sameGame`: on the
+  three sites' records two whole different games are at most 0.47 alike). A game started from the 賽程 keeps its number whatever the entry says since
+  (`RecordState.planned`); any other takes the next one, and the note says which game has it. What would lose plate appearances that are on this device alone
+  says how many and asks (`onlyHere`). Two tabs share one progress: a page takes the kept one over, never writes its own over another game's (`adopt`, `inTheWay`).
+  結束比賽's picks are kept beside the progress (`KeptFinish`); a waiting game opened again keeps them while the same side is ahead. The sender looks the game
+  up again right before it saves, tries a refusal again after 2–10 minutes and keeps on taking the finished game's progress out of the cloud until that is
+  answered (`bafin.record.left.v1`). A dot on 紀錄 and a line on every other page (`layout/WaitingLine`) tell of a game that waits.
+  **賽程 entries are saved with `saveEntry` / `deleteEntry`** (the cloud is asked first: an old list on the device used to write an entry over a game recorded
+  since), 報名名單 and 編輯名單 are to read until the cloud has answered.
+  `src/test/offlineWorker.test.ts`, `offlineSignIn.test.ts`, `waitingGames.test.tsx`, `scheduleEntries.test.tsx`, `waitingLine.test.tsx`;
   `tools/gamesim/offline.mjs` plays a whole day with the network cut (rerun it after changes to the worker, the sign-in or the saving). A real iPad was not tried.
 
 ## Security (docs/SECURITY.md)

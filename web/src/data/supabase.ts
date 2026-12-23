@@ -12,14 +12,15 @@ import { isPracticeId } from './types'
 import { normalizeDataset } from './normalize'
 import { parseDayRoster } from './gameRoster'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+// (a space or a slash after the address, as it was typed into the host's settings, is no part of it)
+const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/+$/, '')
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const cloudConfigured = !!(url && anon)
 
 /** how long a database request may go without an answer (the answer's own download is not counted) */
 const ANSWER_MS = 30_000
-/** and how long one try at renewing the sign-in */
+/** and how long one try at renewing the sign-in: it is tried again (signing in is not, and may take as long as the rest) */
 const RENEW_MS = 12_000
 
 /** Where the sign-in client keeps the session on this device: its own default, spelled out because it is read here too. */
@@ -55,7 +56,7 @@ async function renewedToken(): Promise<string | null> {
  */
 async function send(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const to = input instanceof Request ? input.url : String(input), method = (init.method ?? 'GET').toUpperCase()
-  if (to.startsWith(`${url}/auth/`)) return fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(RENEW_MS) })
+  if (to.startsWith(`${url}/auth/`)) return fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(to.includes('grant_type=refresh_token') ? RENEW_MS : ANSWER_MS) })
   const headers = new Headers(init.headers), as = headers.get('Authorization')
   if (method === 'GET' || method === 'HEAD' || (as && as !== `Bearer ${anon}`) || !storedUser()) return fetch(input, init)
   // (the browser's own "no network" is sometimes wrong, so it is tried then too — for a moment: the client would go on
@@ -579,8 +580,10 @@ export async function listCloudDraftHeads(): Promise<CloudDraftHead[] | null> {
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as CloudDraftHead[]
 }
-export async function deleteCloudDraft(gameId: string) {
-  const { error } = await supabase().from('record_drafts').delete().eq('game_id', gameId)
+/** `at`: only the copy of that time (one written since stays) */
+export async function deleteCloudDraft(gameId: string, at?: string) {
+  const gone = supabase().from('record_drafts').delete().eq('game_id', gameId)
+  const { error } = await (at ? gone.eq('updated_at', at) : gone)
   if (error && !draftsMissing(error)) throw new Error(error.message)
 }
 

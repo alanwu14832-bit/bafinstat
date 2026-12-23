@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { leaveWorkers } from './leave-workers.mjs'
 
 const REPO = process.env.ARCHIVE_REPO || 'alanwu14832-bit/bafinstat'
 // a private repo: a read-only GitHub token (Contents: Read) in the host's environment variables as ARCHIVE_TOKEN
@@ -33,7 +34,8 @@ else {
     mkdirSync(out, { recursive: true })
     // the tarball is <repo>-site-archive/v/...: keep what is under v/
     execFileSync('tar', ['-xzf', tgz, '-C', out, '--strip-components=2', '--wildcards', '*/v/*'])
-    console.log(`[archive] saved versions copied into dist/v/`)
+    const calmed = leaveWorkers(out)
+    console.log(`[archive] saved versions copied into dist/v/${calmed ? ` (${calmed} from before the offline copy)` : ''}`)
   } catch (e) {
     console.log(`[archive] no saved versions copied (${e instanceof Error ? e.message : String(e)}); the site works without them`)
   } finally {

@@ -30,7 +30,7 @@ vi.mock('../data/supabase', async (orig) => ({
     return true
   },
   listCloudDrafts: async () => { await wire('list'); return Object.entries(cloud.drafts).map(([id, d]) => ({ game_id: id, state: copy(d.state), updated_at: d.at, updated_by: d.by })) },
-  deleteCloudDraft: async (id: string) => { await wire('delete'); delete cloud.drafts[id] },
+  deleteCloudDraft: async (id: string, at?: string) => { await wire('delete'); if (!at || cloud.drafts[id]?.at === at) delete cloud.drafts[id] },
   fetchCloudGame: async (id: string) => { await wire('rows'); return copy((cloud.games[id] as Rows | undefined) ?? { batting: [], pitching: [] }) },
   pushCloudDataset: async (ds: Dataset) => {
     await wire('save')
@@ -117,12 +117,12 @@ describe('結束比賽 without a network', () => {
     net.down = true
     await open(played(4))
     await finish()
-    expect(within(sheet()).getByRole('alert')).toHaveTextContent('沒有網路，還沒存到雲端。可以先存在這台裝置，有網路會自動上傳。')
+    expect(within(sheet()).getByRole('alert')).toHaveTextContent('沒有網路，還沒存到雲端。可以先存在這台裝置：回到有網路的地方再打開網站，就會自動上傳。')
     await aside(); await pass(500)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('button', { name: '開始紀錄' })).toBeInTheDocument()
     expect(screen.getByText(/12\/22.*0：1 政大/)).toBeInTheDocument()
-    expect(screen.getByText('存在這台裝置，有網路會自動上傳')).toBeInTheDocument()
+    expect(screen.getByText('存在這台裝置：回到有網路的地方再打開網站，就會自動上傳')).toBeInTheDocument()
     expect(readDraft()).toBeNull()
     expect(waiting().games).toHaveLength(1)
     // (the page closed and opened again meanwhile)
@@ -182,7 +182,7 @@ describe('結束比賽 without a network', () => {
     net.down = true
     await open(played(2))
     await finish(false); await aside(); await pass(500)
-    const { numbersHere } = await import('../record/sendWaiting')
+    const { numbersHere } = await import('../record/waitingList')
     expect(numbersHere()).toEqual([G1])
   })
 
@@ -230,7 +230,7 @@ describe('結束比賽 without a network', () => {
 })
 
 describe('when the cloud has something else', () => {
-  it('another game under that number: this one gets the next free one', async () => {
+  it('another game under that number: this one gets the next free one, and that is said', async () => {
     net.down = true
     await open(played(4))
     await finish(); await aside(); await pass(500)
@@ -240,6 +240,82 @@ describe('when the cloud has something else', () => {
     expect(inCloud(G1)?.pitching).toHaveLength(2)
     expect(inCloud(G2)?.game).toMatchObject({ opponent: '政大', losingPitcher: '甲' })
     expect(waiting().games).toEqual([])
+    expect(screen.getByText(/G20261222-01 已經是另一場（vs 東吳），這場改用 G20261222-02/)).toBeInTheDocument()
+  })
+
+  it('the same game kept by two people who wrote the opponent in two ways: asked, not saved twice', async () => {
+    net.down = true
+    await open(played(14))
+    await finish(); await aside(); await pass(500)
+    cloud.games[G1] = rowsOf(played(13, T0, { opponent: '政治大學' }), { losingPitcher: '甲', endTime: '15:00' })
+    await online(); await pass(1500)
+    expect(Object.keys(cloud.games)).toEqual([G1])
+    expect(inCloud(G1)?.pitching).toHaveLength(13)
+    expect(screen.getByText('另一台裝置也有這場的紀錄，要你決定用哪一份')).toBeInTheDocument()
+    await press('處理'); await pass(1500)
+    expect(screen.getByText(/雲端的這場：vs 政治大學、/)).toHaveTextContent('13 個打席')
+  })
+
+  it('another recorder finished the game while this device had only ever been answered "nothing there": never written over', async () => {
+    // (the check got its answer, the save after it did not)
+    net.hang = 'save'
+    await open(played(4))
+    net.down = true; net.hang = ''; for (const r of net.release.splice(0)) r()
+    await pass(1000)
+    expect(cloud.games).toEqual({})
+    await finish(); await aside(); await pass(500)
+    const theirs = rowsOf(played(3), { winningPitcher: '乙', endTime: '15:10' })
+    theirs.pitching.forEach((p) => { p.result = '三振' })
+    cloud.games[G1] = copy(theirs); cloud.saves = []
+    await online(); await pass(1500)
+    expect(cloud.saves).toEqual([])
+    expect(inCloud(G1)).toEqual(theirs)
+    expect(screen.getByText('另一台裝置也有這場的紀錄，要你決定用哪一份')).toBeInTheDocument()
+  })
+
+  it('a field left empty in 結束比賽 takes nothing away: the 敗投 put in meanwhile stays', async () => {
+    await open(played(4))
+    net.down = true
+    await finish(false); await aside(); await pass(500)
+    inCloud(G1)!.game!.losingPitcher = '甲'
+    await online(); await pass(1000)
+    expect(cloud.saves.length).toBeGreaterThan(1)
+    expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+  })
+
+  it('what 修改資料 did there and this one could not take in is said', async () => {
+    await open(played(4))
+    net.down = true
+    await finish(); await aside(); await pass(500)
+    inCloud(G1)!.pitching.push(copy(inCloud(G1)!.pitching[0]))
+    // (more plate appearances than here, the progress in the cloud still this device's: put in with 修改資料)
+    await online(); await pass(4500)
+    expect(screen.getByText('另一台裝置也有這場的紀錄，要你決定用哪一份')).toBeInTheDocument()
+    cleanup(); localStorage.clear(); rereadWaiting(); setSeen(null); keepBase(null); Object.assign(cloud, { drafts: {}, games: {}, saves: [] })
+    await open(played(4))
+    net.down = true
+    await finish(); await aside(); await pass(500)
+    const rows = inCloud(G1)!.pitching
+    rows.shift()
+    await online(); await pass(1500)
+    expect(screen.getByText(/加了、刪了或移動了打席，沒有收進來/)).toBeInTheDocument()
+    expect(inCloud(G1)?.pitching).toHaveLength(4)
+  })
+
+  it('this device\'s progress was to go over the cloud\'s: the one that is there goes with it', async () => {
+    await open(played(2))
+    const theirs = { ...played(6, '2026-12-22T06:00:00.000Z'), device: 'the-other-one' }
+    cloud.drafts[G1] = { at: '2026-12-22T06:00:00.000Z', by: '小華', state: copy(theirs) }
+    cloud.games[G1] = rowsOf(theirs)
+    ball(); await pass(1500)
+    expect(screen.getByText('另一台裝置接著記了這場')).toBeInTheDocument()
+    net.down = true
+    await press('用這台的進度取代雲端'); await pass(1000)
+    await finish(); await aside(); await pass(500)
+    await online(); await pass(1500)
+    expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+    expect(inCloud(G1)?.pitching).toHaveLength(3)   // (two, and the plate appearance under way)
+    expect(cloud.drafts).toEqual({})
   })
 
   it('another device went on with it: nothing is written, and the recorder is asked in the page', async () => {
@@ -274,6 +350,47 @@ describe('when the cloud has something else', () => {
     await press('再試一次'); await pass(500)
     expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
   })
+
+  it('and it goes by itself after a while (a database that was waking up)', async () => {
+    net.down = true
+    await open(played(4))
+    await finish(); await aside(); await pass(500)
+    net.refuse = 'save'
+    await online(); await pass(1000)
+    net.refuse = ''
+    await pass(150_000)
+    expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+    expect(waiting().games).toEqual([])
+  })
+
+  it('no room on the device for what the next try has to know: not sent, and said; it goes once there is some', async () => {
+    net.down = true
+    await open(played(4))
+    await finish(); await aside(); await pass(500)
+    const real = Storage.prototype.setItem
+    let full = true
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) { if (full && k === 'bafin.record.waiting.v1') throw new DOMException('full', 'QuotaExceededError'); real.call(this, k, v) })
+    await online(); await pass(1000)
+    expect(cloud.saves).toEqual([])
+    expect(screen.getByText(/沒有存成功：這台裝置的空間滿了/)).toBeInTheDocument()
+    expect(waiting().games).toHaveLength(1)
+    full = false
+    await press('再試一次'); await pass(500)
+    expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+  })
+
+  it('its progress stays in the cloud when that got no answer, and comes out the next time the site is open', async () => {
+    await open(played(4))
+    expect(cloud.drafts[G1]).toBeDefined()
+    net.refuse = 'delete'
+    await finish(); await pass(1000)
+    expect(screen.getByText('比賽頁')).toBeInTheDocument()
+    expect(cloud.drafts[G1]).toBeDefined()
+    cleanup(); rereadWaiting(); net.refuse = ''
+    mount(); await pass(1500)
+    expect(cloud.drafts).toEqual({})
+    expect(localStorage.getItem('bafin.record.left.v1')).toBeNull()
+  })
 })
 
 describe('a game that waits', () => {
@@ -289,6 +406,44 @@ describe('a game that waits', () => {
     expect((within(sheet()).getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('甲')
   })
 
+  it('opened again while the site was still reading the cloud: the old copy does not go', async () => {
+    net.down = true
+    await open(played(4))
+    await finish(); await aside(); await pass(500)
+    setCloud({ status: 'error' })
+    net.down = false; net.hang = 'all'
+    await act(async () => { window.dispatchEvent(new Event('online')) }); await pass(500)
+    expect(net.release).toHaveLength(1)
+    await press('打開'); await pass(300)
+    net.hang = ''; for (const r of net.release.splice(0)) r()
+    ball(); await pass(3000)
+    expect(waiting().games).toEqual([])
+    expect(inCloud(G1)?.game?.losingPitcher).toBeUndefined()   // (not finished: it is being gone on with)
+    expect((cloud.drafts[G1].state as RecordState).pitches).toEqual(['B'])
+  })
+
+  const reopened = async (then: RecordState) => {
+    net.down = true
+    await open(played(4))
+    await finish(); await aside(); await pass(500)
+    await press('打開'); await pass(300)
+    writeDraft(then); await act(async () => { document.dispatchEvent(new Event('visibilitychange')) }); await pass(300)
+    expect(readDraft()?.pitching).toHaveLength(then.pitching.length)
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    return (within(sheet()).getAllByRole('combobox')[1] as HTMLSelectElement).value
+  }
+  it('a forgotten batter added: 敗投 stays, they are ahead as before', async () => { expect(await reopened(played(5, '2026-12-22T05:20:00.000Z'))).toBe('甲') })
+  it('nobody is ahead any more: 勝敗投 are asked again', async () => { expect(await reopened(played(2, '2026-12-22T05:20:00.000Z'))).toBe('') })
+  it('a sheet that was only looked at in the middle of a game keeps nothing once the game goes on', async () => {
+    await open(played(4))
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    fireEvent.change(within(sheet()).getAllByRole('combobox')[1], { target: { value: '甲' } })
+    fireEvent.click(within(sheet()).getByRole('button', { name: '再想想' }))
+    writeDraft(played(5, '2026-12-22T05:20:00.000Z')); await act(async () => { document.dispatchEvent(new Event('visibilitychange')) }); await pass(300)
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    expect((within(sheet()).getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('')
+  })
+
   it('no room on the device: it stays in the page, and that is said', async () => {
     net.down = true
     await open(played(4))
@@ -299,6 +454,167 @@ describe('a game that waits', () => {
     expect(within(sheet()).getByRole('alert')).toHaveTextContent('空間滿了')
     expect(readDraft()?.pitching).toHaveLength(4)
     expect(waiting().games).toEqual([])
+  })
+})
+
+describe('結束比賽 itself', () => {
+  it('two taps on 先存在這台 are one game', async () => {
+    net.down = true
+    await open(played(4))
+    await finish()
+    const b = within(sheet()).getByRole('button', { name: '先存在這台' })
+    await act(async () => { fireEvent.click(b); fireEvent.click(b) }); await pass(300)
+    expect(waiting().games).toHaveLength(1)
+  })
+
+  it('what was picked is still there when the page was dropped and opened again', async () => {
+    net.down = true
+    await open(played(4))
+    await finish(); await pass(300)
+    fireEvent.change(within(sheet()).getByLabelText('結束'), { target: { value: '15:45' } })
+    cleanup(); mount(); await pass(500)
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    expect((within(sheet()).getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('甲')
+    expect(within(sheet()).getByLabelText('結束')).toHaveValue('15:45')
+  })
+
+  it('may be pressed while a save is still under way', async () => {
+    await open(played(4))
+    setCloud({ pushing: true })
+    fireEvent.click(screen.getByRole('button', { name: '結束比賽' }))
+    expect(within(sheet()).getByRole('button', { name: '儲存並結束' })).toBeEnabled()
+  })
+
+  it('a fix taken in from another device is not lost when the save does not go through', async () => {
+    await open(played(4))
+    inCloud(G1)!.pitching[0].speeds = [128, 131]
+    net.refuse = 'save'
+    await finish(); await pass(500)
+    expect(within(sheet()).getByRole('alert')).toHaveTextContent('沒有存成功')
+    net.refuse = ''
+    await act(async () => { fireEvent.click(within(sheet()).getByRole('button', { name: '再試一次' })) }); await pass(1000)
+    expect(inCloud(G1)?.pitching[0].speeds).toEqual([128, 131])
+    expect(inCloud(G1)?.game?.losingPitcher).toBe('甲')
+  })
+})
+
+describe('two tabs of one device', () => {
+  const back = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')) }); await pass(300) }
+  /** the setup screen as it was filled in: a tap on 開始紀錄 is all that is left */
+  const filledIn = (g: Partial<Game> = {}, more: object = {}) => localStorage.setItem('bafin.record.setup.v1', JSON.stringify({
+    savedAt: T0, date: '2026-12-22', fromSchedule: '', applied: false, infoOpen: true, lineupOpen: true, game: { ...game, id: '', ...g }, lineup, ourCount: 9, pitcher: '甲', bench: [],
+    reentry: false, reentryPick: null, oppLineup: Array(9).fill(''), oppSlots: 9, tbOffset: 0, tbBases: '12', intraOn: false, teamA: '紅隊', themLineup: [], themCount: 9, themPitcher: '', ...more,
+  }))
+
+  it('a page without a game goes on with the one another tab is recording', async () => {
+    mount(); await pass(500)
+    expect(screen.getByRole('button', { name: '開始紀錄' })).toBeInTheDocument()
+    writeDraft(played(3))
+    await back()
+    expect(screen.queryByRole('button', { name: '開始紀錄' })).toBeNull()
+    ball(); await pass(1500)
+    expect(readDraft()).toMatchObject({ pitches: ['B'], game: { id: G1 } })
+    expect(inCloud(G1)?.pitching).toHaveLength(3)
+  })
+
+  it('a page left on the first game does not put it back over the second one', async () => {
+    await open(played(4))
+    // (the other tab: the first game finished there, the second one under way)
+    writeDraft(played(2, '2026-12-22T07:00:00.000Z', { id: G2, opponent: '清大' }))
+    await back()
+    ball(); await pass(1500)
+    expect(readDraft()).toMatchObject({ pitches: ['B'], game: { id: G2, opponent: '清大' } })
+    expect(inCloud(G2)?.pitching).toHaveLength(2)
+  })
+
+  it('a waiting game is not opened over it: it stays where it is, and the page says which one is being recorded', async () => {
+    net.down = true
+    await open(played(4))
+    await finish(); await aside(); await pass(500)
+    writeDraft(played(2, '2026-12-22T07:00:00.000Z', { id: G2, opponent: '清大' }))
+    await press('打開'); await pass(300)
+    expect(screen.getByText('這台裝置正在記 12/22 vs 清大：先結束這場，再打開另一場。')).toBeInTheDocument()
+    expect(waiting().games).toHaveLength(1)
+    expect(readDraft()?.game.id).toBe(G2)
+  })
+
+  it('nor is a new one started over it: what was filled in stays for later', async () => {
+    filledIn({ opponent: '清大' })
+    mount(); await pass(500)
+    writeDraft(played(3))
+    await press('開始紀錄'); await pass(300)
+    expect(screen.getByText('這台裝置正在記 12/22 vs 政大：先結束這場，再開始新的一場。')).toBeInTheDocument()
+    expect(readDraft()).toMatchObject({ game: { id: G1, opponent: '政大' } })
+    expect(readDraft()?.pitching).toHaveLength(3)
+    expect(JSON.parse(localStorage.getItem('bafin.record.setup.v1') ?? '{}')).toMatchObject({ game: { opponent: '清大' } })
+  })
+
+  it('a new game leaves out the number of one in progress in the cloud', async () => {
+    cloud.drafts[G1] = { at: T0, by: '小華', state: { ...played(0), device: 'the-other-one' } }
+    filledIn({ opponent: '清大' })
+    mount(); await pass(500)
+    await press('開始紀錄'); await pass(1500)
+    expect(readDraft()?.game).toMatchObject({ id: G2, opponent: '清大' })
+    expect(screen.queryByText('另一台裝置接著記了這場')).toBeNull()
+  })
+
+  it('one started from the 賽程 is that entry, whatever was put right in it since', async () => {
+    const entry = { ...game, status: 'scheduled' as const }
+    schedule = [entry]; setCloud({}, { base: { ...useDataStore.getState().base, games: schedule } })
+    filledIn({ ...entry }, { fromSchedule: G1 })
+    mount(); await pass(500)
+    cloud.games[G1] = { game: { ...entry, opponent: '政治大學' }, batting: [], pitching: [] }
+    await press('開始紀錄'); await pass(1500)
+    expect(readDraft()).toMatchObject({ planned: true, game: { id: G1 } })
+  })
+})
+
+describe('the recorder is asked before anything that is on this device alone goes', () => {
+  const elsewhere = (n: number, g: Partial<Game> = {}) => {
+    const theirs = { ...played(n, '2026-12-22T06:00:00.000Z', g), device: 'the-other-one' }
+    cloud.drafts[G1] = { at: '2026-12-22T06:00:00.000Z', by: '小華', state: copy(theirs) }
+    cloud.games[G1] = rowsOf(theirs)
+  }
+  const no = () => vi.mocked(window.confirm).mockImplementation((t) => { asked.push(String(t)); return false })
+
+  it('不在這台記了: how many plate appearances would be gone, and which game is there', async () => {
+    net.down = true
+    await open(played(4, T0, { opponent: '清大' }))
+    elsewhere(2)
+    await online(); await pass(16_000)
+    expect(screen.getByText('另一台裝置接著記了這場')).toBeInTheDocument()
+    expect(screen.getByText(/雲端的這場：vs 政大、/)).toHaveTextContent('4 個打席，都還沒上傳')
+    no()
+    await press('不在這台記了')
+    expect(asked).toEqual(['這台有 4 個打席還沒上傳，這樣做就沒有了，找不回來。確定？'])
+    await press('接續另一台的紀錄')
+    expect(asked).toHaveLength(2)
+    expect(readDraft()?.pitching).toHaveLength(4)
+    // (two games: both stay)
+    await press('這是另一場，兩場都留'); await pass(1500)
+    expect(inCloud(G2)?.game?.opponent).toBe('清大')
+    expect(inCloud(G1)?.pitching).toHaveLength(2)
+  })
+
+  it('a game there without a plate appearance yet may be another one too', async () => {
+    net.down = true
+    await open(played(3, T0, { opponent: '清大' }))
+    cloud.drafts[G1] = { at: '2026-12-22T06:00:00.000Z', by: '小華', state: { ...played(0), device: 'the-other-one' } }
+    await online(); await pass(16_000)
+    await press('這是另一場，兩場都留'); await pass(1500)
+    expect(inCloud(G2)?.pitching).toHaveLength(3)
+    expect((cloud.drafts[G1].state as RecordState).game.opponent).toBe('政大')
+  })
+
+  it('no question when everything here is in the cloud too', async () => {
+    await open(played(4))
+    elsewhere(6)
+    ball(); await pass(1500)
+    expect(screen.getByText('另一台裝置接著記了這場')).toBeInTheDocument()
+    no()
+    await press('接續另一台的紀錄'); await pass(500)
+    expect(asked).toEqual([])
+    expect(readDraft()?.pitching).toHaveLength(6)
   })
 })
 
