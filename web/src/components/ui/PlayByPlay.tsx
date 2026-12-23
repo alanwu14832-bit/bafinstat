@@ -13,6 +13,8 @@ import { WPA_DISCLAIMER, type RowWin } from '../../data/winTimeline'
 import { Badge } from './Badge'
 import { oppPitcherMarks as oppPitcherMarksOf } from '../../data/broadcast'
 import { AlertTriangle, Pencil, X } from 'lucide-react'
+import { ScrollX } from './ScrollFade'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 
 /** Pitch code → chip. 好球類：S/SS/CS/IP；界外 F；壞球 B */
 const PITCH_STYLE: Record<string, { label: string; cls: string; title: string }> = {
@@ -97,6 +99,7 @@ function placedMap(pas: Array<BattingPA | PitchingPA>): Record<number, number> {
 }
 /** 局面 of a row: a tie-break runner is just 「0 出局」 (he is not a batter who came up with runners on). */
 const situation = (p: BattingPA | PitchingPA) => `${p.outsBefore !== undefined ? `${p.outsBefore} 出局` : ''}${!isPlaced(p) && p.basesBefore && p.basesBefore !== '無' ? `・壘上 ${p.basesBefore}` : ''}`
+const shortSituation = (p: BattingPA | PitchingPA) => `${p.outsBefore !== undefined ? `${p.outsBefore}出` : ''}${!isPlaced(p) && p.basesBefore && p.basesBefore !== '無' ? ` ${p.basesBefore}` : ''}`
 const placedResult = (base?: number) => `突破僵局${base ? `・放上${BASE_ZH[base]}` : ''}`
 const resultCls = (r: string) => (isHitResult(r) ? 'font-semibold text-ink' : r === '保送' || r === '故四' || r === '觸身' ? 'text-ink' : 'text-ink-2')
 const hitLoc = (loc?: number, traj?: string, quality?: string) => [loc ? `${loc} ${POSITION_BY_NUMBER[loc] ?? ''}` : '', traj ? ({ G: '滾地', F: '飛球', L: '平飛', P: '內野飛球', B: '觸擊' } as Record<string, string>)[traj] ?? traj : '', quality ?? ''].filter(Boolean).join('・')
@@ -111,14 +114,17 @@ const NoMatch = () => <div className="text-[13px] text-muted px-4 py-8 text-cent
 
 function InningHeader({ inning, half, cols = 9 }: { inning: number; half: string; cols?: number }) {
   return (
-    <tr id={`inning-${inning}`} className="bg-surface-2/60 scroll-mt-40">
+    <tr id={`inning-${inning}`} className="bg-surface-2/60 scroll-mt-[var(--game-pin,calc(160px-var(--bars-top)))]">
       <td colSpan={cols} className="px-4 py-1.5 text-[11px] font-medium text-ink-2">第 {inning} 局<span className="text-muted">・{half}</span></td>
     </tr>
   )
 }
 
-const th = 'px-3 first:pl-4 last:pr-4 h-9 text-left text-[12px] font-medium text-muted whitespace-nowrap'
-const td = 'px-3 first:pl-4 last:pr-4 py-2 align-top'
+const th = 'px-2 sm:px-3 first:pl-4 last:pr-4 h-9 text-left text-[12px] font-medium text-muted whitespace-nowrap'
+const td = 'px-2 sm:px-3 first:pl-4 last:pr-4 py-2 align-top'
+/** a phone: 局面 shortened (「1出 二」) and 結果 right after the batter, so who, when and what fit the screen and the pitches follow on
+ *  scrolling (2026-12-22: the result was 226 px past the edge). The wide layout keeps its order. */
+const PHONE = '(max-width: 639px)'
 
 /** 獲勝機率 of a plate appearance (game pages only; 紀錄比賽 never passes it). */
 const WPA_TITLE = `這個打席讓我隊獲勝機率變了多少；LI＝局面緊張程度，1.0 是一般情況。${WPA_DISCLAIMER}。`
@@ -162,16 +168,17 @@ function openRow(onOpen: ((i: number) => void) | undefined, i: number) {
 }
 
 export function BattingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording = 'code', win }: { pas: BattingPA[]; flags?: Map<number, string[]>; onRbi?: (index: number, rbi: number) => void; /** (紀錄比賽) tapping a row opens it in the full editor */ onOpen?: (index: number) => void; visible?: Set<number>; wording?: PbpWording; win?: Map<number, RowWin> }) {
+  const phone = useMediaQuery(PHONE)
   if (!pas.length) return <div className="text-[13px] text-muted px-4 py-8 text-center">沒有逐打席紀錄</div>
   if (visible && !pas.some((_, i) => visible.has(i))) return <NoMatch />
   const marks = oppPitcherMarksOf(pas)
   const placed = placedMap(pas)
   let lastInning = 0
   return (
-    <div className="overflow-x-auto scroll-x">
+    <ScrollX className="scroll-x">
       <table className="w-full text-[13px] border-collapse min-w-[760px]">
         <thead className="sticky top-0 bg-surface z-[1]">
-          <tr className="border-b border-border"><th className={th}>局面</th><th className={th}>棒次</th><th className={th}>打者</th><th className={th}>逐球</th><th className={th}>本打席用球</th><th className={th}>結果</th>{win && <th className={th} title={WPA_TITLE}>WPA</th>}<th className={th}>擊球</th><th className={th}>跑壘</th><th className={th}>狀態</th></tr>
+          <tr className="border-b border-border"><th className={th}>局面</th><th className={th}>棒次</th><th className={th}>打者</th>{phone && <th className={th}>結果</th>}<th className={th}>逐球</th><th className={th}>本打席用球</th>{!phone && <th className={th}>結果</th>}{win && <th className={th} title={WPA_TITLE}>WPA</th>}<th className={th}>擊球</th><th className={th}>跑壘</th><th className={th}>狀態</th></tr>
         </thead>
         <tbody className="tnum">
           {pas.map((p, i) => {
@@ -180,16 +187,18 @@ export function BattingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording 
             const header = p.inning !== lastInning
             lastInning = p.inning
             const running = [p.runner ? `代跑 ${p.runner}` : '', p.sb ? `盜壘 ${p.sb}` : '', p.cs ? `盜壘失敗 ${p.cs}` : '', p.advOnError ? `失誤進壘 ${p.advOnError}` : '', p.baserunningOuts ? `跑壘失誤 ${p.baserunningOuts}` : '', p.outOnBase - (p.baserunningOuts ?? 0) > 0 ? `壘上出局 ${p.outOnBase - (p.baserunningOuts ?? 0)}` : '', !onRbi && p.rbi ? `打點 ${p.rbi}` : '', p.errors?.length ? `對方失誤 ${errorsText(p.errors)}` : ''].filter(Boolean).join('・')
+            const result = <td className={cx(td, 'min-w-[5.5rem] sm:min-w-[7.5rem]', isPlaced(p) ? 'text-muted' : resultCls(p.result))}>{isPlaced(p) ? placedResult(placed[i]) : <ResultText p={p} wording={wording} />}</td>
             return (
               <Fragment key={i}>
                 {header && <InningHeader inning={p.inning} half="我隊進攻" cols={win ? 10 : 9} />}
                 <tr {...openRow(onOpen, i)} className={cx('border-t border-border hover:bg-surface-2/60', onOpen && 'cursor-pointer', flags?.has(i) && 'bg-[color-mix(in_srgb,var(--warning)_9%,transparent)]')}>
-                  <td className={cx(td, 'text-muted whitespace-nowrap')}>{flags?.has(i) && <span title={flags.get(i)!.join('\n')} className="inline-flex align-middle mr-1 text-warning-text"><AlertTriangle className="size-3.5" /></span>}{onOpen && <Pencil aria-hidden className="inline size-3 mr-1 align-[-1px] text-muted" />}{situation(p)}</td>
+                  <td className={cx(td, 'text-muted whitespace-nowrap')}>{flags?.has(i) && <span title={flags.get(i)!.join('\n')} className="inline-flex align-middle mr-1 text-warning-text"><AlertTriangle className="size-3.5" /></span>}{onOpen && <Pencil aria-hidden className="inline size-3 mr-1 align-[-1px] text-muted" />}{phone ? shortSituation(p) : situation(p)}</td>
                   <td className={td}>{p.order ?? ''}</td>
                   <td className={cx(td, 'font-medium whitespace-nowrap')}>{p.batter}{p.pos ? <span className="text-muted font-normal text-xs ml-1">{p.pos}</span> : null}{marks.has(i) && <div className="mt-1"><Badge variant="outline">{marks.get(i)}</Badge></div>}</td>
+                  {phone && result}
                   <td className={td}><PitchPlays pitches={p.pitches} speeds={p.speeds} events={p.events} /></td>
                   <td className={cx(td, 'text-muted')} title={isPlaced(p) ? '延長賽照規則放上壘的跑者，不算打席' : '這個打席總共投了幾球；好球類包含界外與擊進場內，不是當下的球數'}>{isPlaced(p) ? '不算打席' : <><span className="whitespace-nowrap">用球 {pt.pitches}</span><span className="whitespace-nowrap">（好球類 {pt.strikes}、壞球 {pt.balls}）</span></>}</td>
-                  <td className={cx(td, 'min-w-[7.5rem]', isPlaced(p) ? 'text-muted' : resultCls(p.result))}>{isPlaced(p) ? placedResult(placed[i]) : <ResultText p={p} wording={wording} />}</td>
+                  {!phone && result}
                   {win && <WpaCell w={win.get(i)} />}
                   <td className={cx(td, 'text-ink-2 whitespace-nowrap')}>{hitLoc(p.loc, p.traj, p.quality) || '—'}</td>
                   <td className={cx(td, 'text-ink-2 whitespace-nowrap')}>
@@ -211,12 +220,13 @@ export function BattingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording 
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollX>
   )
 }
 
 /** Pitch-by-pitch log of our pitchers vs the opponent for one game. */
 export function PitchingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording = 'code', win }: { pas: PitchingPA[]; flags?: Map<number, string[]>; /** (紀錄比賽) their RBI −／＋, like ours */ onRbi?: (index: number, rbi: number) => void; onOpen?: (index: number) => void; visible?: Set<number>; wording?: PbpWording; win?: Map<number, RowWin> }) {
+  const phone = useMediaQuery(PHONE)
   if (!pas.length) return <div className="text-[13px] text-muted px-4 py-8 text-center">沒有逐打席紀錄</div>
   if (visible && !pas.some((_, i) => visible.has(i))) return <NoMatch />
   const placed = placedMap(pas)
@@ -224,10 +234,10 @@ export function PitchingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording
   const changedAt = pas.map((p, i) => i > 0 && p.gameId === pas[i - 1].gameId && p.pitcher !== pas[i - 1].pitcher)
   let lastInning = 0
   return (
-    <div className="overflow-x-auto scroll-x">
+    <ScrollX className="scroll-x">
       <table className="w-full text-[13px] border-collapse min-w-[760px]">
         <thead className="sticky top-0 bg-surface z-[1]">
-          <tr className="border-b border-border"><th className={th}>局面</th><th className={th}>對方棒次</th><th className={th}>投手</th><th className={th}>逐球</th><th className={th}>本打席用球</th><th className={th}>結果</th>{win && <th className={th} title={WPA_TITLE}>WPA</th>}<th className={th}>擊球</th><th className={th}>跑壘／守備</th><th className={th}>狀態</th></tr>
+          <tr className="border-b border-border"><th className={th}>局面</th><th className={th}>對方棒次</th><th className={th}>投手</th>{phone && <th className={th}>結果</th>}<th className={th}>逐球</th><th className={th}>本打席用球</th>{!phone && <th className={th}>結果</th>}{win && <th className={th} title={WPA_TITLE}>WPA</th>}<th className={th}>擊球</th><th className={th}>跑壘／守備</th><th className={th}>狀態</th></tr>
         </thead>
         <tbody className="tnum">
           {pas.map((p, i) => {
@@ -237,16 +247,18 @@ export function PitchingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording
             const changed = changedAt[i]
             lastInning = p.inning
             const extras = [p.runner ? pinchMark(p.runner) : '', p.sba ? `被盜壘 ${p.sba}` : '', p.cs ? `阻殺 ${p.cs}` : '', p.wp ? `暴投 ${p.wp}` : '', p.pb ? `捕逸 ${p.pb}` : '', p.pk ? `牽制出局 ${p.pk}` : '', balksIn(p.events) ? `投手犯規 ${balksIn(p.events)}` : '', p.errors?.length ? `失誤 ${p.errors.join('、')}` : '', !onRbi && p.rbi ? `打點 ${p.rbi}` : ''].filter(Boolean).join('・')
+            const result = <td className={cx(td, 'min-w-[5.5rem] sm:min-w-[7.5rem]', isPlaced(p) ? 'text-muted' : resultCls(p.result))}>{isPlaced(p) ? placedResult(placed[i]) : <ResultText p={p} wording={wording} />}</td>
             return (
               <Fragment key={i}>
                 {header && <InningHeader inning={p.inning} half="對方進攻" cols={win ? 10 : 9} />}
                 <tr {...openRow(onOpen, i)} className={cx('border-t border-border hover:bg-surface-2/60', onOpen && 'cursor-pointer', changed && !header && 'border-t-2 border-t-[color-mix(in_srgb,var(--accent)_55%,transparent)]', flags?.has(i) && 'bg-[color-mix(in_srgb,var(--warning)_9%,transparent)]')}>
-                  <td className={cx(td, 'text-muted whitespace-nowrap')}>{flags?.has(i) && <span title={flags.get(i)!.join('\n')} className="inline-flex align-middle mr-1 text-warning-text"><AlertTriangle className="size-3.5" /></span>}{onOpen && <Pencil aria-hidden className="inline size-3 mr-1 align-[-1px] text-muted" />}{situation(p)}</td>
+                  <td className={cx(td, 'text-muted whitespace-nowrap')}>{flags?.has(i) && <span title={flags.get(i)!.join('\n')} className="inline-flex align-middle mr-1 text-warning-text"><AlertTriangle className="size-3.5" /></span>}{onOpen && <Pencil aria-hidden className="inline size-3 mr-1 align-[-1px] text-muted" />}{phone ? shortSituation(p) : situation(p)}</td>
                   <td className={td}>{p.oppOrder ?? ''}{p.oppBatter ? <span className="text-muted text-xs ml-1">{p.oppBatter}</span> : null}</td>
                   <td className={cx(td, 'font-medium whitespace-nowrap')}>{p.pitcher}{changed && <Badge variant="accent" className="ml-1.5">換投</Badge>}</td>
+                  {phone && result}
                   <td className={td}><PitchPlays pitches={p.pitches} speeds={p.speeds} events={p.events} /></td>
                   <td className={cx(td, 'text-muted')} title={isPlaced(p) ? '延長賽照規則放上壘的跑者，不算打席' : '這個打席總共投了幾球；好球類包含界外與擊進場內，不是當下的球數'}>{isPlaced(p) ? '不算打席' : <><span className="whitespace-nowrap">用球 {pt.pitches}</span><span className="whitespace-nowrap">（好球類 {pt.strikes}、壞球 {pt.balls}）</span></>}</td>
-                  <td className={cx(td, 'min-w-[7.5rem]', isPlaced(p) ? 'text-muted' : resultCls(p.result))}>{isPlaced(p) ? placedResult(placed[i]) : <ResultText p={p} wording={wording} />}</td>
+                  {!phone && result}
                   {win && <WpaCell w={win.get(i)} />}
                   <td className={cx(td, 'text-ink-2 whitespace-nowrap')}>{hitLoc(p.loc, p.traj, p.quality) || '—'}</td>
                   <td className={cx(td, 'text-ink-2 whitespace-nowrap')}>
@@ -267,7 +279,7 @@ export function PitchingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollX>
   )
 }
 

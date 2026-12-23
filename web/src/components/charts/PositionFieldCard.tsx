@@ -45,8 +45,10 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
   return (
     <Card id={id} title="球場上的失誤" className={className} subtitle="依失誤（或守備機會）上色，顏色越深越多"
       action={<div role="group" aria-label="球場上色依據" className="inline-flex rounded-full bg-surface-2 p-0.5">{METRICS.map((m) => <button key={m.value} type="button" aria-pressed={metric === m.value} onClick={() => setMetric(m.value)} className={cx('tap-44 h-8 px-3 rounded-full text-[13px] cursor-pointer', metric === m.value ? 'bg-surface text-ink font-semibold shadow-[var(--shadow-card)]' : 'text-ink-2 hover:text-ink')}>{m.text}</button>)}</div>}>
-      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-x-8 gap-y-4 items-start">
-        <svg role="group" aria-label={`各守位${METRICS.find((m) => m.value === metric)!.text}：${FIELD_POS.map((p) => `${POS_WORD[p]} ${val(p)}`).join('、')}`} viewBox="0 6 200 157" className="w-full h-auto block figure-body">
+      {/* (by the card's own width: beside an open 球員快看 a laptop's card is as narrow as a tablet's, and the names were squeezed to nothing) */}
+      <div className="@container">
+      <div className="grid grid-cols-1 @2xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-x-8 gap-y-4 items-start">
+        <svg role="group" aria-label={`各守位${METRICS.find((m) => m.value === metric)!.text}：${FIELD_POS.map((p) => `${POS_WORD[p]} ${val(p)}`).join('、')}`} viewBox="0 6 200 157" className="w-full max-w-[26rem] mx-auto h-auto block figure-body">
           {FIELD_POS.filter((p) => SHAPE[p]).map((p) => <path key={p} d={SHAPE[p]} fill={fillOf(val(p), max)} stroke={sel?.pos === p ? 'var(--ink)' : 'var(--surface)'} strokeWidth={sel?.pos === p ? 1.6 : 1.2} className="cursor-pointer" onClick={() => setPicked(p)}><title>{POS_WORD[p]}：{val(p)} {unit}</title></path>)}
           {(['P', 'C'] as const).map((p) => <circle key={p} cx={AT[p][0]} cy={p === 'P' ? 132 : 152} r={p === 'P' ? 8.5 : 8} fill={fillOf(val(p), max)} stroke={sel?.pos === p ? 'var(--ink)' : 'var(--surface)'} strokeWidth="1.2" className="cursor-pointer" onClick={() => setPicked(p)}><title>{POS_WORD[p]}：{val(p)} {unit}</title></circle>)}
           <g fontWeight="700" textAnchor="middle" pointerEvents="none">
@@ -89,6 +91,7 @@ export function PositionFieldCard({ stats, id, className, onPlayer, onGame, game
             <p className="m-0 text-[14px] text-ink-2 leading-relaxed">還沒有守備紀錄。</p>
           )}
         </div>
+      </div>
       </div>
     </Card>
   )

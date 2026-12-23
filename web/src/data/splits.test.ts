@@ -108,6 +108,10 @@ describe('局數, 壘上, 領先／落後, 對左右投, 突破僵局', () => {
     expect(availableGroups('pit', only(withHand), ctx)).not.toContain('hand')
     const t = splitTable(withHand, ctx, 'bat', 'hand', opts)
     expect([pa(t, 'vs-L'), pa(t, 'vs-R'), t.missing]).toEqual([1, 0, 1])
+    expect(t.rows.map((r) => [r.label, r.line.pa])).toEqual([['有記左右投', 1], ['對左投', 1], ['對右投', 0], ['沒記左右投', 1]])
+    // every hand recorded: 「全部」, and no row of the others
+    const every = [bat({ oppHand: 'L' }), bat({ oppHand: 'R', inning: 2 })]
+    expect(splitTable(every, paContexts(only(every), 'bat'), 'bat', 'hand', opts).rows.map((r) => r.label)).toEqual(['全部', '對左投', '對右投'])
   })
   it('a 突破僵局 runner is in no split', () => {
     const rows = [bat({ result: '突破僵局', pitches: [], inning: 8, order: 3 }), bat({ inning: 8, order: 4 })]
@@ -125,7 +129,8 @@ describe('左右打 (batch 18)', () => {
     expect(availableGroups('pit', only([], rows), ctx)).toContain('bats')
     expect(availableGroups('pit', only([], [pit({})]), paContexts(only([], [pit({})]), 'pit'))).not.toContain('bats')
     const t = splitTable(rows, ctx, 'pit', 'bats', opts)
-    expect(t.rows.map((r) => r.label)).toEqual(['全部', '對左打', '對右打'])
+    // (the first row says it counts the recorded ones only; the rest has its own row, so the two add up to all of them)
+    expect(t.rows.map((r) => [r.label, r.line.pa])).toEqual([['有記左右打', 3], ['對左打', 2], ['對右打', 1], ['沒記左右打', 1]])
     const L = t.rows[1].line, R = t.rows[2].line
     expect([L.pa, L.ab, L.h, L.avg, L.so]).toEqual([2, 2, 1, 0.5, 1])
     expect([R.pa, R.bb, R.obp]).toEqual([1, 1, 1])

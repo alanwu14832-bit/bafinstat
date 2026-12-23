@@ -45,7 +45,7 @@ export function StatTile({ label, value, format = 'int', display, delta, deltaFo
   const good = delta !== undefined && (invertDelta ? delta < 0 : delta > 0)
   const bad = delta !== undefined && (invertDelta ? delta > 0 : delta < 0)
   const deltaText =
-    delta === undefined ? '' : deltaFormat === 'decimal3' ? (delta > 0 ? '+' : '') + formatNumber(delta, 'decimal3') : deltaFormat === 'pct' ? signed(delta, 1) + '%' : signed(delta, deltaFormat === 'ratio' || deltaFormat === 'era' ? 2 : 0)
+    delta === undefined ? '' : deltaFormat === 'decimal3' ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + formatNumber(Math.abs(delta), 'decimal3') : deltaFormat === 'pct' ? signed(delta, 1) + '%' : signed(delta, deltaFormat === 'ratio' || deltaFormat === 'era' ? 2 : 0)
 
   return (
     <div className={cx('stat-cell @container group relative bg-surface rounded-[var(--radius-sm)] shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-2 min-w-0', to && 'lift', className)}>

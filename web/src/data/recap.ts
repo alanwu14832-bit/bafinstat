@@ -5,7 +5,8 @@
  * The game page shows each line as a number card (`name`, `figure` + `unit`, `facts`; the site shows numbers, not sentences —
  * the user, 2026-12-03); `text` is the sentence kept for the share text pasted into LINE.
  */
-import { battingLines, pitchingLines, type GameSummary } from './stats'
+import { battingLines, liveText, pitchingLines, type GameSummary } from './stats'
+import { isSuspendedGame } from './liveGames'
 import type { Dataset } from './types'
 import type { PointPart } from './pregame'
 
@@ -45,7 +46,7 @@ export function gameRecap(s: GameSummary, ds: Dataset, teamName: string): RecapL
   const pit = ds.pitching.filter((p) => p.gameId === g.id)
 
   // 勝負轉折: the last half-inning in which the eventual winner went ahead (none yet while the game is being recorded)
-  if (s.result === 'live') out.push({ kind: 'turn', label: '比賽進行中', text: `比賽還在進行，目前 ${teamName} ${s.runsUs}:${s.runsOpp} ${g.opponent}。`,
+  if (s.result === 'live') out.push({ kind: 'turn', label: liveText(g.id), text: `${isSuspendedGame(g.id) ? '比賽保留，改天繼續' : '比賽還在進行'}，目前 ${teamName} ${s.runsUs}:${s.runsOpp} ${g.opponent}。`,
     figure: `${s.runsUs}:${s.runsOpp}`, facts: [t(`${teamName} 對 ${g.opponent}`)] })
   else if (s.result !== 'T') {
     const winnerUs = s.result === 'W'

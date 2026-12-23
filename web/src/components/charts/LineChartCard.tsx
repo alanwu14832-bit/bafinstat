@@ -1,6 +1,6 @@
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { DotItemDotProps } from 'recharts/types/util/types'
-import { axisCommon, chartClick, ChartFrame, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
+import { axisCommon, chartClick, endRoom, ChartFrame, chartName, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
 
 export interface LineDatum {
   name: string
@@ -43,7 +43,7 @@ export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40,
   return (
     <ChartFrame height={height} legend={<ChartLegend series={resolved} />} {...frame}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -4 }} {...chartClick(data, onPointClick)}>
+        <LineChart data={rows} {...chartName(frame.title)} margin={{ top: 8, right: endRoom(data), bottom: 0, left: -4 }} {...chartClick(data, onPointClick)}>
           <CartesianGrid stroke="var(--grid)" strokeDasharray="0" vertical={false} />
           <XAxis dataKey={indexed ? '__i' : 'name'} {...axisCommon} axisLine={{ stroke: 'var(--axis)' }} minTickGap={16} {...(indexed ? { tickFormatter: nameAt } : {})} />
           <YAxis {...axisCommon} width={yWidth} domain={yDomain} tickFormatter={fmt} tickCount={5} />

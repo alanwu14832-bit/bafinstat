@@ -8,15 +8,16 @@
  * names are there only where a recorder typed them, so small samples are said to be small instead of read into.
  */
 import { lastOppLineup } from './opponents'
-import { isIntra } from './intrasquad'
+import { isIntra, withMirrors } from './intrasquad'
 import { playedGames } from './filters'
 import { asBattingPA } from './splits'
-import { isHitResult, lineFor, pitchTotals, summarizeGame, type BattingLine, type GameSummary } from './stats'
+import { isHitResult, lineFor, pitchTotals, summarizeGame, teamBatting, type BattingLine, type GameSummary } from './stats'
 import { dirWord } from './broadcast'
 import { backOn, md, restBoard, type RestStatus } from './pitchRest'
+import { eligibleNames, registrationFor } from './registrations'
 import { seasonOfDate } from './seasons'
 import { addDays } from '../lib/dates'
-import { isPA, oppBatterName, type BattingPA, type Dataset, type Game, type OppHand } from './types'
+import { isPA, oppBatterName, type BattingPA, type Dataset, type Game, type OppHand, type Registration } from './types'
 
 /** fewer plate appearances than this: a line is shown but called 樣本小 */
 export const PREGAME_SMALL = 5
@@ -70,7 +71,9 @@ export interface OppPitcherScout {
   small: boolean
 }
 export interface OppBatterScout {
+  /** 「第 3 棒」 (`unnamed`) for the plate appearances of a spot whose batter was never typed */
   name: string
+  unnamed?: boolean
   /** his plate appearances against us (as a batting line: 打數、安打、保送、三振…) */
   line: BattingLine
   /** where his batted balls went, most first: 「左外野 3」 */
@@ -87,7 +90,8 @@ export interface FormRow {
   name: string
   recent: BattingLine
   season: BattingLine
-  /** OPS in the last games against the season's: hot = 0.150 or more above, cold = 0.150 or more below (with enough plate appearances) */
+  /** OPS in the last games against the season's: hot = 0.150 or more above, cold = 0.150 or more below (with enough plate appearances) —
+   *  and hot only above the team's OPS, cold only below it (2026-12-22: a hitter at 1.000 on a .989 team read 手感冷) */
   trend: 'hot' | 'cold' | null
   vsL: BattingLine
   vsR: BattingLine
@@ -106,6 +110,8 @@ export interface PregameReport {
   lastLineup: ReturnType<typeof lastOppLineup>
   /** our batters with a plate appearance in the last `recent` games (by recent plate appearances) */
   form: FormRow[]
+  /** the team's OPS over the season's games before this one */
+  teamOps: number | null
   /** the games 近況 is over, oldest first */
   recentGames: Game[]
   rest: ReturnType<typeof restBoard>
@@ -114,11 +120,15 @@ export interface PregameReport {
 const same = (a: string, b: string) => a.trim() === b.trim()
 const played = (ds: Dataset) => playedGames(ds).filter((g) => !isIntra(g))
 
-/** The game a coach most likely wants: the first scheduled one from today on, else the latest scheduled one. */
+/** The game a coach most likely wants: the first scheduled one from today on (none: the page takes todayGame). */
 export function defaultPregameGame(ds: Dataset, today: string): Game | undefined {
   const scheduled = ds.games.filter((g) => g.status === 'scheduled' && !isIntra(g)).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id.localeCompare(b.id))
-  return scheduled.find((g) => g.date >= today) ?? scheduled[scheduled.length - 1]
+  return scheduled.find((g) => g.date >= today)
 }
+
+/** Nothing on the schedule (2026-12-22): a stand-in game today, no opponent — how we stand and who may pitch now, not the
+ *  last game's eve. (24:00: what was played today counts, like on 投手休息表.) */
+export const todayGame = (today: string): Game => ({ id: '', date: today, time: '24:00', tournament: '', opponent: '', homeAway: '主', status: 'scheduled' })
 
 /** Games a coach can pick: every scheduled game, then the played ones (newest first) to look back at. */
 export function pregameChoices(ds: Dataset): Game[] {
@@ -126,11 +136,13 @@ export function pregameChoices(ds: Dataset): Game[] {
   return [...scheduled, ...played(ds).reverse()]
 }
 
-export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_GAMES): PregameReport {
+/** `regs`: the 報名名單 — with one for the game's cup, only its players are offered as pitchers. */
+export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_GAMES, regs: Registration[] = []): PregameReport {
   // only what happened before this game counts (looking back at a played game shows what was known then)
-  const before = played(ds).filter((g) => g.id !== game.id && (g.date < game.date || (g.date === game.date && (g.time ?? '') < (game.time ?? '') && !!game.time)))
+  const earlier = (g: Game) => g.id !== game.id && (g.date < game.date || (g.date === game.date && (g.time ?? '') < (game.time ?? '') && !!game.time))
+  const before = played(ds).filter(earlier)
   const beforeIds = new Set(before.map((g) => g.id))
-  const vs = before.filter((g) => same(g.opponent, game.opponent)).reverse()
+  const vs = before.filter((g) => game.opponent.trim() && same(g.opponent, game.opponent)).reverse()
   const scoped: Dataset = { ...ds, games: ds.games.filter((g) => beforeIds.has(g.id)) }
 
   const summaries = vs.map((g) => summarizeGame(ds, g, new Set()))
@@ -176,13 +188,13 @@ export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_G
     }
   }).sort((a, b) => b.line.pa - a.line.pa || a.name.localeCompare(b.name))
 
-  // their batters: our pitching rows that name him
-  const byBatter = new Map<string, { rows: BattingPA[]; dates: string[]; lastOrder?: number; lastDate: string }>()
+  // their batters: our pitching rows that name him; the rows without a name by their spot in the order (2026-12-22)
+  const byBatter = new Map<string, { unnamed?: boolean; rows: BattingPA[]; dates: string[]; lastOrder?: number; lastDate: string }>()
   for (const g of vs) for (const p of ds.pitching) {
     if (p.gameId !== g.id || !isPA(p)) continue
-    const name = oppBatterName(p.oppBatter)
+    const typed = oppBatterName(p.oppBatter), name = typed || (p.oppOrder ? `第 ${p.oppOrder} 棒` : '')
     if (!name) continue
-    const e = byBatter.get(name) ?? { rows: [], dates: [], lastDate: '' }
+    const e = byBatter.get(name) ?? { ...(typed ? {} : { unnamed: true }), rows: [], dates: [], lastDate: '' }
     e.rows.push({ ...asBattingPA(p), batter: name })
     e.dates.push(g.date)
     // vs is newest first: the first game seen is his last one against us
@@ -198,14 +210,17 @@ export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_G
     const field = emptyField()
     for (const r of e.rows) addBall(field, r.loc)
     const pas = e.rows.map((r, i) => ({ gameId: r.gameId, date: e.dates[i], where: dirWord(r.loc), result: r.result, hit: isHitResult(r.result) }))
-    return { name, line, spray, field, pas, ...(e.lastOrder ? { lastOrder: e.lastOrder } : {}), small: line.pa < PREGAME_SMALL }
+    return { name, ...(e.unnamed ? { unnamed: true } : {}), line, spray, field, pas, ...(e.lastOrder ? { lastOrder: e.lastOrder } : {}), small: line.pa < PREGAME_SMALL }
   }).sort((a, b) => (a.lastOrder ?? 99) - (b.lastOrder ?? 99) || b.line.pa - a.line.pa || a.name.localeCompare(b.name))
 
   // our batters: the last `recent` games before this one against the season so far
-  const season = seasonOfDate(game.date)
+  // (before a new season's first game: the last one's numbers — a game on 1/3 has no 本季 of its own yet)
+  const own = seasonOfDate(game.date)
+  const season = !before.length || before.some((g) => seasonOfDate(g.date) === own) ? own : seasonOfDate(before[before.length - 1].date)
   const seasonGames = before.filter((g) => seasonOfDate(g.date) === season)
   const recentGames = before.slice(-Math.max(1, recent))
   const recentIds = new Set(recentGames.map((g) => g.id)), seasonIds = new Set(seasonGames.map((g) => g.id))
+  const teamOps = teamBatting(ds, ds.batting.filter((p) => seasonIds.has(p.gameId))).ops
   const names = [...new Set(ds.batting.filter((p) => recentIds.has(p.gameId) && p.batter).map((p) => p.batter))]
   const form: FormRow[] = names.map((name) => {
     const mine = ds.batting.filter((p) => p.batter === name)
@@ -213,18 +228,24 @@ export function pregameReport(ds: Dataset, game: Game, recent: number = RECENT_G
     const seasonRows = mine.filter((p) => seasonIds.has(p.gameId))
     const seasonLine = lineFor(name, seasonRows, ds.roster)
     const diff: number = recent.ops !== null && seasonLine.ops !== null && recent.pa >= PREGAME_SMALL * 2 ? recent.ops - seasonLine.ops : 0
+    const now = recent.ops ?? 0, team = teamOps ?? 0
     return {
-      name, recent, season: seasonLine, trend: (diff >= 0.15 ? 'hot' : diff <= -0.15 ? 'cold' : null) as FormRow['trend'],
+      name, recent, season: seasonLine, trend: (diff >= 0.15 && now > team ? 'hot' : diff <= -0.15 && now < team ? 'cold' : null) as FormRow['trend'],
       vsL: lineFor(name, seasonRows.filter((p) => p.oppHand === 'L'), ds.roster), vsR: lineFor(name, seasonRows.filter((p) => p.oppHand === 'R'), ds.roster),
     }
   }).sort((a, b) => b.recent.pa - a.recent.pa || a.name.localeCompare(b.name))
 
+  // pitchers on the game's day, from the games before it — a 隊內賽 too: the arm threw those pitches —; not someone the cup's
+  // 報名名單 does not have
+  const arms = withMirrors(ds)
+  const board = restBoard({ ...arms, games: playedGames(arms).filter(earlier) }, game.date), reg = registrationFor(regs, game)
+  const registered = (list: RestStatus[]) => { const ok = new Set(eligibleNames(list.map((s) => s.name), reg)); return list.filter((s) => ok.has(s.name)) }
+
   return {
     game, meetings, byInning, starters, oppField, oppPitchers, oppBatters,
     lastLineup: lastOppLineup(scoped, game.opponent),
-    form, recentGames,
-    // pitchers on the game's day, from the games before it
-    rest: restBoard(scoped, game.date),
+    form, teamOps, recentGames,
+    rest: { available: registered(board.available), resting: registered(board.resting), idle: eligibleNames(board.idle, reg) },
   }
 }
 

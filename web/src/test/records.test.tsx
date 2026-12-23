@@ -41,6 +41,12 @@ describe('紀錄簿', () => {
     expect(within(hits).getAllByRole('link', { name: '蔡奇霖' })[0]).toHaveAttribute('href', '/players?player=%E8%94%A1%E5%A5%87%E9%9C%96&tab=career')
     expect(within(hits).getAllByText('2025/10/10 對 群風').length).toBeGreaterThan(0)
   })
+  it('says nobody has a 勝投 yet when no game names one, not that a minimum was missed (2026-12-22)', () => {
+    useDataStore.setState({ base: { ...SEED_DATASET, games: SEED_DATASET.games.map((g) => ({ ...g, winningPitcher: undefined, savePitcher: undefined })) } })
+    at('/recordbook?view=season&side=pit')
+    expect(screen.getByText('還沒有勝投紀錄')).toBeInTheDocument()
+    expect(screen.getByText('還沒有救援紀錄')).toBeInTheDocument()
+  })
   it('shows the biggest comeback on the 球隊 tab, with the season table', () => {
     at('/recordbook')
     fireEvent.click(screen.getByRole('tab', { name: '球隊' }))

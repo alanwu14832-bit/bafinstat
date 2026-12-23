@@ -31,6 +31,9 @@ import { missingBattedBall, outAtAsked, type Base } from '../../record/model'
 import { ipDisplay } from '../../data/stats'
 import { changeCount, hashOf, readEditDraft, writeEditDraft, type EditSnap } from './editDraft'
 import { setUnsaved } from '../../lib/unsaved'
+import { errorText, isOffline } from '../../lib/errorText'
+import { useLiveIds } from '../../hooks/useLiveGames'
+import { readDraft } from '../../record/draft'
 
 /** 結果 options of the tables: the plate-appearance results, and 突破僵局 for a runner the tie-break rule put on */
 const RESULT_OPTIONS = [...PA_RESULTS, TIEBREAK]
@@ -190,7 +193,7 @@ const pitCols: Col<PitDraft>[] = [
 ]
 type StarterDraft = GameDayRoster['starters'][number]
 /** what 修改資料 keeps on this device until it is saved (editDraft.ts) */
-interface EditDraft { rules?: GameRules; game: Game; bat: BatDraft[]; pit: PitDraft[]; fld: FieldingLine[]; starters: StarterDraft[]; bench: string[]; subs: DayRosterSub[]; reentry: boolean; basis: { game: Game; batting: BattingPA[]; pitching: PitchingPA[] }; touched: string[] }
+interface EditDraft { rules?: GameRules; game: Game; bat: BatDraft[]; pit: PitDraft[]; fld: FieldingLine[]; starters: StarterDraft[]; bench: string[]; subs: DayRosterSub[]; reentry: boolean; basis: { game: Game; batting: BattingPA[]; pitching: PitchingPA[] }; touched: string[]; /** the game as the edit started from it (none in a draft from before 2026-12-23) */ opened?: GameEdit }
 const starterCols: Col<StarterDraft>[] = [{ key: 'order', label: '棒次', kind: 'int', w: 44 }, { key: 'pos', label: '守位', kind: 'select', options: POSITIONS, optionLabel: posNum, w: 64 }, { key: 'name', label: '球員', kind: 'name', w: 110 }]
 const chip = (active: boolean) => cx('h-9 pointer-fine:h-8 px-3 rounded-[var(--radius-sm)] border text-[13px] font-medium cursor-pointer transition-colors motion-reduce:transition-none', active ? 'border-ink bg-ink text-bg' : 'border-border bg-surface text-ink hover:bg-surface-2')
 const subText = (s: DayRosterSub) => `${s.inning ? `${s.inning}局${s.half === 'bottom' ? '下' : '上'} ` : ''}${isMove(s) ? `換守位 ${s.in} 改守 ${s.pos}` : `${SUB_KIND_LABEL[s.kind]} ${s.in}${s.out ? ` 替 ${s.out}` : ''}${s.pos ? `（${s.pos}）` : ''}`}`
@@ -208,7 +211,8 @@ export interface GameEditorProps {
   initial: GameEdit
   roster: string[]
   busy?: boolean
-  onSave: (edit: GameEdit) => Promise<void> | void
+  /** `opened`: the game as this editor started from it — the page keeps what changed there since (data/editMerge) */
+  onSave: (edit: GameEdit, opened: GameEdit) => Promise<void> | void
   onCancel: () => void
   onDelete: () => Promise<void> | void
   /** 紀錄比賽 → 逐打席: the game is still being recorded — only this plate appearance's panel (and its neighbours'),
@@ -299,7 +303,18 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
     if (!n || !window.confirm(`後面連續 ${n} 個打席的投手也是「${old}」（到下一次換投為止），要一起改成「${next[i].pitcher}」嗎？\n\n按「取消」就只改這一個打席。`)) return next
     return carryPitcher(next, i, old, next[i].pitcher)
   }
+  // the game is still being recorded (on another device, or in 紀錄比賽 on this one): plate appearances put in, taken out
+  // or moved now cannot be followed there (record/outsideEdits), so the recorder is asked first — once
+  const liveIds = useLiveIds()
+  const [ownDraft] = useState(() => readDraft()?.game.id === initial.game.id)
+  const askedLive = useRef(false)
+  const mayReorder = () => {
+    if (live || askedLive.current || !(liveIds.has(initial.game.id) || ownDraft)) return true
+    askedLive.current = window.confirm('這場還在紀錄中。現在加、刪或移動打席，紀錄比賽那邊收不進去，之後會被蓋掉；改打席的內容沒有關係。\n\n建議等比賽結束再加。還是要現在加嗎？')
+    return askedLive.current
+  }
   const insertPa = (side: PaSide, at: number, inning?: number) => {
+    if (!mayReorder()) return
     const rows = side === 'bat' ? batRows : pitRows
     // after a half that already has its third out: it goes into the next inning (unless the recorder says otherwise)
     const prev = rows[at - 1]
@@ -315,6 +330,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
   }
   // 換投後未面對打者: a row for a reliever who made an out on the bases before facing anyone, at the end of that inning
   const addRelief = (inning: number) => {
+    if (!mayReorder()) return
     const last = pitRows.reduce((m, r, i) => (r.inning === inning ? i : m), -1)
     const at = last + 1
     const row: PitchingPA = { gameId: game.id, inning, outsBefore: Math.min(2, pitRows[last]?.outsBefore ?? 0), pitcher: '', pitches: [], result: RELIEF, sba: 0, cs: 0, wp: 0, pb: 0, pk: 0 }
@@ -379,6 +395,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
   }
   // 突破僵局 runners added in front of an extra inning, or taken off it: rows in or out, the inning carried through
   const addPlaced = (side: PaSide, inning: number, bases: Base[]) => {
+    if (!mayReorder()) return
     const rows = side === 'bat' ? batRows : pitRows
     const r = addPlacedRows<BattingPA | PitchingPA>(rows, inning, side, bases, game.id)
     if ('reason' in r) { window.alert(r.reason); return }
@@ -388,6 +405,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
     if (why) window.alert(`沒辦法加上：${why}`)
   }
   const removePlaced = (side: PaSide, inning: number) => {
+    if (!mayReorder()) return
     const rows = side === 'bat' ? batRows : pitRows
     const r = removePlacedRows<BattingPA | PitchingPA>(rows, inning, side)
     if ('reason' in r) { window.alert(r.reason); return }
@@ -747,6 +765,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
         onChange={(pa) => { if (side === 'bat') missedSub(rows[i] as BattingPA, pa as BattingPA); return side === 'bat' ? setBat((b) => b.map((x, k) => (k === i ? toBatDraft(pa as BattingPA) : x))) : setPit(withEarned(withPitcherRun(pitRows, pitRows.map((x, k) => (k === i ? (pa as PitchingPA) : x)))).map(toPitDraft)) }}
         onNav={(k) => setSel({ side, index: k })} onClose={() => (live ? cancel() : setSel(null))} fixed={!!live}
         onDelete={() => {
+          if (!mayReorder()) return
           touch(side, rows[i].inning)
           // the plate appearances after it: one slot back along the order, if this one was recorded by mistake
           const later = rows.slice(i + 1).filter((r) => (side === 'bat' ? (r as BattingPA).order : (r as PitchingPA).oppOrder) && r.result).length
@@ -757,7 +776,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
         }}
         deleteNote={() => deleteNote(side, i)}
         onInsert={(at, inning) => insertPa(side, at, inning)}
-        onMove={(d) => { const j = i + d; if (j < 0 || j >= rows.length) return; setRows(side, (r) => { const n = r.slice(); [n[i], n[j]] = [n[j], n[i]]; return n }); setSel({ side, index: j }) }}
+        onMove={(d) => { const j = i + d; if (j < 0 || j >= rows.length || !mayReorder()) return; setRows(side, (r) => { const n = r.slice(); [n[i], n[j]] = [n[j], n[i]]; return n }); setSel({ side, index: j }) }}
         // runners of this inning who reached before this plate appearance and are still out there
         timeline={timelineFor(side, i)}
         onRemovePlaced={() => removePlaced(side, rows[i].inning)}
@@ -825,14 +844,16 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
   })
   const [pristine] = useState(() => snap({ game: { ...initial.game }, batting: initial.batting.map((p) => fromBatDraft(toBatDraft(p))), pitching: initial.pitching.map((p) => fromPitDraft(toPitDraft(p))), fielding: initial.fielding.map((f) => ({ ...f })),
     roster: { starters: initial.game.dayRoster?.starters ?? [], bench: initial.game.dayRoster?.bench ?? [], subs: initial.game.dayRoster?.subs ?? [], reentry: !!initial.game.dayRoster?.reentry, rules: initial.game.dayRoster?.rules } }))
-  const [baseKey] = useState(() => hashOf(initial))
+  // (接著改 goes on from the copy that round started from, not from the one opened now)
+  const [opened, setOpened] = useState(initial)
+  const baseKey = useMemo(() => hashOf(opened), [opened])
   const changes = useMemo(() => changeCount(pristine, snap({ game, batting: batRows, pitching: pitRows, fielding: fld, roster: { starters, bench, subs, reentry, rules } })), [pristine, game, batRows, pitRows, fld, starters, bench, subs, reentry, rules])
   // a draft left on this device: shown (instead of the editor) until 接著改 or 丟掉 is picked
   const [stored, setStored] = useState(() => (live ? null : readEditDraft<EditDraft>(initial.game.id)))
   useEffect(() => {
     if (stored || live) return
-    writeEditDraft<EditDraft>(game.id, changes ? { savedAt: new Date().toISOString(), base: baseKey, changes, game, bat, pit, fld, starters, bench, subs, reentry, rules, basis, touched: [...touched] } : null)
-  }, [stored, changes, baseKey, game, bat, pit, fld, starters, bench, subs, reentry, rules, basis, touched])
+    writeEditDraft<EditDraft>(game.id, changes ? { savedAt: new Date().toISOString(), base: baseKey, changes, game, bat, pit, fld, starters, bench, subs, reentry, rules, basis, touched: [...touched], opened } : null)
+  }, [stored, changes, baseKey, opened, game, bat, pit, fld, starters, bench, subs, reentry, rules, basis, touched])
   const changesRef = useRef(changes)
   useEffect(() => { changesRef.current = changes }, [changes])
   useEffect(() => { setUnsaved(() => changesRef.current); return () => setUnsaved(null) }, [])
@@ -846,6 +867,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
   const resume = (d: EditDraft) => {
     setGame(d.game); setBat(d.bat); setPit(d.pit); setFld(d.fld); setStarters(d.starters); setBench(d.bench); setSubs(d.subs); setReentry(d.reentry); setRules(d.rules)
     setBasis(d.basis); setTouched(new Set(d.touched)); setSel(null); setStored(null)
+    if (d.opened) setOpened(d.opened)
   }
   const cancel = () => {
     if (changes && !window.confirm(`放棄這 ${changes} 處修改？放棄後不會留下。`)) return
@@ -887,9 +909,9 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
       // errors / putouts changed in plate appearances move onto the fielders; numbers typed in the 守備 table stay
       // (and a change in the 登錄名單 — a 守備調動 added, a substitute's position fixed — moves them to whoever stood there)
       const fielding = reconcileFielding(lines, basis.game, basis, { batting, pitching }, { ...game, ...(dayRoster ? { dayRoster } : { dayRoster: undefined }) })
-      await onSave({ game: { ...game, tournament: game.tournament?.trim() || '未分類', opponent: game.opponent.trim(), dayRoster }, batting, pitching, fielding })
+      await onSave({ game: { ...game, tournament: game.tournament?.trim() || '未分類', opponent: game.opponent.trim(), dayRoster }, batting, pitching, fielding }, opened)
       writeEditDraft(game.id, null)
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { setError(isOffline(e) ? '沒有網路，還沒儲存。修改留在這台裝置上，有訊號後再按一次。' : errorText(e)) }
   }
   const blankBat = (prev?: BatDraft): BatDraft => ({ gameId: game.id, inning: prev?.inning ?? 1, batter: '', pitchesText: '', errorsText: '', result: '', sb: 0, cs: 0, advOnError: 0, outOnBase: 0, run: 0, rbi: 0, order: prev?.order ? (prev.order % orderCycle(bat.map((x) => x.order))) + 1 : undefined })
   const blankPit = (prev?: PitDraft): PitDraft => ({ gameId: game.id, inning: prev?.inning ?? 1, pitcher: prev?.pitcher ?? '', pitchesText: '', errorsText: '', result: '', sba: 0, cs: 0, wp: 0, pb: 0, pk: 0, oppOrder: prev?.oppOrder ? (prev.oppOrder % orderCycle(pit.map((x) => x.oppOrder))) + 1 : undefined })
@@ -918,7 +940,7 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
         <p className="text-[14px] font-semibold text-ink">這台裝置上有這場還沒儲存的修改</p>
         <p className="text-[13px] text-ink-2 leading-5">
           {stored.changes} 處修改{when}。
-          {stored.base !== baseKey && <span className="text-ink">這場之後有被修改過（可能是別的裝置或別的紀錄員）；接著改再儲存，會用你這份蓋過那些修改。</span>}
+          {stored.base !== baseKey && <span className="text-ink">這場之後有被修改過（可能是別的裝置或別的紀錄員）；{stored.opened ? '接著改再儲存，兩邊的修改都會留著，同一格以你這份為準。' : '接著改再儲存，會用你這份蓋過那些修改。'}</span>}
         </p>
         <div className="flex items-center gap-2 flex-wrap">
           <Button variant="primary" onClick={() => resume(stored)}>接著改</Button>
@@ -978,9 +1000,9 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
             {paView === 'table' && <span className="text-xs text-muted">一次看全部欄位，適合大量修改。</span>}
           </div>
         )}
-        {tab === 'bat' && (paView === 'table' ? <EditableTable rows={bat} cols={batCols} onChange={(next) => { touchTable('bat', bat, next); setBat(next) }} blank={blankBat} listId="game-editor-names" names={names} />
+        {tab === 'bat' && (paView === 'table' ? <EditableTable rows={bat} cols={batCols} onChange={(next) => { if (next.length !== bat.length && !mayReorder()) return; touchTable('bat', bat, next); setBat(next) }} blank={blankBat} listId="game-editor-names" names={names} />
           : paPanel('bat') ?? <PaList side="bat" rows={batRows} flags={flags.bat} outsDuring={outsDuringNow.bat} onOpen={(i) => setSel({ side: 'bat', index: i })} onInsert={(at) => insertPa('bat', at)} extraInnings={extraInningSet} onAddPlaced={(inning, b) => addPlaced('bat', inning, b)} />)}
-        {tab === 'pit' && (paView === 'table' ? <EditableTable rows={pit} cols={pitCols} onChange={(next) => { touchTable('pit', pit, next); setPit(withPitcherRun(pit, next)) }} blank={blankPit} listId="game-editor-names" names={names} />
+        {tab === 'pit' && (paView === 'table' ? <EditableTable rows={pit} cols={pitCols} onChange={(next) => { if (next.length !== pit.length && !mayReorder()) return; touchTable('pit', pit, next); setPit(withPitcherRun(pit, next)) }} blank={blankPit} listId="game-editor-names" names={names} />
           : paPanel('pit') ?? <PaList side="pit" rows={pitRows} flags={flags.pit} outsDuring={outsDuringNow.pit} fielderAt={fielderAt} onOpen={(i) => setSel({ side: 'pit', index: i })} onInsert={(at) => insertPa('pit', at)} onAddRelief={addRelief} extraInnings={extraInningSet} onAddPlaced={(inning, b) => addPlaced('pit', inning, b)} />)}
         {tab === 'fld' && (
           <div className="flex flex-col gap-3">
@@ -1036,8 +1058,8 @@ export function GameEditor({ initial, roster, busy, onSave, onCancel, onDelete, 
 
       {error && <div role="alert" className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--critical)_8%,transparent)] px-3 py-2.5 text-[13px] text-ink"><AlertTriangle className="size-4 shrink-0 mt-0.5 text-critical-text" />{error}</div>}
 
-      {/* phones: the save bar stays at the bottom of the screen while scrolling through the plate appearances */}
-      <div className="flex items-center gap-2 flex-wrap justify-end pt-1 max-sm:sticky max-sm:bottom-2 max-sm:z-10 max-sm:rounded-[var(--radius-sm)] max-sm:border max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:py-2 max-sm:shadow-[0_6px_24px_-8px_rgba(0,0,0,0.35)]">
+      {/* phones: the save bar stays at the bottom of the screen while scrolling through the plate appearances, above the bottom tabs (it sat under them, 2026-12-22) */}
+      <div className="flex items-center gap-2 flex-wrap justify-end pt-1 max-sm:sticky max-sm:bottom-[calc(8px+var(--bottom-nav)+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:rounded-[var(--radius-sm)] max-sm:border max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:py-2 max-sm:shadow-[0_6px_24px_-8px_rgba(0,0,0,0.35)]">
         {changes > 0 ? <span aria-live="polite" className="text-[12px] font-medium text-ink-2 tnum mr-auto">{changes} 處修改還沒儲存</span>
           : savedNote ? <span aria-live="polite" className="inline-flex items-center gap-1 text-[12px] font-medium text-good-text mr-auto"><CheckCircle2 className="size-3.5" />{savedNote}</span> : null}
         {missingBall && <span role="status" className="text-[12px] text-warning-text basis-full sm:basis-auto text-right">{missingBall}<span className="inline-block max-sm:hidden">（清單上標{MISSING_BALL_TAGS}，</span><span className="inline-block max-sm:hidden">可以先儲存）</span></span>}

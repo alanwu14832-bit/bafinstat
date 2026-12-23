@@ -68,7 +68,7 @@ export function LoginForm({ onDone, autoFocus, intro }: { onDone?: () => void; a
         <>
           <Input type="password" required autoComplete="current-password" placeholder="密碼" value={password} onChange={(e) => setPassword(e.target.value)} aria-label="密碼" />
           <Button type="submit" variant="primary" disabled={busy} className="w-full">{busy ? '登入中…' : '登入'}</Button>
-          <p className="text-xs text-muted">第一次登入請先選「第一次使用」，用邀請碼設定密碼；忘記密碼請找管理者重發邀請碼。</p>
+          <p className="text-xs text-muted">第一次登入請先選「第一次使用」，用邀請碼設定密碼；忘記密碼請找管理者重設。</p>
         </>
       ) : (
         <>

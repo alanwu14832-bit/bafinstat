@@ -1,5 +1,5 @@
 /**
- * 規定打席／規定投球局: who qualifies for a rate leaderboard (打擊率, 防禦率…), by the rule the viewer picked.
+ * 規定打席／規定局數: who qualifies for a rate leaderboard (打擊率, 防禦率…), by the rule the viewer picked.
  * - 隊內 (team, the default): PA ≥ 1; IP ≥ 0.7 × games (rounded up, at least 1).
  * - 大專規程 (college): PA ≥ 2.1 × games; IP ≥ 1 × games (rounded up).
  * `games` = the team's games in the current filter. Integer math throughout: Math.ceil(2.1 * 10) is 22.

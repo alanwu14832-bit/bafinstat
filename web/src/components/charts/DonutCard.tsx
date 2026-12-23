@@ -1,7 +1,7 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { motion } from 'framer-motion'
 import { Card, type CardProps } from '../ui/Card'
-import { ChartTooltip, resolveSeries, useChartAnimation } from './common'
+import { chartName, ChartTooltip, resolveSeries, useChartAnimation } from './common'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { seriesColor } from '../../theme/tokens'
 import { cx } from '../../lib/format'
@@ -43,7 +43,7 @@ export function DonutCard({ segments, centerValue, centerCaption, size = 180, fo
         <div className="flex flex-col sm:flex-row flex-wrap items-center gap-6 min-w-0">
           <div className="relative shrink-0" style={{ width: size, height: size }}>
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
+              <PieChart {...chartName(card.title)}>
                 <Pie
                   data={data}
                   dataKey="value"

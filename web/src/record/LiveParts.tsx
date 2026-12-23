@@ -44,6 +44,8 @@ export interface LiveBarProps {
   canUndo: boolean
   /** in the full-screen overlay the bar sticks to the very top */
   focus: boolean
+  /** the last save has not reached the cloud: said here, always in sight (the status line sits under the buttons) */
+  unsaved?: string
   /** 練習紀錄: a 「練習」 tag next to 我隊打擊／我隊守備, always in sight */
   practice?: boolean
 }
@@ -58,7 +60,7 @@ export function PracticeTag({ className }: { className?: string }) {
  * Its second line says what is being recorded (我隊打擊 / 我隊守備) — the colour of that pill changes with the half.
  * Anything that changes the game situation makes the bar flash once, so a mistaken tap is noticed.
  */
-export function LiveBar({ state, us, opp, balls, strikes, side, who, onRunners, onUndo, canUndo, focus, practice }: LiveBarProps) {
+export function LiveBar({ state, us, opp, balls, strikes, side, who, onRunners, onUndo, canUndo, focus, practice, unsaved }: LiveBarProps) {
   const reduced = usePrefersReducedMotion()
   const sig = `${us}:${opp}:${state.outs}:${state.inning}${state.half}:${state.runners.map((r) => `${r.base}${r.row}`).join(',')}:${state.batting.length}/${state.pitching.length}`
   const first = useRef(sig)
@@ -73,7 +75,7 @@ export function LiveBar({ state, us, opp, balls, strikes, side, who, onRunners, 
   if (!weTop) rows.reverse()
   return (
     <div className={cx('sticky z-20', focus ? 'top-2' : 'top-[65px]')}>
-      <div className="relative overflow-hidden rounded-[var(--radius)] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.55)] ring-1 ring-black/10" style={{ background: BOARD.bg, color: BOARD.ink }}>
+      <div data-board className="relative overflow-hidden rounded-[var(--radius)] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.55)] ring-1 ring-black/10" style={{ background: BOARD.bg, color: BOARD.ink }}>
         {flash > 0 && (
           <motion.div key={flash} aria-hidden className="pointer-events-none absolute inset-0" initial={{ opacity: reduced ? 0.18 : 0.42 }} animate={{ opacity: 0 }} transition={{ duration: reduced ? 0.25 : 0.9, ease: [0.2, 0.7, 0.3, 1] }}
             style={{ background: 'radial-gradient(120% 140% at 20% 0%, var(--accent-board, var(--accent)), transparent 70%)' }} />
@@ -108,7 +110,7 @@ export function LiveBar({ state, us, opp, balls, strikes, side, who, onRunners, 
             </span>
             {practice && <PracticeTag />}
             </span>
-            <span className="truncate" style={{ color: BOARD.muted }}>{who}</span>
+            <span className="truncate" style={{ color: BOARD.muted }}>{who}{unsaved && <span className="ml-3 font-medium" style={{ color: BOARD.strike }}>{unsaved}</span>}</span>
           </div>
           <button type="button" onClick={onUndo} disabled={!canUndo} aria-label="復原上一步" title="復原上一步"
             className="shrink-0 size-11 max-[380px]:size-10 inline-flex items-center justify-center rounded-full ring-1 ring-white/15 enabled:hover:bg-white/10 enabled:cursor-pointer disabled:opacity-35 transition-colors">
@@ -122,6 +124,7 @@ export function LiveBar({ state, us, opp, balls, strikes, side, who, onRunners, 
           </span>
           {practice && <PracticeTag />}
           <span className="truncate min-w-0" style={{ color: BOARD.muted }}>{who}</span>
+          {unsaved && <span className="ml-auto shrink-0 font-medium" style={{ color: BOARD.strike }}>{unsaved}</span>}
         </div>
       </div>
     </div>

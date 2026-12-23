@@ -10,7 +10,7 @@ import { Select } from '../components/ui/Select'
 import { useDataStore } from '../store/data'
 import { useAccess } from '../hooks/useAccess'
 import {
-  defaultPregameGame, FIELD_ZONES, pitchTimeline, pregameChoices, pregamePoints, pregameReport, RECENT_CHOICES, RECENT_GAMES, PREGAME_SMALL, SIDE_WORD,
+  defaultPregameGame, FIELD_ZONES, pitchTimeline, pregameChoices, pregamePoints, pregameReport, RECENT_CHOICES, RECENT_GAMES, PREGAME_SMALL, SIDE_WORD, todayGame,
   type FieldCounts, type FieldSide, type FieldZone, type FormRow, type OppBatterScout, type OppPitcherScout, type PregameReport, type TimelineRow,
 } from '../data/pregame'
 import { backOn, md, mdWeek } from '../data/pitchRest'
@@ -80,7 +80,7 @@ const TrendChip = ({ hot }: { hot: boolean }) => {
   return <span className="inline-flex items-center h-5 px-2 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: `color-mix(in srgb, ${c} 14%, var(--surface))`, color: `color-mix(in srgb, ${c} 72%, var(--ink))` }}>{hot ? '▲ 手感熱' : '▼ 手感冷'}</span>
 }
 
-function FormCard({ rows, recent, onRecent, games }: { rows: FormRow[]; recent: number; onRecent: (n: number) => void; games: Game[] }) {
+function FormCard({ rows, teamOps, recent, onRecent, games }: { rows: FormRow[]; teamOps: number | null; recent: number; onRecent: (n: number) => void; games: Game[] }) {
   const top = Math.max(1.6, ...rows.flatMap((r) => [r.recent.ops ?? 0, r.season.ops ?? 0]))
   const scale = Math.ceil(top / 0.4) * 0.4
   const at = (v: number | null) => `${(Math.max(0, v ?? 0) / scale) * 100}%`
@@ -88,7 +88,7 @@ function FormCard({ rows, recent, onRecent, games }: { rows: FormRow[]; recent: 
   const span = games.length ? `${md(games[0].date)}–${md(games[games.length - 1].date)}` : '—'
   return (
     <Card title="我隊近況" flush
-      subtitle={`近 ${recent} 場（${span}）和本季的 OPS；差 0.150 以上標手感熱／冷（近況至少 ${PREGAME_SMALL * 2} 個打席）。對左投／對右投是本季打擊率（打席）。`}
+      subtitle={`近 ${recent} 場（${span}）和本季的 OPS；差 0.150 以上標手感熱／冷（近況至少 ${PREGAME_SMALL * 2} 個打席；熱要高於全隊 OPS ${f3(teamOps)}，冷要低於）。對左投／對右投是本季打擊率（打席）。`}
       action={<Segmented label="近況看幾場" value={recent} onChange={onRecent} options={RECENT_CHOICES.map((n) => ({ value: n, text: `近 ${n} 場` }))} />}>
       {rows.length ? (
         <div className="px-5 pb-4">
@@ -106,6 +106,8 @@ function FormCard({ rows, recent, onRecent, games }: { rows: FormRow[]; recent: 
             </div>
             {rows.map((r) => {
               const tone = r.trend === 'hot' ? 'var(--pr-hot)' : r.trend === 'cold' ? 'var(--pr-cold)' : 'var(--ink)'
+              // the line joins two numbers: with one missing there is none (it used to start from zero)
+              const both = r.recent.ops !== null && r.season.ops !== null
               const a = Math.min(r.recent.ops ?? 0, r.season.ops ?? 0), b = Math.max(r.recent.ops ?? 0, r.season.ops ?? 0)
               return (
                 <div role="row" key={r.name} className="grid grid-cols-[64px_minmax(0,1fr)_64px] md:grid-cols-[84px_88px_minmax(0,1fr)_96px_104px_104px] gap-x-3 items-center border-t border-[var(--border)] min-h-10">
@@ -113,7 +115,7 @@ function FormCard({ rows, recent, onRecent, games }: { rows: FormRow[]; recent: 
                   <span role="cell" className="hidden md:block">{r.trend ? <TrendChip hot={r.trend === 'hot'} /> : <span className="text-muted">—</span>}</span>
                   <span role="cell" className="relative h-10" aria-label={`本季 ${f3(r.season.ops)}，近 ${recent} 場 ${f3(r.recent.ops)}`}
                     style={{ backgroundImage: ticks.slice(1, -1).map(() => 'linear-gradient(var(--grid), var(--grid))').join(','), backgroundSize: ticks.slice(1, -1).map(() => '1px 100%').join(','), backgroundPosition: ticks.slice(1, -1).map((t) => `${(t / scale) * 100}% 0`).join(','), backgroundRepeat: 'no-repeat' }}>
-                    <span aria-hidden className="absolute top-1/2 -translate-y-1/2 h-0.5" style={{ left: at(a), width: `calc(${at(b)} - ${at(a)})`, background: r.trend ? tone : 'var(--muted)' }} />
+                    {both && <span aria-hidden className="absolute top-1/2 -translate-y-1/2 h-0.5" style={{ left: at(a), width: `calc(${at(b)} - ${at(a)})`, background: r.trend ? tone : 'var(--muted)' }} />}
                     {r.season.ops !== null && <span aria-hidden className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-surface" style={{ left: at(r.season.ops), boxShadow: 'inset 0 0 0 2px var(--muted)' }} />}
                     {r.recent.ops !== null && <span aria-hidden className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full" style={{ left: at(r.recent.ops), background: tone, boxShadow: '0 0 0 2px var(--surface)' }} />}
                   </span>
@@ -130,12 +132,12 @@ function FormCard({ rows, recent, onRecent, games }: { rows: FormRow[]; recent: 
   )
 }
 
-function TimelineCard({ rows, idle, date }: { rows: TimelineRow[]; idle: string[]; date: string }) {
+function TimelineCard({ rows, idle, date, today }: { rows: TimelineRow[]; idle: string[]; date: string; /** no game: the last column is today */ today: boolean }) {
   const dates = rows[0]?.cells.map((c) => c.date) ?? []
   return (
-    <Card title="投手可用度" subtitle={`近 14 天每天的球數和建議休息日，最右邊是比賽日（${mdWeek(date)}）。只算這場之前的出賽。`}
+    <Card title="投手可用度" subtitle={`近 14 天每天的球數和建議休息日，最右邊是${today ? '今天' : '比賽日'}（${mdWeek(date)}）。${today ? '' : '只算這場之前的出賽。'}`}
       action={<Link to="/pitching/rest" className="text-[13px] text-accent-text hover:underline underline-offset-2 print:hidden">投手休息表</Link>}>
-      <div className="px-5 pb-5 flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         {rows.length ? (
           <div className="figure grid gap-y-2 gap-x-[3px] items-center text-[12px] grid-cols-[60px_repeat(7,minmax(0,1fr))_auto] sm:grid-cols-[72px_repeat(14,minmax(0,1fr))_auto]">
             <span />
@@ -143,7 +145,7 @@ function TimelineCard({ rows, idle, date }: { rows: TimelineRow[]; idle: string[
               const last = i === dates.length - 1
               // a date every few days (on a phone only the first of its seven), the game's day as 比賽
               const show = last || i === 7 || (i % 3 === 0 && i < dates.length - 2)
-              return <span key={d} className={cx('text-center text-[11px] text-muted whitespace-nowrap', i < 7 && 'hidden sm:block', !last && i !== 7 && 'max-sm:invisible', last && 'text-accent-text font-bold')}>{show ? (last ? '比賽' : md(d)) : ''}</span>
+              return <span key={d} className={cx('text-center text-[11px] text-muted whitespace-nowrap', i < 7 && 'hidden sm:block', !last && i !== 7 && 'max-sm:invisible', last && 'text-accent-text font-bold')}>{show ? (last ? (today ? '今天' : '比賽') : md(d)) : ''}</span>
             })}
             <span />
             {rows.map((r) => (
@@ -239,9 +241,9 @@ function FieldCard({ report, pick, onPick }: { report: PregameReport; pick: stri
   return (
     <Card title="守備參考" subtitle="對方的球打到哪裡，顏色越深越多"
       action={b ? <Button variant="ghost" size="sm" onClick={() => onPick(null)} className="print:hidden">看整條打線</Button> : undefined}>
-      <div className="px-5 pb-5 flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[17px] font-semibold text-ink">{b ? <>{b.lastOrder ? <span className="figure text-muted mr-1.5">{b.lastOrder} 棒</span> : null}{b.name}</> : '整條打線'}</span>
+          <span className="text-[17px] font-semibold text-ink">{b ? <>{b.lastOrder && !b.unnamed ? <span className="figure text-muted mr-1.5">{b.lastOrder} 棒</span> : null}{b.name}</> : '整條打線'}</span>
           <span className="text-[13px] text-muted tnum">{f.bip} 顆場內球</span>
         </div>
         <div className="w-full max-w-[34rem] mx-auto"><FieldChart field={f} label={b ? `${b.name}的擊球落點` : '對方整條打線的擊球落點'} /></div>
@@ -316,19 +318,24 @@ function PitcherBlock({ p }: { p: OppPitcherScout }) {
  */
 export function PregamePage() {
   const base = useDataStore((s) => s.base)
+  const regs = useDataStore((s) => s.registrations)
   const today = localDate()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const { level } = useAccess()
   const choices = useMemo(() => pregameChoices(base), [base])
-  const fallback = useMemo(() => defaultPregameGame(base, today), [base, today])
+  // nothing on the schedule: today's stand-in, not the last game as it stood before it (2026-12-22)
+  const fallback = useMemo(() => defaultPregameGame(base, today) ?? (choices.length ? todayGame(today) : undefined), [base, today, choices])
   const [picked, setPicked] = useState<string>(params.get('game') ?? '')
-  const game: Game | undefined = choices.find((g) => g.id === picked) ?? fallback ?? choices[0]
+  const game: Game | undefined = choices.find((g) => g.id === picked) ?? fallback
   const [recent, setRecent] = useState<number>(() => { const n = Number(readRecent()); return (RECENT_CHOICES as readonly number[]).includes(n) ? n : RECENT_GAMES })
   const [batter, setBatter] = useState<{ game: string; name: string | null }>({ game: '', name: null })
-  const report = useMemo(() => (game ? pregameReport(base, game, recent) : null), [base, game, recent])
+  const report = useMemo(() => (game ? pregameReport(base, game, recent, regs) : null), [base, game, recent, regs])
   const points = useMemo(() => (report ? pregamePoints(report) : []), [report])
   const timeline = useMemo(() => (report ? pitchTimeline(report.rest, report.game.date) : []), [report])
+  // everyone else who may pitch: those whose last outing is older than the 14 days drawn (the rest table looks back 30),
+  // then those with none at all — on the card either way
+  const rested = useMemo(() => (report ? [...report.rest.available.map((r) => r.name).filter((n) => !timeline.some((r) => r.name === n)), ...report.rest.idle] : []), [report, timeline])
 
   if (!game || !report) {
     return (
@@ -338,48 +345,47 @@ export function PregamePage() {
       </>
     )
   }
-  const pick = (id: string) => { setPicked(id); setParams((p) => { p.set('game', id); return p }, { replace: true }) }
+  const pick = (id: string) => { setPicked(id); setParams((p) => { if (id) p.set('game', id); else p.delete('game'); return p }, { replace: true }) }
   const pickRecent = (n: number) => { setRecent(n); writeRecent(n) }
   const chosen = batter.game === game.id ? batter.name : null
   const pickBatter = (name: string | null) => setBatter({ game: game.id, name })
-  const scheduled = game.status === 'scheduled'
+  const scheduled = game.status === 'scheduled', standIn = !game.id
   const toLineup = () => { const l = readLineup() ?? emptyLineup(); writeLineup({ ...l, gameId: game.id, regKey: '', updatedAt: new Date().toISOString() }); navigate('/lineup') }
   const { meetings: m } = report
-  const options = choices.map((g) => ({ value: g.id, label: `${mdWeek(g.date)}vs ${g.opponent}・${g.tournament}${g.status === 'scheduled' ? '' : '・已打完'}` }))
+  // the opponent half and the header's two parts about them: only once there is a game against them to tell of
+  const met = m.games.length > 0
+  const options = [...(fallback && !fallback.id ? [{ value: '', label: '今天的狀況' }] : []), ...choices.map((g) => ({ value: g.id, label: `${mdWeek(g.date)}vs ${g.opponent}・${g.tournament}${g.status === 'scheduled' ? '' : '・已打完'}` }))]
   const maxRuns = Math.max(1, ...report.byInning.flatMap((x) => [x.us, x.opp]))
 
   return (
     <>
-      <PageHeader title="賽前近況" description={`只算這場之前打完的比賽；交手不到 ${PREGAME_SMALL} 個打席的會標「樣本小」。`}
+      <PageHeader title="賽前近況" description={`只算${standIn ? '' : '這場之前'}打完的比賽${met ? `；交手不到 ${PREGAME_SMALL} 個打席的會標「樣本小」` : ''}。`}
         actions={<div className="flex flex-wrap items-center gap-2 print:hidden">
           <Select aria-label="哪一場" value={game.id} onChange={(e) => pick(e.target.value)} options={options} className="w-[300px] max-w-full" />
-          {scheduled && level >= 2 && <Button variant="outline" size="sm" onClick={toLineup}>排先發陣容</Button>}
+          {scheduled && !standIn && level >= 2 && <Button variant="outline" size="sm" onClick={toLineup}>排先發陣容</Button>}
           <Button variant="ghost" size="sm" icon={<Printer />} onClick={() => window.print()}>列印</Button>
         </div>} />
 
       {/* the game, the record against them, runs by inning */}
-      <section aria-label="這場比賽" className="bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr_1.2fr]">
+      <section aria-label={standIn ? '今天的狀況' : '這場比賽'} className={cx('bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] grid grid-cols-1', met && 'lg:grid-cols-[1.1fr_0.9fr_1.2fr]')}>
         <div className="px-6 py-5 flex flex-col gap-1">
-          <span className="text-[13px] font-semibold text-accent-text">{scheduled ? `下一場・${when(game.date, today)}` : '已打完的比賽（看當時的賽前資料）'}</span>
-          <span className="font-display text-[32px] leading-tight text-ink">vs {game.opponent}</span>
-          <span className="text-[14px] text-ink-2 tnum">{[`${mdWeek(game.date)}${game.time ? ` ${game.time}` : ''}`, game.tournament, game.homeAway === '主' ? '主場' : '客場', game.venue].filter(Boolean).join('・')}</span>
+          <span className="text-[13px] font-semibold text-accent-text">{standIn ? '下一場還沒排定' : scheduled ? `下一場・${when(game.date, today)}` : '已打完的比賽（看當時的賽前資料）'}</span>
+          <span className="font-display text-[32px] leading-tight text-ink">{standIn ? '今天的狀況' : `vs ${game.opponent}`}</span>
+          <span className="text-[14px] text-ink-2 tnum">{standIn ? mdWeek(game.date) : [`${mdWeek(game.date)}${game.time ? ` ${game.time}` : ''}`, game.tournament, game.homeAway === '主' ? '主場' : '客場', game.venue, !met && '還沒交手過'].filter(Boolean).join('・')}</span>
         </div>
+        {met && (<>
         <div className="px-6 py-5 border-t lg:border-t-0 lg:border-l border-[var(--border)] flex flex-col gap-2">
           <span className="text-[13px] text-muted">交手紀錄</span>
-          {m.games.length ? (
-            <>
-              <span className="figure text-[34px] font-bold leading-none text-ink">{m.w} 勝 {m.l} 敗{m.t ? ` ${m.t} 和` : ''}</span>
-              <ul className="flex flex-col gap-1">
-                {m.games.slice(0, 3).map((s) => (
-                  <li key={s.game.id} className="flex items-center gap-2 text-[13px] tnum">
-                    <Badge variant={s.result === 'W' ? 'good' : s.result === 'L' ? 'critical' : 'neutral'}>{resultText(s.result)}</Badge>
-                    <Link to={`/games?game=${encodeURIComponent(s.game.id)}`} className="figure text-[15px] font-semibold text-ink hover:underline underline-offset-2">{s.runsUs} : {s.runsOpp}</Link>
-                    <span className="text-muted">{md(s.game.date)}・{s.game.tournament}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : <span className="text-[14px] text-ink-2">這場之前還沒跟{game.opponent}交手過。</span>}
+          <span className="figure text-[34px] font-bold leading-none text-ink">{m.w} 勝 {m.l} 敗{m.t ? ` ${m.t} 和` : ''}</span>
+          <ul className="flex flex-col gap-1">
+            {m.games.slice(0, 3).map((s) => (
+              <li key={s.game.id} className="flex items-center gap-2 text-[13px] tnum">
+                <Badge variant={s.result === 'W' ? 'good' : s.result === 'L' ? 'critical' : 'neutral'}>{resultText(s.result)}</Badge>
+                <Link to={`/games?game=${encodeURIComponent(s.game.id)}`} className="figure text-[15px] font-semibold text-ink hover:underline underline-offset-2">{s.runsUs} : {s.runsOpp}</Link>
+                <span className="text-muted">{md(s.game.date)}・{s.game.tournament}</span>
+              </li>
+            ))}
+          </ul>
         </div>
         <div className="px-6 py-5 border-t lg:border-t-0 lg:border-l border-[var(--border)] flex flex-col gap-2 min-w-0">
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -393,13 +399,14 @@ export function PregamePage() {
               <div className="figure col-span-full grid gap-x-1.5 text-center text-[11px] text-muted py-0.5 border-y border-[var(--axis)]" style={{ gridTemplateColumns: `repeat(${report.byInning.length}, minmax(0, 1fr))` }}>{report.byInning.map((x) => <span key={x.inning}>{x.inning}</span>)}</div>
               {report.byInning.map((x) => <div key={`o${x.inning}`} className="h-10 flex flex-col items-center gap-0.5">{x.opp > 0 && <><span className="w-full rounded-b-[4px]" style={{ height: `${(x.opp / maxRuns) * 28}px`, background: 'var(--series-2)' }} /><span className="figure text-[11px] font-semibold">{x.opp}</span></>}</div>)}
             </div>
-          ) : <span className="text-[13px] text-muted">還沒有交手的比賽。</span>}
+          ) : <span className="text-[13px] text-muted">沒有逐局比分</span>}
         </div>
+        </>)}
       </section>
 
       {points.length > 0 && (
         <Card title="賽前重點" subtitle="依下面的數字自動產生">
-          <ul className="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3">
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3">
             {points.map((p) => (
               <li key={p.tag} className="flex gap-3 items-start">
                 <Badge variant="accent" className="mt-0.5 shrink-0">{p.tag}</Badge>
@@ -411,19 +418,21 @@ export function PregamePage() {
       )}
 
       <SectionHead title="我隊" note={`近 ${recent} 場與本季`} />
-      <FormCard rows={report.form} recent={recent} onRecent={pickRecent} games={report.recentGames} />
-      <TimelineCard rows={timeline} idle={report.rest.idle} date={game.date} />
+      <FormCard rows={report.form} teamOps={report.teamOps} recent={recent} onRecent={pickRecent} games={report.recentGames} />
+      <TimelineCard rows={timeline} idle={rested} date={game.date} today={standIn} />
 
-      <SectionHead title={`對手：${game.opponent}`} note={m.games.length ? `${m.games.length} 場交手的紀錄` : '還沒交手過'} />
+      {met && (<>
+      <SectionHead title={`對手：${game.opponent}`} note={`${m.games.length} 場交手的紀錄`} />
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] gap-4 md:gap-6 items-start">
         <LineupCard list={report.oppBatters} pick={chosen} onPick={pickBatter} />
         <div className="order-first lg:order-none"><FieldCard report={report} pick={chosen} onPick={pickBatter} /></div>
       </div>
       <Card title="對方投手" subtitle="我隊對他的打擊率、打席怎麼結束（安打、保送含觸身、三振、其他）、他的好球率、首球好球率、每打席球數">
         {report.oppPitchers.length ? (
-          <div className="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">{report.oppPitchers.map((p) => <PitcherBlock key={p.name} p={p} />)}</div>
-        ) : <p className="px-5 pb-5 text-[13px] text-muted">還沒有對方投手的紀錄</p>}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">{report.oppPitchers.map((p) => <PitcherBlock key={p.name} p={p} />)}</div>
+        ) : <p className="text-[13px] text-muted">還沒有對方投手的紀錄</p>}
       </Card>
+      </>)}
     </>
   )
 }

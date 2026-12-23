@@ -75,6 +75,12 @@ export interface BattingInput {
   platoon?: { L: { pa: number; ops: number | null }; R: { pa: number; ops: number | null } }
 }
 
+/** the best of a sorted list, 「等 N 人」 when others have the same number (as 領先者 says it) */
+const tied = <T extends { name: string }>(xs: T[], key: (x: T) => number | null) => {
+  const n = xs.filter((x) => key(x) === key(xs[0])).length
+  return n > 1 ? `${xs[0].name} 等 ${n} 人` : xs[0].name
+}
+
 /** the hand the batters do better against, when the gap is real (a card about a strength, never 「比較弱」) */
 function strongerSide(platoon: BattingInput['platoon'], gap: number) {
   if (!platoon || platoon.L.pa < INSIGHT_PA || platoon.R.pa < INSIGHT_PA || platoon.L.ops === null || platoon.R.ops === null || Math.abs(platoon.L.ops - platoon.R.ops) < gap) return null
@@ -91,7 +97,7 @@ export function battingFindings({ pool, team, teamPitch, platoon }: BattingInput
   }
   const ks = pool.filter((p) => p.pa >= INSIGHT_PA && p.kPct !== null).sort((a, c) => (a.kPct ?? 0) - (c.kPct ?? 0))
   if (ks.length >= 3 && team.kPct !== null && (ks[0].kPct ?? 1) <= team.kPct) {
-    out.push({ tag: '選球', name: ks[0].name, figure: pct0(ks[0].kPct), unit: '三振率', rail: { lo: 0, hi: Math.max(0.4, team.kPct * 1.5), value: ks[0].kPct ?? 0, avg: team.kPct }, facts: [t('全隊最低・全隊 '), b(pct0(team.kPct))], to: 'ranks' })
+    out.push({ tag: '選球', name: tied(ks, (p) => p.kPct), figure: pct0(ks[0].kPct), unit: '三振率', rail: { lo: 0, hi: Math.max(0.4, team.kPct * 1.5), value: ks[0].kPct ?? 0, avg: team.kPct }, facts: [t('全隊最低・全隊 '), b(pct0(team.kPct))], to: 'ranks' })
   }
   const side = strongerSide(platoon, 0.1)
   if (side && team.ops !== null) out.push({ tag: '左右投', name: `對${side.word} OPS`, figure: f3(side.ops), rail: { lo: 0.3, hi: Math.max(1.2, side.ops + 0.1), value: side.ops, avg: team.ops }, facts: [b(String(side.pa)), t(' 打席・全隊 OPS '), b(f3(team.ops))], to: 'platoon' })
@@ -120,11 +126,11 @@ export function pitchingFindings({ pitchers, teamPitch }: PitchingInput): Findin
   const faced = pitchers.filter((p) => p.bf >= 20)
   const ks = faced.filter((p) => p.kPct !== null).sort((a, c) => (c.kPct ?? 0) - (a.kPct ?? 0))
   if (ks.length >= 2 && teamPitch.kPct !== null && (ks[0].kPct ?? 0) >= teamPitch.kPct) {
-    out.push({ tag: '三振', name: ks[0].name, figure: pct0(ks[0].kPct), unit: '三振率', rail: { lo: 0, hi: Math.max(0.4, (ks[0].kPct ?? 0) * 1.25), value: ks[0].kPct ?? 0, avg: teamPitch.kPct }, facts: [b(String(ks[0].k)), t(' 次三振・全隊 '), b(pct0(teamPitch.kPct))], to: 'stats' })
+    out.push({ tag: '三振', name: tied(ks, (p) => p.kPct), figure: pct0(ks[0].kPct), unit: '三振率', rail: { lo: 0, hi: Math.max(0.4, (ks[0].kPct ?? 0) * 1.25), value: ks[0].kPct ?? 0, avg: teamPitch.kPct }, facts: [b(String(ks[0].k)), t(' 次三振・全隊 '), b(pct0(teamPitch.kPct))], to: 'stats' })
   }
   const bbs = faced.filter((p) => p.bbPct !== null).sort((a, c) => (a.bbPct ?? 1) - (c.bbPct ?? 1))
   if (bbs.length >= 2 && teamPitch.bbPct !== null && (bbs[0].bbPct ?? 1) <= teamPitch.bbPct) {
-    out.push({ tag: '控球', name: bbs[0].name, figure: pct0(bbs[0].bbPct), unit: '保送率', rail: { lo: 0, hi: Math.max(0.25, teamPitch.bbPct * 1.5), value: bbs[0].bbPct ?? 0, avg: teamPitch.bbPct }, facts: [t('全隊最低・全隊 '), b(pct0(teamPitch.bbPct))], to: 'stats' })
+    out.push({ tag: '控球', name: tied(bbs, (p) => p.bbPct), figure: pct0(bbs[0].bbPct), unit: '保送率', rail: { lo: 0, hi: Math.max(0.25, teamPitch.bbPct * 1.5), value: bbs[0].bbPct ?? 0, avg: teamPitch.bbPct }, facts: [t('全隊最低・全隊 '), b(pct0(teamPitch.bbPct))], to: 'stats' })
   }
   return out
 }

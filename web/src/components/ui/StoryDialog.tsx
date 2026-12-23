@@ -35,6 +35,7 @@ import { AdjustControls } from './story/AdjustControls'
 import { ExtrasPanel, extraLabel, type GraphicOption } from './story/ExtrasPanel'
 import { LooksPanel } from './story/LooksPanel'
 import { StickerPanel } from './story/StickerPanel'
+import { useDockedPreview } from './story/useDockedPreview'
 
 const KINDS: StoryKind[] = ['game-bat', 'game-pit', 'season-bat', 'season-pit', 'milestone', 'team']
 const HEADLINE_MAX = 44
@@ -162,6 +163,8 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
   // (the canvas mounts after the sheet opens: listeners that need it wait for this)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
   const canvasRef = useCallback((el: HTMLCanvasElement | null) => { canvas.current = el; setCanvasEl(el) }, [])
+  const dock = useRef<HTMLDivElement>(null)
+  const foot = useRef<HTMLDivElement>(null)
   const bgFile = useRef<HTMLInputElement>(null)
   const fgFile = useRef<HTMLInputElement>(null)
   const boxes = useRef<StoryBoxes>({})
@@ -173,6 +176,7 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
   const shareable = useMemo(() => canShareFile(), [])
   const copyable = useMemo(() => canCopyImage(), [])
   const fr = sizeFrame(style.size)
+  useDockedPreview(dock, canvasEl, open, `${style.size}|${panel}`, foot)
   const frame = photoFrame(style.layout, style.size)
   const template = isTemplate(style.layout)
   const extraTargets = useMemo(() => style.extras.map(extraTarget), [style.extras])
@@ -507,7 +511,8 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
         </div>
         {!card ? <p className="text-[13px] text-muted py-6 text-center">{players.length ? '這位球員還沒有可以做成卡片的紀錄。' : '這場比賽還沒有我隊球員的紀錄。'}</p> : (
           <div className="flex flex-col sm:flex-row gap-5">
-            <div className="shrink-0 self-center sm:self-start flex flex-col items-center gap-2 sm:sticky sm:top-0">
+            {/* phones: the picture stays at the top of the sheet, smaller, while the panel under it is scrolled (useDockedPreview) */}
+            <div ref={dock} className="relative shrink-0 self-stretch sm:self-start flex flex-col items-center gap-2 max-sm:sticky max-sm:z-10 max-sm:-mx-5 max-sm:px-5 max-sm:pb-2 max-sm:bg-surface max-sm:data-docked:border-b max-sm:data-docked:border-border sm:sticky sm:top-0">
               <div className="flex items-center gap-1 self-stretch justify-center">
                 <IconBtn label="復原（Ctrl+Z）" disabled={!canUndo} onClick={doUndo}><Undo2 className="size-4" /></IconBtn>
                 <IconBtn label="重做（Ctrl+Shift+Z）" disabled={!canRedo} onClick={doRedo}><Redo2 className="size-4" /></IconBtn>
@@ -516,7 +521,7 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
               </div>
               <canvas ref={canvasRef} width={fr.out.w} height={fr.out.h} role="img" tabIndex={0} aria-label={`預覽：${card.name}，${card.headline}`}
                 onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={keyOnCard}
-                className={cx(PREVIEW_W[style.size], 'rounded-[14px] shadow-[var(--shadow-card)] select-none focus-visible:outline-2 focus-visible:outline-[var(--accent)]')}
+                className={cx(PREVIEW_W[style.size], 'max-sm:order-last origin-bottom rounded-[14px] shadow-[var(--shadow-card)] select-none focus-visible:outline-2 focus-visible:outline-[var(--accent)]')}
                 style={{ aspectRatio: `${fr.out.w} / ${fr.out.h}`, background: style.shade, touchAction: 'none', cursor: drag.current ? 'grabbing' : 'grab' }} />
               <p className="text-[11.5px] text-muted text-center max-w-[320px]">{hint}。</p>
             </div>
@@ -717,11 +722,6 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
 
               {panel === 'text' && (
                 <div className="flex flex-col gap-4">
-                  <Group title="整張的字型" note="同一種語言整張只用一種字型：中文一種、英文和數字一種（加上去的文字方塊也用這兩種）。">
-                    <FontPicker script="cjk" value={style.fonts.cjk} auto={cardFontIds({ ...style, fonts: { latin: '', cjk: '' } }).cjk} sample={card?.name || '本場最佳'} onChange={(id) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, cjk: id } }))} />
-                    {face?.fellBack && <p className="text-[11.5px] text-muted">這張有「{fontById('cjk', faceIds.cjk)?.label}」沒有的字，所以整張的中文改用明體。</p>}
-                    <FontPicker script="latin" value={style.fonts.latin} auto={cardFontIds({ ...style, fonts: { latin: '', cjk: '' } }).latin} sample="HR 3-4 .333" onChange={(id) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, latin: id } }))} />
-                  </Group>
                   <Field label="要調整的文字">
                     <div className="flex flex-wrap gap-1.5">
                       {layers.map((l) => <Chip key={l.key} on={layerNow === l.key} dim={!style.text[l.key].show} onClick={() => { setLayer(l.key); setSelected(l.key) }}>{l.label}</Chip>)}
@@ -735,6 +735,11 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
                       <Button size="sm" variant="ghost" icon={<Crosshair />} onClick={() => setText(layerNow, { dx: 0, dy: 0 })}>位置還原</Button>
                       <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => setText(layerNow, defaultStyle().text[layerNow])}>這段還原</Button>
                     </div>
+                  </Group>
+                  <Group title="整張的字型" note="同一種語言整張只用一種字型：中文一種、英文和數字一種（加上去的文字方塊也用這兩種）。">
+                    <FontPicker script="cjk" value={style.fonts.cjk} auto={cardFontIds({ ...style, fonts: { latin: '', cjk: '' } }).cjk} sample={card?.name || '本場最佳'} onChange={(id) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, cjk: id } }))} />
+                    {face?.fellBack && <p className="text-[11.5px] text-muted">這張有「{fontById('cjk', faceIds.cjk)?.label}」沒有的字，所以整張的中文改用明體。</p>}
+                    <FontPicker script="latin" value={style.fonts.latin} auto={cardFontIds({ ...style, fonts: { latin: '', cjk: '' } }).latin} sample="HR 3-4 .333" onChange={(id) => setStyle((st) => ({ ...st, fonts: { ...st.fonts, latin: id } }))} />
                   </Group>
                   <p className="text-[11.5px] text-muted">也可以直接在預覽圖上點文字選取，按住拖曳移動。想加自己的字，到「加字貼紙」。</p>
                 </div>
@@ -794,11 +799,18 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
               {panel === 'sticker' && face && (
                 <StickerPanel card={card} accent={style.accent} font={face.stack} mark={mark} fileName={storyFileName(card, cardDate).replace(/\.png$/, '_貼紙.png')} />
               )}
-              <div className="flex flex-wrap items-center gap-2 border-t border-border mt-1 pt-3">
+              {/* phones: sending the picture is always one tap away; the rest of the row comes at the end of the panel */}
+              {panel !== 'sticker' && (
+                <div ref={foot} className="flex flex-wrap items-center gap-2 border-t border-border mt-1 pt-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-5 max-sm:px-5 max-sm:pb-3 max-sm:bg-surface">
+                  {shareable && <Button variant="primary" icon={<Share2 />} disabled={busy} onClick={() => void out('share')}>分享</Button>}
+                  <Button variant={shareable ? 'outline' : 'primary'} icon={<Download />} disabled={busy} onClick={() => void out('download')}>下載圖片</Button>
+                  {copyable && <Button variant="outline" icon={<ClipboardCopy />} disabled={busy} onClick={() => void copy()}>複製圖片</Button>}
+                  {/* what came of it, beside the button that did it (an empty line takes no room) */}
+                  <p className="basis-full text-[12px] text-ink-2 empty:-mt-2" role="status">{note}</p>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
                 {panel !== 'sticker' && <>
-                {shareable && <Button variant="primary" icon={<Share2 />} disabled={busy} onClick={() => void out('share')}>分享</Button>}
-                <Button variant={shareable ? 'outline' : 'primary'} icon={<Download />} disabled={busy} onClick={() => void out('download')}>下載圖片</Button>
-                {copyable && <Button variant="outline" icon={<ClipboardCopy />} disabled={busy} onClick={() => void copy()}>複製圖片</Button>}
                 {gameId && players.length > 1 && <Button variant="outline" icon={<FileArchive />} disabled={busy} onClick={() => void allCards()}>全隊每人一張</Button>}
                 <div className="inline-flex rounded-[8px] border border-border-strong overflow-hidden" role="group" aria-label="檔案格式">
                   {(['png', 'jpg'] as ImageFormat[]).map((f) => (
@@ -810,7 +822,7 @@ export function StoryDialog({ open, onClose, player, gameId }: StoryDialogProps)
                 </>}
                 <Button variant="ghost" onClick={onClose}>關閉</Button>
               </div>
-              {panel !== 'sticker' && <p className="text-[12px] text-ink-2" role="status">{note || (shareable ? `按「分享」後選 Instagram → ${style.size === 'story' ? '限時動態' : '貼文'}。` : `下載後傳到手機，在 Instagram 新增${style.size === 'story' ? '限時動態' : '貼文'}時選這張圖。`)}{!note && format === 'jpg' ? '（JPG 檔案比較小；PNG 比較清楚。）' : ''}</p>}
+              {panel !== 'sticker' && !note && <p className="text-[12px] text-ink-2">{(shareable ? `按「分享」後選 Instagram → ${style.size === 'story' ? '限時動態' : '貼文'}。` : `下載後傳到手機，在 Instagram 新增${style.size === 'story' ? '限時動態' : '貼文'}時選這張圖。`)}{format === 'jpg' ? '（JPG 檔案比較小；PNG 比較清楚。）' : ''}</p>}
             </div>
           </div>
         )}

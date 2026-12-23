@@ -25,6 +25,8 @@ const { PlayersPage } = await import('../pages/Players')
 const { useDataStore } = await import('../store/data')
 const { refreshPlayerPhotos, resetPlayerPhotos } = await import('../hooks/usePlayerPhotos')
 
+/** the photo dialog once its own file is here (components/ui/lazy; until then a sheet of the same name waits) */
+const desk = async () => (await screen.findByRole('button', { name: '儲存' }, { timeout: 10_000 })).closest<HTMLElement>('[role="dialog"][aria-label="球員卡照片"]')!
 const signIn = (role: 'recorder' | 'admin' | null) => useDataStore.setState({
   base: SEED_DATASET, demo: false, filters: DEFAULT_FILTERS,
   cloud: { ...useDataStore.getState().cloud, configured: true, authReady: true, user: role ? ({ id: 'u1', email: 'a@team.tw' } as User) : null, isEditor: !!role, role },
@@ -101,7 +103,7 @@ describe('the 球員 card', () => {
     signIn('admin')
     page(star)
     fireEvent.click(await screen.findByRole('button', { name: '照片' }))
-    const dialog = await screen.findByRole('dialog', { name: '球員卡照片' })
+    const dialog = await desk()
     const save = within(dialog).getByRole('button', { name: '儲存' })
     expect(save).toBeDisabled()
     fireEvent.change(within(dialog).getByLabelText('變暗'), { target: { value: '0.6' } })
@@ -114,7 +116,7 @@ describe('the 球員 card', () => {
     signIn('admin')
     page(star)
     fireEvent.click(await screen.findByRole('button', { name: '照片' }))
-    const dialog = await screen.findByRole('dialog', { name: '球員卡照片' })
+    const dialog = await desk()
     fireEvent.click(within(within(dialog).getByRole('region', { name: '前景照片' })).getByRole('button', { name: '拿掉' }))
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '儲存' })) })
     expect(saveRow).toHaveBeenCalledWith(expect.objectContaining({ bg: 'bg/a.webp', fg: null }))

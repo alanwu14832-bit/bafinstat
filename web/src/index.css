@@ -54,6 +54,11 @@
 @custom-variant side {
   @media (min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none), (min-width: 1400.02px) { @slot; }
 }
+/* room for two columns: a wide window, or an iPad on its side (1080–1376 px and no sidebar there, so as much room as a
+   1366 px laptop has beside its sidebar). Only for a page whose second column is worth it: 先發陣容, 比賽's cards, 即時比分 */
+@custom-variant roomy {
+  @media (min-width: 1280px), (pointer: coarse) and (min-width: 1080px) { @slot; }
+}
 
 @layer base {
   html {
@@ -364,13 +369,47 @@ html.record-large .record-zoom { zoom: 1.2; }
   :root:has([data-bottom-nav]) { --bottom-nav: 61px; }
 }
 @media print { :root { --bottom-nav: 0px !important; } }
+/* printed without scrolling to the end first: what waits to be scrolled to (Reveal) shows, the phone's tabs do not, and the
+   charts keep the colours they are drawn with */
+@media print {
+  .reveal { opacity: 1 !important; transform: none !important; }
+  [data-bottom-nav] { display: none !important; }
+  main { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* what stands over the page's top and end, so a control reached by the keyboard scrolls clear of the bars (2026-12-22: on
+   a phone 32 of 146 stops lay hidden behind them). --bars-top: the top bar, and the 區塊快捷鈕 row where it is pinned. */
+:root { --bars-top: calc(var(--topbar-h) + 8px); }
+@media (min-height: 480.02px) and (max-width: 1023.98px), (min-height: 480.02px) and (pointer: coarse) and (max-width: 1400px) {
+  :root:has([data-section-nav]) { --bars-top: calc(var(--topbar-h) + 60px); }
+}
+html { scroll-padding-top: var(--bars-top); scroll-padding-bottom: calc(12px + var(--bottom-nav) + env(safe-area-inset-bottom, 0px)); }
+/* the sections' own scroll margins were measured from the top of the screen and say where a jump lands: less what the
+   padding already gives, a jump lands where it did */
+.scroll-mt-20 { scroll-margin-top: calc(80px - var(--bars-top)); }
+.scroll-mt-28 { scroll-margin-top: calc(112px - var(--bars-top)); }
+.scroll-mt-40 { scroll-margin-top: calc(160px - var(--bars-top)); }
+.scroll-mt-\[136px\] { scroll-margin-top: calc(136px - var(--bars-top)); }
+.scroll-mt-\[196px\] { scroll-margin-top: calc(196px - var(--bars-top)); }
+@media (min-width: 640px) { .sm\:scroll-mt-\[150px\] { scroll-margin-top: calc(150px - var(--bars-top)); } }
+/* the dark scoreboard (Live.tsx's boards keep the sans face whatever 宋 says; data-board: any other): a light ring */
+:is([style*="--font-sans"], [data-board]):focus-visible, :is([style*="--font-sans"], [data-board]) :focus-visible { outline-color: rgb(255 255 255 / 0.9); }
+
+/* the card's actions (照片／限動／成績卡, the arrows and 「3 / 23」) lie over the photo's lit corner: a dark pill of their own
+   (2026-12-22: 2.3:1 on some photos). A phone's photo is blurred and dark there and the row needs its whole width.
+   (No layer: it has to win over the row's own utilities) */
+.on-photo div:has(> [aria-label="上一位"]) > .figure { color: var(--ink-2); }
+@media (min-width: 640px) {
+  .on-photo div:has(> [aria-label="上一位"]) { margin-right: 0; padding: 2px 4px; border-radius: 999px; background: rgb(0 0 0 / 0.64); text-shadow: none; }
+}
+
 /* 玻璃 (2026-12-17, the user: 「做玻璃統一」): the one frosted material of the bars that float over the page — the top bar,
    the 區塊快捷鈕 row, the phone's bottom tabs (.glass) and 即時比分's pinned score bar (.glass-dark, the board's own dark,
    `--glass-bg`). The page shows through blurred, a thin light line runs along the top edge. Only for those bars: cards,
    tables, charts and the scoreboard stay solid. True refraction (an SVG filter in backdrop-filter) is Chromium-only and no
    iPhone browser draws it, so it is not used. */
 .glass {
-  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  /* (88%, was 76: over a dark photo the tabs' small words fell under 4.5:1, 2026-12-22) */
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 70%, transparent);

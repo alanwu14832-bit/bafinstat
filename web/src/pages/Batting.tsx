@@ -22,7 +22,9 @@ import { battedColumns } from '../components/ui/BattedBallTable'
 import { useQualRule } from '../hooks/useQualRule'
 import { minPlateAppearances, paGapText } from '../data/qualify'
 import { DemoBanner } from '../components/ui/DemoBanner'
-import { BelowMinimum, compactColumns, tagNameColumn, useTableView, withFraction, withJerseyColumn } from '../components/ui/jerseyColumn'
+import { useUiStore } from '../store/ui'
+import { NoGames } from '../components/ui/NoGames'
+import { BelowMinimum, compactColumns, tagNameColumn, useTableView, withFraction, withJerseyColumn, withLinked } from '../components/ui/jerseyColumn'
 import { withNumbers } from '../data/rosterSort'
 import { LeaderStrip, leaderOf, tieNote, type Leader, type LeaderResult } from '../components/ui/Leaders'
 import { BarChartCard } from '../components/charts/lazy'
@@ -169,14 +171,19 @@ export function BattingPage() {
   }, [s.batters, minPA, college])
 
   // phones: 精簡 shows the name and four columns of the tab being read; 完整 is the whole table
-  const tableView = useTableView({ cards: true })
+  // (the page makes room at the click, the address follows a moment later)
+  const opening = useUiStore((st) => st.peek?.name ?? null)
+  const narrow = usePeekNarrow(peek.name ?? opening)
+  const tableView = useTableView({ cards: true, held: narrow, fit: `${linked.tableKey}|${view}|${minPA}|${rows.length}|${s.team.pa}` })
+  const short = tableView.short || narrow
   const below = (r: BattingLine) => (r.pa < minPA ? <BelowMinimum gap={college ? paGapText(r.pa, minPA) : undefined} /> : null)
   const COMPACT: Record<View, string[]> = { basic: ['pa', 'avg', 'obp', 'ops'], advanced: ['pa', 'ops', 'wrcPlus', 'woba'], process: ['pa', 'whiffPct', 'hardPct', 'gbPct'], batted: ['bip', 'gbPct', 'fbPct', 'hardPct'] }
   const full = withJerseyColumn(columnsFor(view))
-  // beside an open, docked 球員快看 the table is narrower: the columns people look up, not all twenty
+  // where the full table is wider than its box, and beside an open, docked 球員快看: the columns people look up, not all twenty
   const NARROW: Record<View, string[]> = { basic: ['pa', 'h', 'hr', 'rbi', 'bb', 'so', 'avg', 'obp', 'ops'], advanced: ['pa', 'ops', 'opsPlus', 'woba', 'wrcPlus', 'iso', 'kPct', 'bbPct'], process: ['pa', 'pPerPA', 'swingPct', 'whiffPct', 'contactPct', 'gbPct', 'hardPct'], batted: ['bip', 'gbPct', 'fbPct', 'ldPct', 'hardPct', 'pullPct'] }
-  const narrow = usePeekNarrow(peek.name)
-  const tableColumns = tableView.compact ? compactColumns(full, COMPACT[view], below) : narrow ? compactColumns(full, NARROW[view], below) : tagNameColumn(full, below)
+  const tableColumns = tableView.compact ? compactColumns(full, COMPACT[view], below) : short ? compactColumns(full, NARROW[view], below) : tagNameColumn(full, below)
+  // 卡片: the short set, and the column a link asked for when it is not in it (長打率 from its 領先者 tile)
+  const cardColumns = withLinked(tableColumns, full, linked.sortKey)
   // 匯出 CSV: the full table of this tab (every column), with what it covers on top
   const csvFilters = usePageFilters()
   const csvButton = <Button size="sm" variant="ghost" icon={<Download />} title="把目前的表格（全部欄位）下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`打擊成績.csv`, full, withNumbers(rows, s.dataset.roster), [`${TEAM_NAME} 打擊成績`, scopeText(csvFilters, s.games), `OPS+、wRC+ 以篩選範圍的全隊為 100；未達門檻（${college ? '大專規程' : '隊內'}）：PA < ${minPA}`, winNote, `來源：${window.location.href}`])}>CSV</Button>
@@ -203,6 +210,7 @@ export function BattingPage() {
     return f
   }, [s.team, view, teamWin])
 
+  if (!s.summary.games && !s.batting.length) return <NoGames title="打擊"><PlayerPeek tab="batting" name={peek.name} order={order} onPick={peek.open} /></NoGames>
   return (
     <>
       <PageHeader scoped title="打擊" description={`${s.batters.length} 位打者。排行門檻 PA ≥ ${minPA}${college ? '（大專規程）' : ''}。`} />
@@ -225,8 +233,8 @@ export function BattingPage() {
         {/* the column set sits right on the table it changes (on a phone the table is screens below the page title) */}
         <div className="px-5 py-3 border-b border-border"><Tabs size="sm" aria-label="欄位組" value={view} onChange={setView} items={[{ value: 'basic', label: '基本' }, { value: 'advanced', label: '進階' }, { value: 'process', label: '過程指標' }, { value: 'batted', label: '擊球剖面' }]} /></div>
         {tableView.cards
-          ? <StatCards columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} key={`cards-${view}`} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'process' ? 'pa' : view === 'batted' ? 'bip' : 'ops', dir: 'desc' }} team={{ ...s.team, wpa: teamWin.wpa, re24: teamWin.re24 }} highlightKey={peek.name ?? hl} onRowClick={openPlayer} onOrder={setOrder} />
-          : <DataTable columns={tableColumns} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'process' ? 'pa' : view === 'batted' ? 'bip' : 'ops', dir: 'desc' }} highlightKey={peek.name ?? hl} scrollToHighlight={peeked.current ? 'nearest' : true} onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={520} />}
+          ? <StatCards columns={cardColumns} lowFirst={['whiffPct', 'kPct', 'so']} scrollTo={hl} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} key={`cards-${linked.tableKey}`} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'process' ? 'pa' : view === 'batted' ? 'bip' : 'ops', dir: 'desc' }} team={{ ...s.team, wpa: teamWin.wpa, re24: teamWin.re24 }} highlightKey={peek.name ?? hl} onRowClick={openPlayer} onOrder={setOrder} />
+          : <div ref={tableView.box}><DataTable columns={tableColumns} all={full} tight={tableView.compact || short} snug={tableView.snug || narrow} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'process' ? 'pa' : view === 'batted' ? 'bip' : 'ops', dir: 'desc' }} highlightKey={peek.name ?? hl} scrollToHighlight={peeked.current ? 'nearest' : true} onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={520} /></div>}
       </Card>
       <PlatoonCard id="platoon" side="bat" rows={s.batting} />
       <SplitsCard id="splits" side="bat" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} perPlayer={!!splitWho} />

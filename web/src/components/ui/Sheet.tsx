@@ -32,13 +32,24 @@ export interface SheetProps {
   contentClassName?: string
   /** asked before the scrim, Escape or a pull closes it (false keeps it open): e.g. 修改資料 with unsaved changes */
   confirmClose?: () => boolean
+  /** who gets the focus back when it has closed, when not the control that opened it (球員快看: the row of the player shown last) */
+  returnTo?: () => HTMLElement | null
 }
 
 const rubber = (d: number) => (0.55 * d * 120) / (d + 120)
 const OPEN_SPRING = { type: 'spring', visualDuration: 0.3, bounce: 0.2 } as const
 const SETTLE_SPRING = { type: 'spring', visualDuration: 0.32, bounce: 0 } as const
 
-export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom = 'sm', header, children, className, panelClassName, contentClassName, confirmClose }: SheetProps) {
+// Sheets can lie over one another (the menu over a summary): the page's own scrolling comes back when the last one is gone,
+// whichever closes first, and Esc and Tab belong to the one on top (2026-12-22: each sheet used to put back what it had
+// found, so the page stayed locked after two)
+const openSheets: object[] = []
+let pageOverflow = ''
+// who just got the focus back from a sheet that closed, for one drawn in its place in the same step (the waiting sheet of a
+// tool whose file has come, components/ui/lazy): that one found the focus nowhere, and left it there when it closed
+let handedBack: HTMLElement | null = null
+
+export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom = 'sm', header, children, className, panelClassName, contentClassName, confirmClose, returnTo }: SheetProps) {
   const reduced = usePrefersReducedMotion()
   const wide = useMediaQuery(desktopFrom === 'sm' ? '(min-width: 640px)' : '(min-width: 1024px)')
   const centered = desktopFrom !== 'never' && wide
@@ -104,7 +115,8 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
   // on every render (an inline arrow), and re-running this would pull the focus back to the panel mid-typing
   const closeRef = useRef(onClose)
   const askRef = useRef(confirmClose)
-  useEffect(() => { closeRef.current = onClose; askRef.current = confirmClose })
+  const returnRef = useRef(returnTo)
+  useEffect(() => { closeRef.current = onClose; askRef.current = confirmClose; returnRef.current = returnTo })
   const mayClose = () => !askRef.current || askRef.current()
   // who had the focus before the sheet opened: read in a layout effect, before the content's own effects can move the
   // focus into the panel
@@ -112,9 +124,11 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
   useLayoutEffect(() => { if (mounted) openerRef.current = document.activeElement as HTMLElement | null }, [mounted])
   useEffect(() => {
     if (!mounted) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const previouslyFocused = openerRef.current
+    const me = {}
+    if (!openSheets.length) { pageOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden' }
+    openSheets.push(me)
+    const noted = openerRef.current
+    const previouslyFocused = noted && noted !== document.body ? noted : handedBack ?? noted
     // focus the panel itself (keyboard users Tab from here); focusing a button would paint a ring on open. A field the
     // content focused on purpose when it mounted (e.g. the batter now up in 對方打序) keeps the focus.
     const raf = requestAnimationFrame(() => {
@@ -122,16 +136,23 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
       if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true })
     })
     const onKey = (e: KeyboardEvent) => {
+      if (openSheets[openSheets.length - 1] !== me) return
       if (e.key === 'Escape') { if (mayClose()) closeRef.current(); return }
       if (e.key !== 'Tab' || !panelRef.current) return
-      const els = Array.from(panelRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), select, input, [tabindex="0"]'))
-      if (!els.length) return
+      const all = Array.from(panelRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]')).filter((el) => el.tabIndex >= 0)
+      const seen = all.filter((el) => el.getClientRects().length > 0)
+      const els = seen.length ? seen : all
+      const at = document.activeElement
+      // the panel itself holds the focus when it opens (or nothing does): Shift + Tab used to walk out to the covered page
+      const none = at === panelRef.current || !at || at === document.body
+      if (!els.length) { if (none) e.preventDefault(); return }
       const first = els[0], last = els[els.length - 1]
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      if (none) { e.preventDefault(); (e.shiftKey ? last : first).focus() }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKey)
-    return () => { cancelAnimationFrame(raf); document.body.style.overflow = prev; document.removeEventListener('keydown', onKey); previouslyFocused?.focus?.({ preventScroll: true }) }
+    return () => { cancelAnimationFrame(raf); openSheets.splice(openSheets.indexOf(me), 1); if (!openSheets.length) document.body.style.overflow = pageOverflow; document.removeEventListener('keydown', onKey); const to = returnRef.current?.(); to?.focus({ preventScroll: true }); if (!to || document.activeElement !== to) previouslyFocused?.focus?.({ preventScroll: true }); handedBack = document.activeElement as HTMLElement | null; queueMicrotask(() => { handedBack = null }) }
   }, [mounted])
 
   // ---- drag: pointer events on the handle / header; the same routine is reused by the content pull-down
@@ -164,11 +185,12 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
     onPointerUp: endDrag, onPointerCancel: endDrag,
   }
   // content pull-down (bottom sheets): native, non-passive touch listeners so we can win from the scroll only at the top
+  // (a drag that starts on a canvas is its own: the 限動 editor's photo pulled down took the sheet along, and closed it)
   useEffect(() => {
     const el = contentRef.current
     if (!el || centered || axis !== 'y' || !mounted) return
     let start: { x: number; y: number } | null = null, claimed = false, declined = false
-    const ts = (e: TouchEvent) => { const t = e.touches[0]; start = { x: t.clientX, y: t.clientY }; claimed = false; declined = el.scrollTop > 0 }
+    const ts = (e: TouchEvent) => { const t = e.touches[0]; start = { x: t.clientX, y: t.clientY }; claimed = false; declined = el.scrollTop > 0 || !!(e.target as Element | null)?.closest?.('canvas') }
     const tm = (e: TouchEvent) => {
       if (!start || declined) return
       const t = e.touches[0]; const dx = t.clientX - start.x, dy = t.clientY - start.y

@@ -7,6 +7,7 @@
  * otherwise), or any link on a video site (isVideoUrl), so a video added as an album still shows as a video.
  * The site never embeds a player (the Content-Security-Policy has no frame-src): links open in a new tab.
  */
+import { slashDate } from '../lib/dates'
 import { deleteAlbumRow, fetchAlbums, upsertAlbum, type AlbumRow } from './supabase'
 import { ALBUMS_MIGRATION, type Game } from './types'
 
@@ -60,7 +61,7 @@ export const isValidAlbumUrl = (url: string) => /^https?:\/\/\S+$/i.test(url.tri
 /** Display title: the game's date and opponent, or the custom title. */
 export function albumTitle(a: AlbumLink, games: Game[]): string {
   const g = a.gameId ? games.find((x) => x.id === a.gameId) : undefined
-  if (g) return `${g.date} vs ${g.opponent}`
+  if (g) return `${slashDate(g.date)} vs ${g.opponent}`
   return a.title?.trim() || '未命名相簿'
 }
 export function albumDate(a: AlbumLink, games: Game[]): string {

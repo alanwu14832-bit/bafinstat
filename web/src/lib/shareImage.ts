@@ -1,36 +1,29 @@
 /**
  * Share images drawn on a canvas (no extra library): a game's 戰報圖 and a player's 成績卡, 1080 × 1350 (a phone /
  * Instagram portrait). Each one says what it covers (date or period, sample) so a screenshot passed around keeps
- * its context. Colours: the dark scoreboard surface and the team colour lifted for a dark background.
+ * its context. Colours: the dark scoreboard surface and the team's colour for dark grounds, whatever theme the page is in.
  */
+import { TEAM } from '../config/team'
+import { savePicture } from './savePicture'
+
 const W = 1080, H = 1350
 export const BG = '#141517', INK = '#f3efe7', MUTED = 'rgba(243,239,231,0.6)', LINE = 'rgba(243,239,231,0.16)'
 export const SANS = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif'
 export const FIG = '"Barlow Semi Condensed", "SF Pro Display", system-ui, sans-serif'
 
-function accent(): string {
-  const a = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() : ''
-  return a || '#e2a03a'
-}
-
-/** The team colour mixed toward the board's ink, so a dark navy still reads on the dark background. */
-function lifted(hex: string): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
-  if (!m) return '#e2a03a'
-  const n = parseInt(m[1], 16), mix = (c: number, t: number) => Math.round(c * 0.62 + t * 0.38)
-  return `rgb(${mix(n >> 16, 243)}, ${mix((n >> 8) & 255, 239)}, ${mix(n & 255, 231)})`
-}
+// the page's own --accent came out dim grey here when the picture was made in the light theme (2026-12-22)
+const ACCENT = TEAM.accentDark
+/** the site's address, printed on every picture */
+const SITE = TEAM.siteUrl.replace(/^https?:\/\//, '')
 
 function canvas(w = W, h = H) {
   const c = document.createElement('canvas'); c.width = w; c.height = h
   const g = c.getContext('2d')!
   g.fillStyle = BG; g.fillRect(0, 0, w, h)
-  // LED dots and a glow of the team colour from the top, like the 即時比分 board
-  g.fillStyle = 'rgba(255,255,255,0.035)'
-  for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) g.fillRect(x, y, 2, 2)
+  // a glow of the team colour from the top, like the 即時比分 board
   const glow = g.createRadialGradient(w / 2, 0, 0, w / 2, 0, 700)
-  glow.addColorStop(0, `${lifted(accent()).replace('rgb', 'rgba').replace(')', ', 0.22)')}`); glow.addColorStop(1, 'rgba(0,0,0,0)')
-  g.fillStyle = glow; g.fillRect(0, 0, w, 700)
+  glow.addColorStop(0, ACCENT); glow.addColorStop(1, 'rgba(0,0,0,0)')
+  g.globalAlpha = 0.22; g.fillStyle = glow; g.fillRect(0, 0, w, 700); g.globalAlpha = 1
   return { c, g }
 }
 
@@ -49,16 +42,16 @@ export function wrap(g: CanvasRenderingContext2D, s: string, width: number, size
   return out
 }
 
-function download(c: HTMLCanvasElement, name: string) {
-  c.toBlob((b) => {
-    if (!b) return
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-  }, 'image/png')
+/** The bottom line: what the picture covers on the left, the site's address on the right. */
+function foot(g: CanvasRenderingContext2D, note: string, y: number, size: number) {
+  text(g, SITE, W - 72, y, size, INK, { weight: 600, align: 'right' })
+  text(g, note, 72, y, size, MUTED, { weight: 500, max: W - 144 - g.measureText(SITE).width - 24 })
 }
 
 export interface GameImage {
   teamName: string; opponent: string; date: string; meta: string; result: 'W' | 'L' | 'T' | 'live'
+  /** 保留中 for a suspended game, where 比賽進行中 would be */
+  liveWord?: string
   /** the line score; a game being recorded gives only the innings played so far (`innings` = the columns to draw) */
   runsUs: number; runsOpp: number; lineUs: number[]; lineOpp: number[]; innings?: number; hitsUs: number; hitsOpp: number; errorsUs: number; errorsOpp: number
   weTop: boolean; lines: Array<{ label: string; text: string }>; footer: string
@@ -67,10 +60,10 @@ export interface GameImage {
 /** 戰報圖: score, line score, and the recap sentences. */
 export function downloadGameImage(d: GameImage) {
   const { c, g } = canvas()
-  const acc = lifted(accent())
+  const acc = ACCENT
   text(g, d.meta, 72, 110, 30, MUTED, { weight: 500 })
   // (a game still being recorded says so instead of 勝／敗, in the team colour like a win)
-  if (d.result === 'live') text(g, '比賽進行中', W - 72, 110, 34, acc, { align: 'right', weight: 800 })
+  if (d.result === 'live') text(g, d.liveWord ?? '比賽進行中', W - 72, 110, 34, acc, { align: 'right', weight: 800 })
   else text(g, d.result === 'W' ? '勝' : d.result === 'L' ? '敗' : '和', W - 72, 112, 44, d.result === 'W' ? acc : INK, { align: 'right', weight: 800 })
   const rows = d.weTop ? [{ n: d.teamName, r: d.runsUs, us: true }, { n: d.opponent, r: d.runsOpp, us: false }] : [{ n: d.opponent, r: d.runsOpp, us: false }, { n: d.teamName, r: d.runsUs, us: true }]
   rows.forEach((t, i) => {
@@ -99,8 +92,8 @@ export function downloadGameImage(d: GameImage) {
     if (y > H - 120) break
   }
   g.fillStyle = LINE; g.fillRect(72, H - 96, W - 144, 2)
-  text(g, d.footer, 72, H - 50, 24, MUTED, { weight: 500, max: W - 144 })
-  download(c, `戰報_${d.date}_${d.opponent}.png`)
+  foot(g, d.footer, H - 50, 24)
+  savePicture(c, `戰報_${d.date}_${d.opponent}.png`)
 }
 
 /** The jersey-number shield of the 成績卡 and the 百分位 card. */
@@ -114,7 +107,7 @@ export interface PlayerImage { name: string; number?: string; meta: string; peri
 /** 成績卡: jersey number, name, the three headline numbers and a few sample lines. */
 export function downloadPlayerImage(d: PlayerImage) {
   const { c, g } = canvas()
-  const acc = lifted(accent())
+  const acc = ACCENT
   // home-plate jersey badge
   plate(g, acc, d.number ?? d.name.slice(0, 1))
   text(g, d.name, 300, 170, 88, INK, { weight: 800, max: W - 380 })
@@ -128,8 +121,8 @@ export function downloadPlayerImage(d: PlayerImage) {
   let y = 760
   for (const l of d.lines.slice(0, 8)) { for (const ln of wrap(g, l, W - 144, 34)) { text(g, ln, 72, y, 34, INK, { weight: 500 }); y += 52 } y += 10 }
   g.fillStyle = LINE; g.fillRect(72, H - 96, W - 144, 2)
-  text(g, d.footer, 72, H - 50, 24, MUTED, { weight: 500, max: W - 144 })
-  download(c, `成績卡_${d.name}.png`)
+  foot(g, d.footer, H - 50, 24)
+  savePicture(c, `成績卡_${d.name}.png`)
 }
 
 // ---------------------------------------------------------------- 隊內百分位 and 多人比較
@@ -161,7 +154,7 @@ export interface PercentileImage {
 /** 百分位圖: the 成績卡 header, then one bar per stat from 0 to the player's PR, grouped like the page. */
 export function downloadPercentileImage(d: PercentileImage) {
   const { c, g } = canvas()
-  const acc = lifted(accent())
+  const acc = ACCENT
   plate(g, acc, d.number ?? d.name.slice(0, 1))
   text(g, d.name, 300, 170, 88, INK, { weight: 800, max: W - 380 })
   text(g, d.meta, 300, 232, 32, MUTED, { weight: 500, max: W - 380 })
@@ -194,8 +187,8 @@ export function downloadPercentileImage(d: PercentileImage) {
   }
   g.fillStyle = LINE; g.fillRect(72, H - 110, W - 144, 2)
   text(g, d.poolNote, 72, H - 70, 22, MUTED, { weight: 500, max: W - 144 })
-  text(g, d.footer, 72, H - 36, 22, MUTED, { weight: 500, max: W - 144 })
-  download(c, `百分位_${d.name}.png`)
+  foot(g, d.footer, H - 36, 22)
+  savePicture(c, `百分位_${d.name}.png`)
 }
 
 export interface CompareImage {
@@ -210,7 +203,7 @@ export function downloadCompareImage(d: CompareImage) {
   const n = Math.max(1, d.players.length)
   const { w, h } = compareImageSize(n, d.rows.length)
   const { c, g } = canvas(w, h)
-  const acc = lifted(accent())
+  const acc = ACCENT
   const LABEL = 200, col = (w - 144 - LABEL) / n, x0 = 72 + LABEL
   text(g, d.title, 72, 96, 52, INK, { weight: 800, max: w - 144 })
   text(g, d.subtitle, 72, 148, 26, MUTED, { weight: 500, max: w - 144 })
@@ -231,7 +224,7 @@ export function downloadCompareImage(d: CompareImage) {
     })
   })
   g.fillStyle = LINE; g.fillRect(72, h - 96, w - 144, 2)
-  text(g, d.footer, 72, h - 50, 22, MUTED, { weight: 500, max: w - 144 })
+  foot(g, d.footer, h - 50, 22)
   const date = new Date(), ymd = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`
-  download(c, `比較_${(d.title.trim() || ymd).replace(/[\\/:*?"<>|]/g, '_')}.png`)
+  savePicture(c, `比較_${(d.title.trim() || ymd).replace(/[\\/:*?"<>|]/g, '_')}.png`)
 }

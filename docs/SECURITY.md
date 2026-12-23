@@ -50,7 +50,8 @@
 | 管理者（網站） | 再加上帳號管理（新增、改身分、重發邀請碼、移除）與網站版本 | 帳號管理 → 身分選「管理者」（第一位：Authentication → Users → **Add user**，再 SQL Editor `select admin_bind_editor('對方email', '名字');` 和 `update editors set role = 'admin' where email = '對方email';`） | 另一位管理者改他的身分 |
 | 管理員 | 上述全部 + Supabase／Vercel／GitHub 後台 | 邀請進 Supabase 組織（Organization → Members） | 每學期檢查成員，畢業或卸任立刻移除 |
 
-- **忘記密碼／換帳號**：紀錄員名單按他的「重發邀請碼」（舊帳號立刻失去寫入權），他用新的邀請碼在「第一次使用」重新設定密碼。邀請碼請**私下**傳。
+- **忘記密碼**：先到 Supabase → Authentication → Users 刪除他的帳號，再到帳號管理按他的「重發邀請碼」，他用新的邀請碼在「第一次使用」設新密碼。只重發不刪的話，舊密碼還在，新密碼設不進去。
+- **換帳號（改用別的 email）**：帳號管理新增新的 email，再移除舊的。邀請碼請**私下**傳。
 - 也可以給邀請碼而不是自己設密碼：`select admin_issue_editor_code('對方email');` 會回傳一組 10 碼，對方在登入框的「第一次使用」輸入 email、邀請碼並設定自己的密碼即可（7 天內有效）。
 - 建議：紀錄員 2 到 4 人；管理員至少 2 人，避免一人畢業後沒人能進後台。
 

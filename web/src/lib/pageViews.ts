@@ -6,7 +6,7 @@
  * Not recorded: a saved 網站版本 copy, the single-file build, tests, an automated browser, and a site without Supabase.
  * Before the migration has run the first call answers "no such function" and this tab stops trying.
  */
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { ARCHIVE } from '../config/archive'
 import { cloudConfigured, supabase } from '../data/supabase'
 import { whenContentShown } from './contentShown'
@@ -50,7 +50,21 @@ export function trackView(pathname: string, now = Date.now()) {
   }, () => undefined)
 }
 
-/** In the shell: count each page as it is opened; the first one only once it has shown its content. */
-export function usePageViews(pathname: string) {
-  useEffect(() => whenContentShown(() => trackView(pathname)), [pathname])
+/** The game open over the 比賽 list (?game=), or null. */
+export const openGameId = (pathname: string, search: string): string | null =>
+  (pathname.replace(/\/+$/, '') === '/games' ? new URLSearchParams(search).get('game') : null)
+
+/**
+ * In the shell: count each page as it is opened; the first one only once it has shown its content. A game read over the
+ * 比賽 list is that game's page (2026-12-22: it was counted as the list, so nobody could tell whether games are read),
+ * and closing it is not another view of the list under it.
+ */
+export function usePageViews(pathname: string, game: string | null = null) {
+  const under = useRef('')
+  useEffect(() => {
+    const closed = !game && under.current === pathname
+    under.current = game ? pathname : ''
+    if (closed) return
+    return whenContentShown(() => trackView(game ? `${pathname}/${encodeURIComponent(game)}` : pathname))
+  }, [pathname, game])
 }

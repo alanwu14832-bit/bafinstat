@@ -9,9 +9,8 @@ import { useHistory } from '../hooks/useHistory'
 import { PlayerCareer } from '../components/ui/PlayerCareer'
 import { filterGames } from '../data/filters'
 import { opponentLabel } from '../data/intrasquad'
-import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Download, ImagePlus, Pencil, Smartphone, X } from 'lucide-react'
-import { StoryDialog } from '../components/ui/StoryDialog'
-import { PlayerPhotoDialog } from '../components/ui/PlayerPhotoDialog'
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Download, ImagePlus, Pencil, Share2, Smartphone, X } from 'lucide-react'
+import { PlayerPhotoDialog, StoryDialog } from '../components/ui/lazy'
 import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
 import { useAccess } from '../hooks/useAccess'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -19,6 +18,8 @@ import { Section, SectionNav } from '../components/layout/SectionNav'
 import { activeFilterCount } from '../components/layout/FilterBar'
 import { scopeText, useNavigateWithFilters } from '../components/layout/FilterChips'
 import { downloadCompareImage, downloadPercentileImage, downloadPlayerImage } from '../lib/shareImage'
+import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
+import { canSharePicture } from '../lib/savePicture'
 import { TEAM_NAME } from '../data/seed'
 import { StoryRow } from '../components/ui/SeasonHero'
 import { RosterSortToggle, useRosterSort } from '../components/ui/RosterSortToggle'
@@ -42,7 +43,7 @@ import { BattedBallTable } from '../components/ui/BattedBallTable'
 import { minOutsPitched, minPlateAppearances, outsGapText, paGapText } from '../data/qualify'
 import { DataTable, type Column } from '../components/ui/DataTable'
 import { SpeedCard } from '../components/ui/SpeedCard'
-import { speedSummary } from '../data/speeds'
+import { pitchesOf, speedSummary } from '../data/speeds'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DemoBanner } from '../components/ui/DemoBanner'
 import { RadarCard } from '../components/charts/lazy'
@@ -55,7 +56,7 @@ import { LineChartCard } from '../components/charts/lazy'
 import { useStats } from '../hooks/useStats'
 import { DEFAULT_FILTERS, isPA, type BattingPA } from '../data/types'
 import { pointDate, seasonBreaks, seasonStarts, spansSeasons } from '../data/timeScale'
-import { battingLines, ipDisplay, pitchingLines, resultText, sprayCounts, type BattingLine, type PitchingLine } from '../data/stats'
+import { addPitchingLines, battingLines, ipDisplay, pitchingByGame, resultText, sprayCounts, type BattingLine, type PitchingLine } from '../data/stats'
 import { FindingTiles } from '../components/ui/FindingTiles'
 import { PaGridCard } from '../components/charts/PaGridCard'
 import { SprayFilterCard } from '../components/charts/SprayFilterCard'
@@ -64,6 +65,7 @@ import { playerGamePAs } from '../data/playerView'
 import { paContexts, platoonRows } from '../data/splits'
 import { f2, f3, pct0, percentile, posLabel, shortDate } from '../lib/fmt'
 import { cx } from '../lib/format'
+import { usePageTitle } from '../lib/pageTitle'
 import { PlayerBackdrop, PlayerPhotoPlanes } from '../components/ui/PlayerArt'
 import { RollingNumber } from '../components/motion/RollingNumber'
 
@@ -96,19 +98,22 @@ const writePctView = (v: PctView) => { try { localStorage.setItem(PCT_VIEW_KEY, 
 /** the most teammates compared with the main player (9 in all) */
 const MAX_COMPARE = 8
 
+/** a real minus sign on a number below zero (a FIP of −3.02) */
+const minus = (t: string) => t.replace(/^-(?=[\d.])/, '−')
+
 /** One side of a comparison row: the better number stands out (accent pill, bold, ▲ towards the label), the other fades. */
 function CompareValue({ text, state, side }: { text: string; state: 'win' | 'lose' | 'tie' | 'more'; side: 'a' | 'b' }) {
   // more chances (G / PA / IP) is not better: just bolder, without the pill
-  if (state === 'more') return <span className="inline-block px-2.5 py-0.5 tnum font-semibold text-ink">{text}<span className="sr-only">（較多）</span></span>
+  if (state === 'more') return <span className="inline-block px-2.5 py-0.5 tnum font-semibold text-ink">{minus(text)}<span className="sr-only">（較多）</span></span>
   if (state === 'win') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 tnum font-semibold text-ink bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] ring-1 ring-[color-mix(in_srgb,var(--accent)_55%,transparent)]">
-        {side === 'b' && <span aria-hidden className="text-[10px] text-accent-text">◀</span>}{text}{side === 'a' && <span aria-hidden className="text-[10px] text-accent-text">▶</span>}
+        {side === 'b' && <span aria-hidden className="text-[10px] text-accent-text">◀</span>}{minus(text)}{side === 'a' && <span aria-hidden className="text-[10px] text-accent-text">▶</span>}
         <span className="sr-only">（較佳）</span>
       </span>
     )
   }
-  return <span className={cx('inline-block px-2.5 py-0.5 tnum', state === 'lose' ? 'text-muted' : 'text-ink-2')}>{text}</span>
+  return <span className={cx('inline-block px-2.5 py-0.5 tnum', state === 'lose' ? 'text-muted' : 'text-ink-2')}>{minus(text)}</span>
 }
 
 function CompareRows<T>({ a, b, metrics }: { a?: T; b?: T; metrics: Metric<T>[] }) {
@@ -170,6 +175,7 @@ export function PlayersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cmpParams.join('\u0000'), names, selected])
   const compare = compareList.length === 1 ? compareList[0] : ''
+  usePageTitle(names.length ? (compareList.length ? `比較 ${[selected, ...compareList].join('、')}` : selected) : null)
   const multi = compareList.length >= 2
   const setCompareList = (list: string[]) => setParams((prev) => {
     const n = new URLSearchParams(prev)
@@ -353,43 +359,32 @@ export function PlayersPage() {
   const paCells = useMemo(() => playerGamePAs(s.batting, selected), [s.batting, selected])
   const paGames = useMemo(() => {
     const byId = new Map(s.allSummaries.map((g) => [g.game.id, g]))
-    return [...gameLog].reverse().map((g) => { const sm = byId.get(g.id); return { id: g.id, date: g.date, opponent: g.opponent, text: sm ? `${sm.runsUs} 比 ${sm.runsOpp} ${resultText(sm.result)}` : '' } })
+    return [...gameLog].reverse().map((g) => { const sm = byId.get(g.id); return { id: g.id, date: g.date, opponent: g.opponent, text: sm ? `${sm.runsUs} 比 ${sm.runsOpp} ${resultText(sm.result, g.id)}` : '' } })
   }, [gameLog, s.allSummaries])
 
-  // 投球: his games on the mound, newest first, each with the ERA he had after it
-  const pitchLog: PitchLogRow[] = useMemo(() => {
-    const mine = s.pitching.filter((p) => p.pitcher === selected)
-    const out: PitchLogRow[] = []
-    const upTo: string[] = []
-    for (const g of s.allSummaries) {
-      const pas = mine.filter((p) => p.gameId === g.game.id)
-      if (!pas.length) continue
-      upTo.push(g.game.id)
-      // decisions (勝・敗・救援・中繼) come from the games passed in: just this one
-      const l = pitchingLines(pas, [g.game], statParams).find((x) => x.name === selected)
-      const season = pitchingLines(mine.filter((p) => upTo.includes(p.gameId)), [], statParams).find((x) => x.name === selected)
-      if (!l) continue
-      const dec = l.w ? '勝' : l.l ? '敗' : l.sv ? '救援' : l.hld ? '中繼' : ''
-      out.push({ id: g.game.id, date: g.game.date, opponent: opponentLabel(g.game), dec, outs: l.outs, ip: l.ipDisplay, bf: l.bf, h: l.h, r: l.r, er: l.er, bb: l.bb, k: l.k, pc: l.pc, era: f2(season?.era ?? null), isDemo: !!g.game.isDemo })
-    }
-    return out.reverse()
-  }, [s.pitching, s.allSummaries, selected, statParams])
+  // 投球: his games on the mound, newest first, each with the ERA he had after it (decisions 勝・敗・救援・中繼 per game)
+  const outings = useMemo(() => {
+    const by = pitchingByGame(s.pitching, s.games, statParams)
+    return s.allSummaries.flatMap((g) => { const l = by.get(g.game.id)?.get(selected); return l ? [{ g, l }] : [] })
+  }, [s.pitching, s.games, s.allSummaries, selected, statParams])
+  const pitchLog: PitchLogRow[] = useMemo(() => outings.map(({ g, l }, i) => ({
+    id: g.game.id, date: g.game.date, opponent: opponentLabel(g.game), dec: l.w ? '勝' : l.l ? '敗' : l.sv ? '救援' : l.hld ? '中繼' : '', outs: l.outs, ip: l.ipDisplay, bf: l.bf, h: l.h, r: l.r, er: l.er, bb: l.bb, k: l.k, pc: l.pc,
+    era: f2(addPitchingLines(outings.slice(0, i + 1).map((o) => o.l), statParams).era), isDemo: !!g.game.isDemo,
+  })).reverse(), [outings, statParams])
   const pitchTrend = useMemo(() => {
-    const mine = s.pitching.filter((p) => p.pitcher === selected)
-    const rows = [...pitchLog].reverse()
-    const multi = spansSeasons(rows.map((r) => r.date))
-    const first = seasonStarts(rows.map((r) => r.date))
-    return rows.map((_, i) => {
-      const ids = rows.slice(multi ? first[i] : 0, i + 1).map((r) => r.id)
-      const l = pitchingLines(mine.filter((p) => ids.includes(p.gameId)), [], statParams).find((x) => x.name === selected)
-      return { id: rows[i].id, date: rows[i].date, name: pointDate(rows[i].date, multi), ERA: Number((l?.era ?? 0).toFixed(2)), WHIP: Number((l?.whip ?? 0).toFixed(2)) }
+    const dates = outings.map((o) => o.g.game.date)
+    const multi = spansSeasons(dates)
+    const first = seasonStarts(dates)
+    return outings.map(({ g }, i) => {
+      const l = addPitchingLines(outings.slice(multi ? first[i] : 0, i + 1).map((o) => o.l), statParams)
+      return { id: g.game.id, date: g.game.date, name: pointDate(g.game.date, multi), ERA: Number((l.era ?? 0).toFixed(2)), WHIP: Number((l.whip ?? 0).toFixed(2)) }
     })
-  }, [pitchLog, s.pitching, selected, statParams])
+  }, [outings, statParams])
   const pitchTrendBreaks = useMemo(() => (spansSeasons(pitchTrend.map((t) => t.date)) ? seasonBreaks(pitchTrend) : undefined), [pitchTrend])
   // where the batters he faced hit the ball
   const pitchSpray = useMemo(() => sprayCounts(s.pitching.filter((p) => p.pitcher === selected)), [s.pitching, selected])
   // 球速: only for a pitcher with a measured pitch in the filtered games
-  const speed = useMemo(() => speedSummary(s.pitching.filter((p) => p.pitcher === selected)), [s.pitching, selected])
+  const speed = useMemo(() => speedSummary(pitchesOf(s.pitching, selected)), [s.pitching, selected])
   const speedGames = useMemo(() => [...pitchLog].reverse(), [pitchLog])
   // 情境拆分: only his own plate appearances (not the ones he pinch-ran on) / the batters he faced
   const splitBat = useMemo(() => s.batting.filter((p) => p.batter === selected), [s.batting, selected])
@@ -400,7 +395,7 @@ export function PlayersPage() {
   const needOuts = minOutsPitched('college', games)
   const batFloor = Math.min(SAMPLE_FLOOR, needPA), pitFloor = Math.min(SAMPLE_FLOOR, 3 * Math.max(1, games))
   const qualPA = `規定打席 ${needPA}・${bat && bat.pa >= needPA ? '已達' : `還差 ${paGapText(bat?.pa ?? 0, needPA)}`}`
-  const qualIP = `規定投球局 ${ipDisplay(needOuts).replace(/\.0$/, '')}・${pit && pit.outs >= needOuts ? '已達' : `還差 ${outsGapText(pit?.outs ?? 0, needOuts)}`}`
+  const qualIP = `規定局數 ${ipDisplay(needOuts).replace(/\.0$/, '')}・${pit && pit.outs >= needOuts ? '已達' : `還差 ${outsGapText(pit?.outs ?? 0, needOuts)}`}`
   // 打擊／投球 tabs: from the link (?tab=pitching from the 投球 page), else what he has numbers for
   const tabParam = params.get('tab')
   // without a tab in the link: a pitcher (his 主守位 on the roster) opens on his pitching — he batted twice, his card led with
@@ -447,6 +442,20 @@ export function PlayersPage() {
     players: comparePlayers(kind).map((p) => ({ name: p.name, number: p.number, note: p.none ?? p.note })),
     rows: compareTableRows(kind), footer: `${TEAM_NAME} 數據平台・底色是隊內百分位（紅好藍差），白框＝這一列最佳`,
   })
+  // on a phone the pictures open the share sheet, and the buttons say so (lib/savePicture)
+  const reduced = usePrefersReducedMotion()
+  const canShare = canSharePicture()
+  const pictureIcon = canShare ? <Share2 /> : <Download />
+  const pictureText = canShare ? '分享圖片' : '存成圖片'
+  // 完成 in the picker: the comparison is a screen or more further down, so the page goes to it (ComparePicker calls it once its sheet is gone).
+  // The names travel in the address and may reach the page a moment after that: then it goes as soon as the card is drawn.
+  const toCompare = useRef(0)
+  const showCompare = () => {
+    const card = document.getElementById('p-compare')
+    toCompare.current = card ? 0 : performance.now()
+    card?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+  }
+  useEffect(() => { if (toCompare.current && compareList.length) { if (performance.now() - toCompare.current < 3000) showCompare(); toCompare.current = 0 } })
   // a player without numbers in the filtered games: widen the period, or pick someone else
   const noDataActions = (
     <span className="inline-flex gap-2 flex-wrap justify-center">
@@ -454,6 +463,8 @@ export function PlayersPage() {
       <Button size="sm" variant="ghost" onClick={() => { setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>換球員</Button>
     </span>
   )
+  // (nothing to divide by yet — only walks, no outs — is a dash, as in every table, never .000)
+  const none = (v: number | null) => (v === null ? '—' : undefined)
   // a tile opens the team ranking of that stat with this player marked (?hl=), which its label says
   const rank = (path: string) => `${path}&hl=${encodeURIComponent(selected)}`
   // the three numbers on the 球員卡, for the tab being read
@@ -467,17 +478,16 @@ export function PlayersPage() {
     ? (pit ? [{ label: 'ERA', value: f2(pit.era) }, { label: 'WHIP', value: f2(pit.whip) }, { label: '三振', value: String(pit.k) }] : [])
     : (bat ? [{ label: 'AVG', value: f3(bat.avg) }, { label: 'OPS', value: f3(bat.ops) }, { label: 'wRC+', value: bat.wrcPlus === null ? '—' : String(Math.round(bat.wrcPlus)) }] : [])
 
+  // (both logs in the order box scores print them, so what a player looks for is on a phone's screen without a swipe)
   const pitchCols: Column<PitchLogRow>[] = [
     { key: 'date', header: '日期', format: (v) => shortDate(String(v)) },
     { key: 'opponent', header: '對手', className: 'font-medium', format: (v, r) => <span className="inline-flex items-center gap-1.5">{String(v)}{r.isDemo && <Badge variant="outline">示範</Badge>}</span> },
-    { key: 'dec', header: '勝敗', format: (v) => (v ? <Badge variant={v === '敗' ? 'outline' : 'accent'}>{String(v)}</Badge> : '') },
-    { key: 'outs', header: 'IP', align: 'right', format: (_, r) => r.ip }, { key: 'bf', header: 'BF', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'er', header: 'ER', align: 'right' },
-    { key: 'bb', header: 'BB', align: 'right' }, { key: 'k', header: 'K', align: 'right' }, { key: 'pc', header: '用球數', align: 'right' }, { key: 'era', header: 'ERA（累計）', align: 'right' },
+    { key: 'dec', header: '勝敗', format: (v) => (v ? <Badge variant={v === '敗' ? 'outline' : 'accent'}>{String(v)}</Badge> : '') }, { key: 'outs', header: 'IP', align: 'right', format: (_, r) => r.ip }, { key: 'h', header: 'H', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'er', header: 'ER', align: 'right' }, { key: 'bb', header: 'BB', align: 'right' }, { key: 'k', header: 'K', align: 'right' }, { key: 'bf', header: 'BF', align: 'right' }, { key: 'pc', header: '用球數', align: 'right' }, { key: 'era', header: 'ERA（累計）', align: 'right' },
   ]
   const logCols: Column<GameLogRow>[] = [
     { key: 'date', header: '日期', format: (v) => shortDate(String(v)) },
     { key: 'opponent', header: '對手', className: 'font-medium', format: (v, r) => <span className="inline-flex items-center gap-1.5">{String(v)}{r.isDemo && <Badge variant="outline">示範</Badge>}</span> },
-    { key: 'pa', header: 'PA', align: 'right' }, { key: 'ab', header: 'AB', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'h2', header: '2B', align: 'right' }, { key: 'h3', header: '3B', align: 'right' }, { key: 'hr', header: 'HR', align: 'right' }, { key: 'rbi', header: 'RBI', align: 'right' }, { key: 'bb', header: 'BB', align: 'right' }, { key: 'so', header: 'SO', align: 'right' }, { key: 'sb', header: 'SB', align: 'right' }, { key: 'avg', header: '單場 AVG', align: 'right' },
+    { key: 'ab', header: 'AB', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'rbi', header: 'RBI', align: 'right' }, { key: 'bb', header: 'BB', align: 'right' }, { key: 'so', header: 'SO', align: 'right' }, { key: 'h2', header: '2B', align: 'right' }, { key: 'h3', header: '3B', align: 'right' }, { key: 'hr', header: 'HR', align: 'right' }, { key: 'sb', header: 'SB', align: 'right' }, { key: 'pa', header: 'PA', align: 'right' }, { key: 'avg', header: '單場 AVG', align: 'right' },
   ]
 
   // switching players keeps the tab the reader is on
@@ -523,7 +533,7 @@ export function PlayersPage() {
   return (
     <>
       <PageHeader scoped title="球員" description={`${roster.length} 位球員。生涯不受篩選影響；百分位是隊內排名（PA ≥ ${PCT_POOL_MIN.bat} 的打者、面對 ${PCT_POOL_MIN.pit} 位以上打者的投手）。`} />
-      <SectionNav items={[{ id: 'p-card', label: '球員' }, { id: 'p-numbers', label: '數據' }, { id: 'p-pct', label: '百分位' }, { id: 'p-trend', label: '走勢' }, { id: 'p-splits', label: '拆分' }, { id: 'p-log', label: '逐場' }]} />
+      <SectionNav items={[{ id: 'p-card', label: '球員' }, { id: 'p-numbers', label: '數據' }, { id: 'p-compare', label: '比較' }, { id: 'p-pct', label: '百分位' }, { id: 'p-trend', label: '走勢' }, { id: 'p-splits', label: '拆分' }, { id: 'p-log', label: '逐場' }]} />
       <DemoBanner />
 
       {/* 球員卡: the player as the page's main character (jersey number, name, the three numbers that matter, his
@@ -584,11 +594,11 @@ export function PlayersPage() {
           )}
           {/* the card's actions sit in its bottom-right corner (the user, 2026-12-05), beside 比較 */}
           <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-            {player && tab !== 'career' && <div className="min-w-[8rem] flex-1"><ComparePicker names={comparable(tab)} selected={compareList} main={selected} onChange={setCompareList} max={MAX_COMPARE} roster={roster} /></div>}
+            {player && tab !== 'career' && <div className="min-w-[8rem] flex-1"><ComparePicker names={comparable(tab)} selected={compareList} main={selected} onChange={setCompareList} onDone={showCompare} max={MAX_COMPARE} roster={roster} /></div>}
             <div className="flex items-center justify-end gap-1 shrink-0 ml-auto -mr-2">
               {player && canPhoto && <Button variant="ghost" size="sm" icon={<ImagePlus />} onClick={() => setPhotoEdit(true)} title="放這位球員的背景照片和去背照片（只有管理者看得到這個按鈕）">照片</Button>}
               {player && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張成績圖，分享到 Instagram 限時動態（單場或本季）">限動</Button>}
-              {player && (bat || pit) && <Button variant="ghost" size="sm" icon={<Download />} onClick={sharePlayer} title="下載這位球員的成績卡（PNG），標明期間與樣本">成績卡</Button>}
+              {player && (bat || pit) && <Button variant="ghost" size="sm" icon={pictureIcon} onClick={sharePlayer} aria-label={canShare ? '分享成績卡' : undefined} title={`${canShare ? '分享' : '下載'}這位球員的成績卡（PNG），標明期間與樣本`}>成績卡</Button>}
               <Button variant="ghost" aria-label="上一位" className="size-10 pointer-fine:size-9" icon={<ChevronLeft />} onClick={() => step(-1)} disabled={names.length < 2} />
               {index >= 0 && names.length > 1 && <span aria-label={`第 ${index + 1} 位，共 ${names.length} 位`} className="figure text-[12px] text-muted whitespace-nowrap -mx-0.5">{index + 1} / {names.length}</span>}
               <Button variant="ghost" aria-label="下一位" className="size-10 pointer-fine:size-9" icon={<ChevronRight />} onClick={() => step(1)} disabled={names.length < 2} />
@@ -649,29 +659,31 @@ export function PlayersPage() {
             <Section id="p-numbers">
             <p className="text-[12px] text-muted -mb-1">{qualPA}</p>
             <StatGroup columns="grid-cols-2 md:grid-cols-4 xl:grid-cols-5">
-              <StatTile label="打擊率 AVG" to={rank('/batting?sort=avg')} toLabel="全隊排行" value={bat.avg ?? 0} format="decimal3" note={`${bat.h} H / ${bat.ab} AB`} />
-              <StatTile label="上壘率 OBP" to={rank('/batting?sort=obp')} toLabel="全隊排行" value={bat.obp ?? 0} format="decimal3" note={`${bat.bb} BB・${bat.hbp} HBP`} />
-              <StatTile label="長打率 SLG" to={rank('/batting?sort=slg')} toLabel="全隊排行" value={bat.slg ?? 0} format="decimal3" note={`${bat.h2} 2B・${bat.h3} 3B・${bat.hr} HR`} />
-              <StatTile label="OPS" to={rank('/batting?sort=ops')} toLabel="全隊排行" value={bat.ops ?? 0} format="decimal3" note={bat.opsPlus === null ? `${bat.pa} PA・${bat.rbi} RBI` : `OPS+ ${bat.opsPlus}・${bat.pa} PA`} />
-              <StatTile label="wOBA" to={rank('/batting?view=advanced&sort=woba')} toLabel="全隊排行" value={bat.woba ?? 0} format="decimal3" />
+              <StatTile label="打擊率 AVG" to={rank('/batting?sort=avg')} toLabel="全隊排行" value={bat.avg ?? 0} display={none(bat.avg)} format="decimal3" note={`${bat.h} H / ${bat.ab} AB`} />
+              <StatTile label="上壘率 OBP" to={rank('/batting?sort=obp')} toLabel="全隊排行" value={bat.obp ?? 0} display={none(bat.obp)} format="decimal3" note={`${bat.bb} BB・${bat.hbp} HBP`} />
+              <StatTile label="長打率 SLG" to={rank('/batting?sort=slg')} toLabel="全隊排行" value={bat.slg ?? 0} display={none(bat.slg)} format="decimal3" note={`${bat.h2} 2B・${bat.h3} 3B・${bat.hr} HR`} />
+              <StatTile label="OPS" to={rank('/batting?sort=ops')} toLabel="全隊排行" value={bat.ops ?? 0} display={none(bat.ops)} format="decimal3" note={bat.opsPlus === null ? `${bat.pa} PA・${bat.rbi} RBI` : `OPS+ ${bat.opsPlus}・${bat.pa} PA`} />
+              <StatTile label="wOBA" to={rank('/batting?view=advanced&sort=woba')} toLabel="全隊排行" value={bat.woba ?? 0} display={none(bat.woba)} format="decimal3" />
               <StatTile label="wRC+" to={rank('/batting?view=advanced&sort=wrcPlus')} toLabel="全隊排行" value={bat.wrcPlus ?? 0} display={bat.wrcPlus === null ? '—' : String(bat.wrcPlus)} note="隊平均 = 100" />
               <StatTile label="K% / BB%" to={rank('/batting?view=advanced&sort=kPct&dir=asc')} toLabel="全隊排行" value={(bat.kPct ?? 0) * 100} format="pct" display={`${pct0(bat.kPct)}/${pct0(bat.bbPct)}`} note={`${bat.so} K / ${bat.bb} BB`} />
               <StatTile label="得點圈 AVG" to={rank('/batting?view=advanced&sort=rispAvg')} toLabel="全隊排行" value={bat.rispAvg ?? 0} format="decimal3" display={f3(bat.rispAvg)} note={`${bat.rispH} / ${bat.rispAB} RISP AB`} />
               <StatTile label="Whiff% / Hard%" to={rank('/batting?view=process&sort=whiffPct&dir=asc')} toLabel="全隊排行" value={(bat.whiffPct ?? 0) * 100} format="pct" display={`${pct0(bat.whiffPct)}/${pct0(bat.hardPct)}`} note={`揮空 ${bat.whiffs}/${bat.swings} 揮・強勁 ${bat.hard}/${bat.bipQuality} 球（判讀）`} />
             </StatGroup>
             </Section>
+          {(compare || multi) && <div id="p-compare" className="scroll-mt-28 min-w-0">
           {compare && cmpPlayer && (
             <Card title={`${player.name} vs ${cmpPlayer.name}`} subtitle="打擊・同一篩選範圍；強調色＝較佳" flush
-              action={<><Button variant="ghost" size="sm" icon={<Download />} onClick={() => shareCompare('batting')} title="把這張比較表存成 PNG 圖片">存成圖片</Button><Button variant="ghost" size="sm" icon={<X />} onClick={() => setCompare('')}>關閉比較</Button></>}>
+              action={<><Button variant="ghost" size="sm" icon={pictureIcon} onClick={() => shareCompare('batting')}>{pictureText}</Button><Button variant="ghost" size="sm" icon={<X />} onClick={() => setCompare('')}>關閉比較</Button></>}>
               <CompareTable a={bat} b={cmpBat} pa={pit} pb={cmpPit} names={[player.name, cmpPlayer.name]} only="batting" />
             </Card>
           )}
           {multi && <CompareGrid kind="batting" players={comparePlayers('batting')} rows={compareTableRows('batting')} onPick={(n) => choose(n, selected)}
             scope={scopeText(filters, s.games)} poolNote={comparePoolNote('batting')} footer={`${TEAM_NAME} 數據平台・底色是隊內百分位（紅好藍差），白框＝這一列最佳`} />}
+          </div>}
           <div id="p-pct" className="scroll-mt-28 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
             {bat && bat.pa < batFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（${bat.pa} 打席）`} description={`滿 ${batFloor} 個打席後顯示`} /></Card> : pctView === 'bars' ? (
               <PercentileCard title="隊內百分位" rows={batPct} poolNote={batPoolNote} footnote={PCT_FOOTNOTE} toggle={pctToggle}
-                action={<Button variant="ghost" size="sm" icon={<Download />} onClick={() => sharePercentile('batting')} title="把隊內百分位存成 PNG 圖片">存成圖片</Button>} />
+                action={<Button variant="ghost" size="sm" icon={pictureIcon} onClick={() => sharePercentile('batting')}>{pictureText}</Button>} />
             ) : <RadarCard title="隊內百分位" data={radar} reference={50}
               subtitle={`${compare ? `與 ${compare} 比較；` : multi ? '多人比較看下方表格；' : ''}越外圈越好，虛線 = 隊內中位（PR 50）；參照 ${pool.length} 位打者、${s.summary.games} 場`}
               action={<>{pctToggle}{!compare && (
@@ -701,9 +713,9 @@ export function PlayersPage() {
             <Section id="p-numbers">
             <p className="text-[12px] text-muted -mb-1">{qualIP}</p>
             <StatGroup>
-              <StatTile label="防禦率 ERA" to={rank('/pitching?view=basic&sort=era&dir=asc')} toLabel="全隊排行" value={pit.era ?? 0} format="era" note={`${pit.ipDisplay} IP・${pit.w} 勝 ${pit.l} 敗${pit.sv ? `・${pit.sv} 救援` : ''}`} />
-              <StatTile label="FIP" to={rank('/pitching?view=advanced&sort=fip&dir=asc')} toLabel="全隊排行" value={pit.fip ?? 0} format="era" note="只看三振、保送、全壘打" />
-              <StatTile label="WHIP" to={rank('/pitching?view=basic&sort=whip&dir=asc')} toLabel="全隊排行" value={pit.whip ?? 0} format="ratio" note={`${pit.h} H + ${pit.bb} BB`} />
+              <StatTile label="防禦率 ERA" to={rank('/pitching?view=basic&sort=era&dir=asc')} toLabel="全隊排行" value={pit.era ?? 0} display={none(pit.era)} format="era" note={`${pit.ipDisplay} IP・${pit.w} 勝 ${pit.l} 敗${pit.sv ? `・${pit.sv} 救援` : ''}`} />
+              <StatTile label="FIP" to={rank('/pitching?view=advanced&sort=fip&dir=asc')} toLabel="全隊排行" value={pit.fip ?? 0} display={none(pit.fip)} format="era" note="只看三振、保送、全壘打" />
+              <StatTile label="WHIP" to={rank('/pitching?view=basic&sort=whip&dir=asc')} toLabel="全隊排行" value={pit.whip ?? 0} display={none(pit.whip)} format="ratio" note={`${pit.h} H + ${pit.bb} BB`} />
               <StatTile label="K / BB" to={rank('/pitching?view=advanced&sort=kbb')} toLabel="全隊排行" value={pit.k} display={`${pit.k} / ${pit.bb}`} note={`K/7 ${f2(pit.k7)}・K/9 ${f2(pit.k9)}・BB/9 ${f2(pit.bb9)}`} />
               <StatTile label="K% / BB%" to={rank('/pitching?view=advanced&sort=kPct')} toLabel="全隊排行" value={(pit.kPct ?? 0) * 100} format="pct" display={`${pct0(pit.kPct)}/${pct0(pit.bbPct)}`} note={`面對 ${pit.bf} 位打者`} />
               <StatTile label="被打擊率" to={rank('/pitching?view=advanced&sort=oppAvg&dir=asc')} toLabel="全隊排行" value={pit.oppAvg ?? 0} format="decimal3" display={f3(pit.oppAvg)} note={`${pit.h} H / ${pit.ab} AB・${pit.hr} HR`} />
@@ -716,17 +728,19 @@ export function PlayersPage() {
             </StatGroup>
             </Section>
           {pit.bip > 0 && <BattedBallTable kind="pit" rows={[{ name: player.name, line: pit }, { name: '全隊投手', line: s.teamPitch }]} />}
+          {(compare || multi) && <div id="p-compare" className="scroll-mt-28 min-w-0">
           {compare && cmpPlayer && (
             <Card title={`${player.name} vs ${cmpPlayer.name}`} subtitle="投球・同一篩選範圍；深色＝較佳" flush
-              action={<><Button variant="ghost" size="sm" icon={<Download />} onClick={() => shareCompare('pitching')} title="把這張比較表存成 PNG 圖片">存成圖片</Button><Button variant="ghost" size="sm" icon={<X />} onClick={() => setCompare('')}>關閉比較</Button></>}>
+              action={<><Button variant="ghost" size="sm" icon={pictureIcon} onClick={() => shareCompare('pitching')}>{pictureText}</Button><Button variant="ghost" size="sm" icon={<X />} onClick={() => setCompare('')}>關閉比較</Button></>}>
               <CompareTable a={bat} b={cmpBat} pa={pit} pb={cmpPit} names={[player.name, cmpPlayer.name]} only="pitching" />
             </Card>
           )}
           {multi && <CompareGrid kind="pitching" players={comparePlayers('pitching')} rows={compareTableRows('pitching')} onPick={(n) => choose(n, selected)}
             scope={scopeText(filters, s.games)} poolNote={comparePoolNote('pitching')} footer={`${TEAM_NAME} 數據平台・底色是隊內百分位（紅好藍差），白框＝這一列最佳`} />}
+          </div>}
           <div id="p-pct" className="scroll-mt-28 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
             {pit.bf < pitFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（面對 ${pit.bf} 名打者）`} description={`面對滿 ${pitFloor} 名打者後顯示`} /></Card> : <PercentileCard title="隊內百分位" rows={pitPct} poolNote={pitPoolNote} footnote={PCT_FOOTNOTE}
-              action={<Button variant="ghost" size="sm" icon={<Download />} onClick={() => sharePercentile('pitching')} title="把隊內百分位存成 PNG 圖片">存成圖片</Button>} />}
+              action={<Button variant="ghost" size="sm" icon={pictureIcon} onClick={() => sharePercentile('pitching')}>{pictureText}</Button>} />}
             <SprayChart title="被擊球落點" subtitle="面對的打者打到哪裡" counts={pitchSpray.all} secondary={pitchSpray.hits} />
           </div>
           <Section id="p-trend">

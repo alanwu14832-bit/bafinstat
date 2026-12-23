@@ -1,5 +1,6 @@
 import { Card } from '../ui/Card'
 import { EmptyState } from '../ui/EmptyState'
+import { ScrollX } from '../ui/ScrollFade'
 import { cx } from '../../lib/format'
 import { byMonth, spansSeasons } from '../../data/timeScale'
 
@@ -47,7 +48,7 @@ export function GameDiffCard({ games, onPick, onMonth, title = '逐場得失分�
         ? '一欄一個月：往上是淨贏的分數，往下是淨輸；長條旁是淨分，下面是勝敗'
         : '一欄一場：往上是贏的分數差，往下是輸的；長條旁是比數'}>
       {games.length === 0 ? <EmptyState title="還沒有比賽" /> : (
-        <div className="overflow-x-auto -mx-1 px-1 pb-1">
+        <ScrollX fromEnd className="-mx-1 px-1 pb-1">
           <div className="flex gap-1.5 min-w-max w-full" role="group" aria-label={shown}>
             {cols.map((c, i) => {
               const h = c.d === 0 ? 3 : Math.max(6, (Math.abs(c.d) / max) * H)
@@ -70,7 +71,7 @@ export function GameDiffCard({ games, onPick, onMonth, title = '逐場得失分�
               )
             })}
           </div>
-        </div>
+        </ScrollX>
       )}
     </Card>
   )

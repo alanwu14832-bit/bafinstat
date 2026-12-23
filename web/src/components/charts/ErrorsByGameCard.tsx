@@ -75,7 +75,7 @@ export function ErrorsByGameCard({ games, usName, onPick, onMonth, id, className
               : <Tile value={Math.max(...games.map((g) => g.us))} label="單場最多" />}
             <Tile value={unearned} label="非自責分" note={`每場 ${f1(unearned / n)}`} />
           </div>
-          <ScrollX>
+          <ScrollX fromEnd>
               <div className="relative w-full min-w-max">
                 <div className="absolute left-0 right-0 border-t border-dashed border-muted pointer-events-none" style={{ top: y(avg) }} />
                 <svg className="absolute left-0 top-0 w-full pointer-events-none z-[1]" style={{ height: TOP + H }} viewBox={`0 0 ${cols.length} ${TOP + H}`} preserveAspectRatio="none" aria-hidden>

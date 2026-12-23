@@ -149,13 +149,13 @@ export function PlayerCareer({ h, name, onPickSeason }: { h: HistoryIndex; name:
       {batRows.length > 0 && (
         <Card title="打擊逐季" subtitle={`${careerSubtitle()}；點一列把上方篩選設成那${head === '年' ? '一年' : head === '學年' ? '一學年' : '一季'}，回到打擊頁`} flush
           action={<span className="flex items-center gap-2">{view.toggle}{csv(`${name}_打擊逐季.csv`, batCols, batRows, '打擊逐季')}</span>}>
-          <DataTable columns={view.compact ? batCols.filter((c) => compactBat.includes(c.key)) : batCols} rows={batRows} rowKey={(r) => String(r.season)} onRowClick={pick} footer={footerOf(bat, batCols)} dense />
+          <DataTable columns={view.compact ? batCols.filter((c) => compactBat.includes(c.key)) : batCols} rows={batRows} rowKey={(r) => String(r.season)} onRowClick={pick} footer={footerOf(bat, batCols)} dense tight={view.compact} />
         </Card>
       )}
       {pitRows.length > 0 && (
         <Card title="投球逐季" subtitle={careerSubtitle()} flush
           action={<span className="flex items-center gap-2">{view.toggle}{csv(`${name}_投球逐季.csv`, pitCols, pitRows, '投球逐季')}</span>}>
-          <DataTable columns={view.compact ? pitCols.filter((c) => compactPit.includes(c.key)) : pitCols} rows={pitRows} rowKey={(r) => String(r.season)} onRowClick={pick} footer={footerOf(pit, pitCols)} dense />
+          <DataTable columns={view.compact ? pitCols.filter((c) => compactPit.includes(c.key)) : pitCols} rows={pitRows} rowKey={(r) => String(r.season)} onRowClick={pick} footer={footerOf(pit, pitCols)} dense tight={view.compact} />
         </Card>
       )}
     </>

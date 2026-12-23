@@ -182,7 +182,7 @@ export function ImportPage() {
             {exportNote && <p role="status" className="text-xs text-ink-2 mt-2">{exportNote}</p>}
             <Checkbox className="mt-4" checked={demo} onChange={setDemo} label="混入示範比賽（僅供瀏覽功能）" />
           </Card>
-          <Card title="計算參數" subtitle="與總表『設定』工作表相同">
+          <Card title="計算參數" subtitle="與總表『設定』工作表相同。只改這台裝置看到的數字。">
             <div className="grid grid-cols-2 gap-3">
               <Field label="每場局數（ERA 換算）"><Input type="number" min={1} max={12} value={params.inningsPerGame} onChange={(e) => setParams({ inningsPerGame: Number(e.target.value) || TEAM.innings })} className="tnum" /></Field>
               <Field label={params.fipAuto ? 'FIP 常數（自動）' : 'FIP 常數'}><Input type="number" step={0.001} value={params.fipAuto ? Number(autoFip.toFixed(3)) : params.fipConstant} disabled={params.fipAuto} onChange={(e) => setParams({ fipConstant: Number(e.target.value) || 3.135 })} className="tnum" /></Field>

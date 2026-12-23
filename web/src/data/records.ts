@@ -236,7 +236,7 @@ export function teamRecords(h: HistoryIndex, opts: { today?: string } = {}): { g
   // a game still being recorded is no record yet (its score and its 勝／敗 are not final)
   const rows = finishedSummaries(h.summaries).map((s) => {
     const ref = h.gameById.get(s.game.id)!
-    return { s, ref, ex: h.extras.get(s.game.id) ?? { sb: 0, k: 0, outs: 0 }, score: `${resultText(s.result)} ${s.runsUs}：${s.runsOpp}` }
+    return { s, ref, ex: h.extras.get(s.game.id) ?? { sb: 0, k: 0, outs: 0 }, score: `${resultText(s.result, s.game.id)} ${s.runsUs}：${s.runsOpp}` }
   })
   const teamEntry = (r: Row): RecordEntry => ({ ...blank, title: vs(r.ref), context: r.inning ? `第 ${r.inning} 局・${r.score}` : r.score, gameId: r.ref.id, demo: r.ref.isDemo, opponent: r.ref.opponent, when: r.ref.date })
   const make = (id: string, title: string, rule: string, unit: string, items: Row[], low = false) => {

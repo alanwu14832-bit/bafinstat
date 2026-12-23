@@ -20,7 +20,8 @@ it('逐場紀錄 lists H, 2B, 3B, HR in that order, and the game rows add up to 
   const card = document.getElementById('p-log')!
   const table = within(card).getByRole('table')
   const heads = within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim())
-  expect(heads.indexOf('2B')).toBe(heads.indexOf('H') + 1)
+  // (2026-12-22: RBI, BB and SO come before them, the order box scores print, so those are on a phone's screen)
+  expect(heads.indexOf('2B')).toBeGreaterThan(heads.indexOf('H'))
   expect(heads.indexOf('3B')).toBe(heads.indexOf('2B') + 1)
   expect(heads.indexOf('HR')).toBe(heads.indexOf('3B') + 1)
   const rows = within(table).getAllByRole('row').slice(1).map((r) => within(r).queryAllByRole('cell').map((c) => c.textContent?.trim())).filter((r) => r.length)

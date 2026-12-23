@@ -2,7 +2,7 @@
  * Starting lineup drawn up on the 先發陣容 page: who plays where, the batting order, and the bench (到場未先發).
  * Saved on this device; 紀錄比賽 offers it as the default lineup for the game it was drawn up for.
  */
-import { FIELD_POSITIONS, type Game, type Player } from '../data/types'
+import { FIELD_POSITIONS, isPracticeId, type Dataset, type Game, type Player } from '../data/types'
 import type { LineupSlot } from './model'
 
 // v1 on purpose: bench / gameId / reentry were added later and readLineup fills them in, so saved lineups survive
@@ -94,6 +94,52 @@ export function autoOrder(l: Lineup): Lineup {
   return { ...l, order }
 }
 
+/** Put a player in a batting slot. One who already bats elsewhere changes places with the man in it, so nobody drops out
+ *  of the order (2026-12-22: his old slot was left empty and the other man was gone). */
+export function placeInOrder(l: Lineup, i: number, name: string): Lineup {
+  const from = name ? l.order.indexOf(name) : -1
+  const order = l.order.slice()
+  if (from >= 0) order[from] = l.order[i]
+  order[i] = name
+  return { ...l, order }
+}
+
+/** The order and positions our last game started with (帶入上一場): the newest game played, not a practice or a 隊內賽.
+ *  From its saved starters, else (an older or imported game) the first batter of each slot, as 紀錄比賽 reads it. */
+export function lastStarters(ds: Pick<Dataset, 'games' | 'batting' | 'pitching'>): { game: Game; field: Lineup['field']; dh: string; order: string[] } | null {
+  const played = ds.games.filter((g) => !g.status && !isPracticeId(g.id) && !g.dayRoster?.intra)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? '') || b.id.localeCompare(a.id))
+  for (const game of played) {
+    let list = game.dayRoster?.starters ?? []
+    if (!list.some((s) => s.order)) list = ds.batting.filter((p) => p.gameId === game.id && p.order).map((p) => ({ name: p.batter, pos: p.pos ?? '', order: p.order }))
+    const order = Array.from({ length: 9 }, (_, i) => list.find((s) => s.order === i + 1)?.name ?? '')
+    if (!order.some(Boolean)) continue
+    const first = list.filter((s) => !s.order || order[s.order - 1] === s.name)
+    const at = (pos: string) => first.find((s) => s.pos === pos)?.name ?? ''
+    const field: Lineup['field'] = {}
+    for (const p of FIELD_POSITIONS) if (at(p)) field[p] = at(p)
+    const starter = field.P || ds.pitching.find((p) => p.gameId === game.id)?.pitcher
+    if (starter) field.P = starter
+    return { game, field, dh: at('DH') === field.P ? '' : at('DH'), order }
+  }
+  return null
+}
+
+const IN = new Set(['1B', '2B', '3B', 'SS']), OUT = new Set(['LF', 'CF', 'RF'])
+/** A position's dropdown lists its own players first: the position typed on the roster (守位, then 第二守位), then 內野／外野
+ *  when that is all it says; the rest after them, each group in the order given. */
+export function positionFirst(names: string[], roster: Player[], pos: FieldPos): string[] {
+  const by = new Map(roster.map((p) => [p.name, p]))
+  const group = IN.has(pos) ? 'IF' : OUT.has(pos) ? 'OF' : ''
+  const rank = (n: string) => {
+    const p = by.get(n)
+    if (p?.primaryPos === pos) return 0
+    if (p?.secondaryPos === pos) return 1
+    return group && (p?.primaryPos === group || p?.secondaryPos === group) ? 2 : 3
+  }
+  return names.map((n, i) => ({ n, i, r: rank(n) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.n)
+}
+
 /** The lineup as 紀錄比賽 expects it: batting slots with their positions (pitcher's slot marked P). */
 export function toLineupSlots(l: Lineup): LineupSlot[] {
   return l.order.map((name) => ({ name, pos: positionOf(l, name) }))
@@ -136,6 +182,11 @@ export function lineupIssues(l: Lineup, roster: Player[], ctx: LineupContext = {
   if (ctx.games && l.gameId && ctx.games.find((g) => g.id === l.gameId)?.status !== 'scheduled') out.push('選的那場已經紀錄或取消了，請重選')
   const missing = FIELD_POSITIONS.filter((p) => !l.field[p])
   if (missing.length) out.push(`守位還沒排：${missing.join('、')}`)
+  // a hole in the order, and a starter who bats nowhere (the pitcher under a DH does not bat)
+  const empty = l.order.flatMap((n, i) => (n ? [] : [i + 1]))
+  if (empty.length) out.push(empty.length === l.order.length ? '打序還沒排' : `打序還沒排：第 ${empty.join('、')} 棒`)
+  const idle = empty.length === l.order.length ? [] : unassigned(l).filter((n) => !(l.dh && n === l.field.P))
+  if (idle.length) out.push(`${[...new Set(idle)].join('、')} 有守位但不在打序裡`)
   const dup = new Map<string, string[]>()
   for (const p of FIELD_POSITIONS) if (l.field[p]) dup.set(l.field[p]!, [...(dup.get(l.field[p]!) ?? []), p])
   if (l.dh) dup.set(l.dh, [...(dup.get(l.dh) ?? []), 'DH'])

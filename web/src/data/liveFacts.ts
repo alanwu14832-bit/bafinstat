@@ -201,13 +201,13 @@ function computeCandidates(ctx: LiveContext, h: HalfRef, inp: ReturnType<typeof 
       const hitToday = mineToday.some((p) => isPA(p) && isHitResult(p.result))
       if (hitToday && n >= 2) add(rank, { ...who, id: `streak:${name}`, priority: 80, kicker: '連續安打', figure: String(n + 1), tone: 'good', text: `${L} 連續 ${n + 1} 場出賽有安打（含今天）` })
       else if (n >= 3) add(rank, { ...who, id: `streak:${name}`, priority: 80, kicker: '連續安打', figure: String(n), tone: 'good', text: `${L} 前 ${n} 場出賽都有安打` })
-      // 里程碑: career totals, every earlier game plus today
+      // 里程碑: every recorded game plus today (「有紀錄以來」: the site knows no games before it began)
       const career = lineOf(ds, [...(ctx.career.battingBy.get(name) ?? []), ...mineToday], name, params)
       if (career) {
         const ms = ([['h', career.h], ['hr', career.hr], ['rbi', career.rbi]] as const).map(([k, v]) => ({ k, m: nextMilestone(k, v) })).find((x) => x.m)
         if (ms?.m) {
           const { target, left } = ms.m
-          const text = ms.k === 'h' ? `${L} 再 ${left} 支安打就生涯 ${target} 安` : ms.k === 'hr' ? `${L} 再 ${left} 支全壘打就生涯 ${target} 支全壘打` : `${L} 再 ${left} 分打點就生涯 ${target} 分打點`
+          const text = ms.k === 'h' ? `${L} 再 ${left} 支安打，有紀錄以來滿 ${target} 安` : ms.k === 'hr' ? `${L} 再 ${left} 支全壘打，有紀錄以來滿 ${target} 支` : `${L} 再 ${left} 分打點，有紀錄以來滿 ${target} 分`
           add(rank, { ...who, id: `milestone:${name}`, priority: 78, kicker: '里程碑', figure: String(target), text })
         }
       }
@@ -219,7 +219,7 @@ function computeCandidates(ctx: LiveContext, h: HalfRef, inp: ReturnType<typeof 
       }
       if (opp) {
         const vs = lineOf(ds, [...ctx.vs.batting.filter((p) => p.batter === name), ...mineToday], name, params)
-        if (vs && vs.ab >= 5 && (vs.avg ?? 0) >= 0.4) add(rank, { ...who, id: `vs:${name}`, priority: 65, kicker: `生涯對${opp}`, figure: f3(vs.avg), text: `${L} 生涯對${opp} ${vs.ab} 打數 ${vs.h} 安` })
+        if (vs && vs.ab >= 5 && (vs.avg ?? 0) >= 0.4) add(rank, { ...who, id: `vs:${name}`, priority: 65, kicker: `對${opp}`, figure: f3(vs.avg), text: `${L} 有紀錄以來對${opp} ${vs.ab} 打數 ${vs.h} 安` })
       }
       if (me) {
         if (me.hr >= 2) add(rank, { ...who, id: `hr:${name}`, priority: 60, kicker: '全壘打', figure: String(me.hr), text: `${L} 本季已敲 ${me.hr} 支全壘打${bat.filter((l) => l.hr >= me.hr).length === 1 ? '，全隊最多' : ''}` })

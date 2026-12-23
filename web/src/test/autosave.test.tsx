@@ -10,10 +10,22 @@ import type { User } from '@supabase/supabase-js'
 
 const drafts: Array<{ pitches: string[] }> = []
 let failDraft = false
+let head: { at: string; by: string; stateAt: string | null; device: string | null } | null = null
 vi.mock('../data/supabase', async (orig) => ({
   ...(await orig<typeof import('../data/supabase')>()),
-  saveCloudDraft: vi.fn(async (_id: string, state: { pitches: string[] }) => { if (failDraft) throw new Error('連線中斷'); drafts.push({ pitches: [...state.pitches] }); return true }),
+  saveCloudDraft: vi.fn(async (_id: string, state: { pitches: string[]; updatedAt?: string; device?: string }, _email: string, copy: { at: string }) => {
+    if (failDraft) throw new Error('連線中斷')
+    drafts.push({ pitches: [...state.pitches] })
+    head = { at: copy.at, by: '小明', stateAt: state.updatedAt ?? null, device: state.device ?? null }
+    return true
+  }),
   listCloudDrafts: vi.fn(async () => []),
+  // (nothing is written before these two answered)
+  fetchDraftHead: vi.fn(async () => head),
+  fetchCloudGame: vi.fn(async (id: string) => {
+    const { base } = useDataStore.getState()
+    return { game: base.games.find((g) => g.id === id), batting: base.batting.filter((p) => p.gameId === id), pitching: base.pitching.filter((p) => p.gameId === id) }
+  }),
   deleteCloudDraft: vi.fn(async () => undefined),
 }))
 
@@ -66,7 +78,7 @@ describe('autosave while recording (cloud mode)', { timeout: 20_000 }, () => {
   })
 
   it('an old progress left on the device never replaces a game the cloud has more of (the 9/28 game, 2026-10-08)', async () => {
-    drafts.length = 0
+    drafts.length = 0; head = null
     const lineup = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬'].map((name, i) => ({ name, pos: ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'][i] }))
     const game = { id: 'G20260928-01', date: '2026-09-28', tournament: '新生盃', opponent: '經濟', homeAway: '主' as const }
     let s = newGame(game, lineup, '甲')
@@ -91,7 +103,7 @@ describe('autosave while recording (cloud mode)', { timeout: 20_000 }, () => {
   })
 
   it('waits for the cloud games to load before the first save', async () => {
-    drafts.length = 0
+    drafts.length = 0; head = null
     const lineup = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬'].map((name, i) => ({ name, pos: ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'][i] }))
     let s = newGame({ id: 'G20261011-01', date: '2026-10-11', tournament: '聯賽', opponent: '政大', homeAway: '主' }, lineup, '甲')
     s = { ...commitPA({ ...s, pitches: ['IP'] }, defaultPlan({ ...s, pitches: ['IP'] }, '內滾')), updatedAt: '2026-10-11T02:00:00.000Z' }

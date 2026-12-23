@@ -1,11 +1,9 @@
 import { useMemo } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { useOpenGame } from '../hooks/useOpenGame'
-import { PageHeader } from '../components/layout/PageHeader'
 import { StatGroup, StatTile } from '../components/ui/StatTile'
-import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { EmptyState } from '../components/ui/EmptyState'
+import { NoGames } from '../components/ui/NoGames'
 import { DemoBanner } from '../components/ui/DemoBanner'
 import { BarChartCard } from '../components/charts/lazy'
 import { AreaChartCard } from '../components/charts/lazy'
@@ -19,7 +17,9 @@ import { sprayCounts, teamBatting, finishedSummaries } from '../data/stats'
 import { f2, f3, pct, pct0, signedInt } from '../lib/fmt'
 import { TEAM_NAME } from '../data/seed'
 import { useDataStore } from '../store/data'
-import { SeasonHero } from '../components/ui/SeasonHero'
+import { SeasonHero, SeasonHeroWaiting } from '../components/ui/SeasonHero'
+import { NoData, SlowNote } from '../components/layout/PageData'
+import { useArrival } from '../hooks/useArrival'
 import { useAccess } from '../hooks/useAccess'
 import { MembersTeaser } from '../components/layout/Gate'
 import { cx } from '../lib/format'
@@ -55,7 +55,15 @@ function SummaryHead({ title, lead, to, toLabel = '完整數據 →' }: { title:
   )
 }
 
+/** 總覽: the opening stands at once (it needs no data); the numbers come with the first answer (hooks/useArrival). */
 export function OverviewPage() {
+  const at = useArrival()
+  if (at === 'failed') return <NoData />
+  if (at === 'waiting') return <><SeasonHeroWaiting title={TEAM.org} /><SlowNote /></>
+  return <Overview />
+}
+
+function Overview() {
   const s = useStats()
   const openGame = useOpenGame()
   const { summary, team, teamPitch, summaries } = s
@@ -71,7 +79,6 @@ export function OverviewPage() {
   const setFilters = useDataStore((st) => st.setFilters)
   const filters = pageFilters
   const next = useMemo(() => { const today = localDate(); return scheduledGames(s.dataset.games).find((g) => g.date >= today) }, [s.dataset.games])
-  const resetFilters = useDataStore((st) => st.resetFilters)
   // 一般人 see the season and the recent games; the full numbers are for the team's accounts (球員 and up)
   const { level } = useAccess()
   // When the filter narrows to one opponent, name it; otherwise each game names its own opponent.
@@ -134,12 +141,7 @@ export function OverviewPage() {
     ]
   }, [summaries, summary, team, teamPitch, errors.total])
   if (summaries.length === 0) {
-    return (
-      <>
-        <PageHeader scoped title="總覽" description={`${TEAM_NAME} 的全時期表現。`} />
-        <Card><EmptyState title="目前篩選條件下沒有比賽" description="調整上方篩選，或到「資料匯入」上傳總表。" action={<Button variant="outline" size="sm" onClick={resetFilters}>重設篩選</Button>} /></Card>
-      </>
-    )
+    return <NoGames title="總覽" />
   }
 
   // 近期比賽: the newest games as the same scoreboard cards as the 比賽 page (three on a phone, four elsewhere)
@@ -162,8 +164,9 @@ export function OverviewPage() {
   )
   if (level < 1) return (
     <>
-      {/* the opening carries the page's title (the team's name); what the numbers cover and the active filters follow it */}
-      <SeasonHero summary={summary} summaries={summaries} stories={highlights} next={next} title={heroTitle} />
+      {/* the opening carries the page's title (the team's name); what the numbers cover and the active filters follow it.
+          The player pages are closed to this reader, so the story cards are no links */}
+      <SeasonHero summary={summary} summaries={summaries} stories={highlights} next={next} title={heroTitle} links={false} />
       <FilterChips />
       <DemoBanner />
       {recent(true)}
@@ -188,7 +191,7 @@ export function OverviewPage() {
       </StatGroup>
       <SummaryHead title="投球與守備摘要" lead={`${summary.ra} 失分・${teamPitch.k} 次三振・${errors.total} 次失誤`} to="/pitching" />
       <StatGroup columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        <StatTile count label="團隊防禦率" to="/pitching?view=basic&sort=era&dir=asc" value={teamPitch.era ?? 0} format="era" note={`FIP ${f2(teamPitch.fip)}`} />
+        <StatTile count label="團隊防禦率" to="/pitching?view=basic&sort=era&dir=asc" value={teamPitch.era ?? 0} format="era" note={`失分 ${summary.ra}・自責 ${teamPitch.er}`} />
         <StatTile count label="團隊 WHIP" to="/pitching?view=basic&sort=whip&dir=asc" value={teamPitch.whip ?? 0} format="ratio" />
         <StatTile count label="團隊 K / BB" to="/pitching?view=advanced&sort=kbb" value={teamPitch.kbb ?? 0} format="ratio" note={`${teamPitch.k} K / ${teamPitch.bb} BB`} />
         <StatTile count label="BB/9" to="/pitching?view=advanced&sort=bb9&dir=asc" value={teamPitch.bb9 ?? 0} format="ratio" display={f2(teamPitch.bb9)} note="每九局保送" />

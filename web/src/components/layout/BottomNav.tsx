@@ -6,8 +6,10 @@ import { IconJersey, IconScoreboard } from '../icons/baseball'
 import { findNavItem, type NavIcon } from './nav'
 import { useAccess } from '../../hooks/useAccess'
 import { useLiveIds } from '../../hooks/useLiveGames'
+import { anyPlaying } from '../../data/liveGames'
 import { useUiStore } from '../../store/ui'
 import { cx } from '../../lib/format'
+import { openGameId } from '../../lib/pageViews'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 
 /** 數據: the four stats pages behind one tab; the top bar's 總覽｜打擊｜投球｜守備 switch moves between them (DataSwitch). */
@@ -42,7 +44,7 @@ export function tabOf(pathname: string): TabKey {
 }
 
 /** The pages that keep the whole screen on a phone: 紀錄比賽 (the recording pad) has no bottom tabs. */
-export const hasBottomNav = (pathname: string) => !pathname.startsWith('/record') && !pathname.startsWith('/print')
+export const hasBottomNav = (pathname: string) => !/^\/(record|print)(\/|$)/.test(pathname)   // (/recordbook is not the pad)
 
 /**
  * 手機底部分頁 (2026-12-17, design C): 數據・球員・即時・比賽・(紀錄)・更多, under the thumb in the app shell (index.css `app:` — a phone, and since the user's 「Ipad也要有APP版」 a touch tablet either way up). 更多 opens the
@@ -50,13 +52,13 @@ export const hasBottomNav = (pathname: string) => !pathname.startsWith('/record'
  * glass as the top bar (index.css `.glass`) and its lit pill slides from tab to tab; `data-bottom-nav` tells index.css to keep the page's end and the toasts clear of it (--bottom-nav).
  */
 export function BottomNav() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen)
   const drawerOpen = useUiStore((s) => s.mobileNavOpen)
   const reduced = usePrefersReducedMotion()
   const access = useAccess()
   // a game being recorded right now: a red dot on 即時 (the user's list, item 3)
-  const live = useLiveIds().size > 0
+  const live = anyPlaying(useLiveIds())   // (保留比賽 may wait for days: no dot)
   const [lastData, setLastData] = useState(readLastData)
   useEffect(() => {
     const page = dataPageOf(pathname)
@@ -72,17 +74,20 @@ export function BottomNav() {
   const locked = (to?: string) => !access.pending && !!to && (findNavItem(to.split('?')[0])?.level ?? 0) > access.level
   const tabs = TABS.filter((t) => t.key !== 'record' || access.level >= 2)
   const item = (on: boolean) => cx('tap-44 relative flex-1 min-w-0 h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer select-none transition-colors motion-reduce:transition-none',
-    on ? 'text-accent-text font-semibold' : 'text-ink-2 font-medium')
+    // (the open tab's word is ink, its icon keeps the team's colour: gold over a dark page read 2.8:1 through the glass)
+    on ? 'text-ink font-semibold' : 'text-ink-2 font-medium')
   // the lit pill is one element that moves to the tab now open (framer's shared layout), not five that switch on and off
   const mark = (on: boolean, Icon: NavIcon, extra?: 'live' | 'lock') => (
     <span className="relative inline-flex items-center justify-center h-7 w-[52px]">
       {on && <motion.span layoutId="bottom-tab-pill" className="absolute inset-0 rounded-full bg-accent-soft" transition={reduced ? { duration: 0 } : { type: 'spring', visualDuration: 0.28, bounce: 0.15 }} />}
-      <Icon className="relative size-[22px]" strokeWidth={on ? 2.1 : 1.8} />
+      <Icon className={cx('relative size-[22px]', on && 'text-accent-text')} strokeWidth={on ? 2.1 : 1.8} />
       {extra === 'live' && <span aria-hidden data-live-dot className="absolute top-0.5 right-3 size-2.5 rounded-full bg-[var(--critical)] ring-2 ring-[var(--bg)] motion-safe:animate-pulse" />}
       {extra === 'lock' && <Lock aria-hidden className="absolute -top-0.5 right-2.5 size-3 text-muted" strokeWidth={2.2} />}
     </span>
   )
-  // the tab already open: a tap takes the page back to its top (as in a phone's own apps; the user's list, item 13)
+  // the tab already open: a tap takes the page back to its top (as in a phone's own apps; the user's list, item 13). A page
+  // below the tab's own (a game, opened from its link or over the list) goes back to the tab's page instead
+  const isOwn = (href: string) => pathname === href.split('?')[0] && !openGameId(pathname, search)
   const toTop = (e: MouseEvent) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }) }
   return (
     <nav aria-label="主要分頁" data-bottom-nav className="glass hidden app:block print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)]">
@@ -98,7 +103,7 @@ export function BottomNav() {
           const href = target(key, to)!
           const lock = locked(href), dot = key === 'live' && live
           const name = `${label}${dot ? '（比賽進行中）' : ''}${lock ? '（登入後才能看）' : ''}`
-          return <Link key={key} to={href} aria-label={name !== label ? name : undefined} aria-current={on ? 'page' : undefined} onClick={on ? toTop : undefined} className={item(on)}>{mark(on, icon, dot ? 'live' : lock ? 'lock' : undefined)}{label}</Link>
+          return <Link key={key} to={href} aria-label={name !== label ? name : undefined} aria-current={on ? 'page' : undefined} onClick={on && isOwn(href) ? toTop : undefined} className={item(on)}>{mark(on, icon, dot ? 'live' : lock ? 'lock' : undefined)}{label}</Link>
         })}
       </div>
     </nav>

@@ -10,6 +10,8 @@
 import { TEAM } from '../config/team'
 import { addDays, weekday } from '../lib/dates'
 import { playedGames } from './filters'
+import { isMirror, storedId, withMirrors } from './intrasquad'
+import { seasonOfDate } from './seasons'
 import { outsCredited, pitchTotals } from './stats'
 import { pitchesByPitcher } from './types'
 import { isPA, type Dataset } from './types'
@@ -183,18 +185,34 @@ export function restStatus(name: string, all: Outing[], asOf: string, rules: Res
   return { name, asOf, days, earliest, available, ...(reason ? { reason } : {}), warnings, last7 }
 }
 
-/** The rest table: who may pitch on `asOf`, who is resting (soonest back first), and the roster's pitchers with no outing in the window. */
-export function restBoard(ds: Dataset, asOf: string, rules: RestRules = DEFAULT_RULES, all: Outing[] = outings(ds)): { available: RestStatus[]; resting: RestStatus[]; idle: string[] } {
+/** The outings an arm has to rest from: every game with both sides of a 隊內賽 (the numbers leave a 隊內賽 out, the arm does not;
+ *  2026-12-22: 投手休息表 counted one side of it, 賽前近況 and 投球's 誰可以投 none, so the three could disagree). */
+export function armOutings(ds: Dataset): Outing[] {
+  return outings(ds.games.some(isMirror) ? ds : withMirrors(ds)).map((o) => (o.gameId === storedId(o.gameId) ? o : { ...o, gameId: storedId(o.gameId) }))
+}
+
+/** The rest table: who may pitch on `asOf`, who is resting (soonest back first), and who has no outing in the window (`idle`): the
+ *  roster's pitchers and everyone who pitched this season — a pitcher with no position typed was missing (2026-12-22) —, the
+ *  most pitches this season first. */
+export function restBoard(ds: Dataset, asOf: string, rules: RestRules = DEFAULT_RULES, all: Outing[] = armOutings(ds)): { available: RestStatus[]; resting: RestStatus[]; idle: string[] } {
   const from = addDays(asOf, -rules.windowDays)
   const names = [...new Set(all.filter((o) => o.date >= from && o.date <= asOf).map((o) => o.pitcher))]
   const order = new Map(ds.roster.map((p, i) => [p.name, i]))
   const rank = (n: string) => order.get(n) ?? Number.MAX_SAFE_INTEGER
   const statuses = names.map((n) => restStatus(n, all, asOf, rules))
   const seen = new Set(names)
+  // (the season of the latest outing: early in a new season the last one's pitchers are still the ones to choose from)
+  const past = all.filter((o) => o.date <= asOf)
+  const season = seasonOfDate(past.reduce((d, o) => (o.date > d ? o.date : d), ''))
+  const thrown = new Map<string, number>()
+  for (const o of past) if (seasonOfDate(o.date) === season) thrown.set(o.pitcher, (thrown.get(o.pitcher) ?? 0) + o.pitches)
+  const active = new Map(ds.roster.map((p) => [p.name, !p.status || p.status === '現役']))
+  const pitchers = ds.roster.filter((p) => p.primaryPos === 'P' || p.secondaryPos === 'P').map((p) => p.name)
   return {
     available: statuses.filter((s) => s.available).sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)),
     resting: statuses.filter((s) => !s.available).sort((a, b) => a.earliest.localeCompare(b.earliest) || rank(a.name) - rank(b.name)),
-    idle: ds.roster.filter((p) => (p.primaryPos === 'P' || p.secondaryPos === 'P') && (!p.status || p.status === '現役') && !seen.has(p.name)).map((p) => p.name),
+    idle: [...new Set([...pitchers, ...thrown.keys()])].filter((n) => !seen.has(n) && active.get(n) !== false)
+      .sort((a, b) => (thrown.get(b) ?? 0) - (thrown.get(a) ?? 0) || rank(a) - rank(b)),
   }
 }
 

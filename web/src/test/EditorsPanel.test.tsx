@@ -33,13 +33,19 @@ describe('帳號管理 with 邀請碼 and roles', () => {
     expect(screen.getByRole('button', { name: '重發 wait@team.tw 的邀請碼' })).toBeTruthy()
   })
 
-  it('adding someone shows their one-time 邀請碼', async () => {
+  it('adding someone shows their one-time 邀請碼, and copies the whole message for them', async () => {
+    const write = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true })
     render(<EditorsPanel />)
     await screen.findAllByText('已啟用')
     fireEvent.change(screen.getAllByLabelText('新帳號 email').at(-1)!, { target: { value: 'new@team.tw' } })
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '新增' }).at(-1)!) })
     expect(await screen.findByText('K7Q2M-9XAPD')).toBeTruthy()
     expect(screen.getByText(/new@team.tw 的邀請碼/)).toBeTruthy()
+    // (2026-12-22: it copied the bare code, with nothing on where to use it)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '複製要傳給 new@team.tw 的訊息' })) })
+    expect(write.mock.calls[0][0]).toContain('email：new@team.tw、邀請碼：K7Q2M-9XAPD')
+    expect(write.mock.calls[0][0]).toContain('最下面「更多」→「登入」')
   })
 
   it("shows each account's role; an admin changes someone else's, never their own", async () => {

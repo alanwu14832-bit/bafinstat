@@ -1,7 +1,8 @@
 /**
  * One- or two-sentence explanations shown when the pointer rests on a stat name. Keyed by the label as it
  * appears in the UI (abbreviation or Chinese header); `hintFor` normalises composite labels like "團隊 K / BB".
- * Formulas live in stat_dictionary.json; this is the plain-language layer on top of it.
+ * Formulas live in stat_dictionary.json; this is the plain-language layer on top of it, and what 數據字典 prints for each
+ * entry (2026-12-22). A key starting with p is the pitcher's side of a name both tables use (pR 失分, R 得分).
  */
 import { TEAM } from '../config/team'
 
@@ -47,9 +48,9 @@ const H: Record<string, Hint> = {
   'BB/K': { title: '保送三振比', text: '四壞球 ÷ 三振，看選球與擊球紀律。' },
   'K/BB': { title: '三振保送比', text: '三振 ÷ 四壞球，投手的控球與壓制力。' },
   'K / BB': { title: '三振保送比', text: '三振 ÷ 四壞球，投手的控球與壓制力。' },
-  RISP_AVG: { title: '得點圈打擊率', text: '打席開始時二、三壘有跑者的打擊率，看關鍵時刻的發揮。' },
-  'RISP AVG': { title: '得點圈打擊率', text: '打席開始時二、三壘有跑者的打擊率，看關鍵時刻的發揮。' },
-  '得點圈 AVG': { title: '得點圈打擊率', text: '打席開始時二、三壘有跑者的打擊率，看關鍵時刻的發揮。' },
+  RISP_AVG: { title: '得點圈打擊率', text: '打出結果的那一球投出時，二、三壘有跑者的打擊率，看關鍵時刻的發揮。' },
+  'RISP AVG': { title: '得點圈打擊率', text: '打出結果的那一球投出時，二、三壘有跑者的打擊率，看關鍵時刻的發揮。' },
+  '得點圈 AVG': { title: '得點圈打擊率', text: '打出結果的那一球投出時，二、三壘有跑者的打擊率，看關鍵時刻的發揮。' },
   'QAB%': { title: '優質打席率', text: '安打、上壘、有打點、纏鬥到 6 球以上、兩好球後又看了 3 球以上，或強勁擊球的打席比率；不看結果看過程。2026 年 10 月起加入『兩好球後 3 球』，以前的比賽也一起重算，所以比改之前高一點。' },
   'P/PA': { title: '每打席用球數', text: '平均每個打席讓投手投幾球，越高越能消耗對方。' },
   'Swing%': { title: '揮棒率', text: '揮棒的球數 ÷ 總球數。' },
@@ -69,9 +70,9 @@ const H: Record<string, Hint> = {
   'pSoft%': { title: '被弱擊球率', text: '有記強度的被擊球中紀錄為「弱」的比率；強度是紀錄員判斷，不是球速。' },
   'pMed%': { title: '被中強度擊球率', text: '有記強度的被擊球中紀錄為「中」的比率。' },
   'pHard%': { title: '被強勁擊球率', text: '有記強度的被擊球中紀錄為「強」的比率；投手越低越好。' },
-  'pBABIP-GB': { title: '滾地球 BABIP', text: '滾地被擊球（不含全壘打、觸擊）的安打比率；樣本通常很小。' },
-  'pBABIP-LD': { title: '平飛球 BABIP', text: '平飛被擊球（不含全壘打、觸擊）的安打比率；樣本通常很小。' },
-  'pBABIP-FB': { title: '飛球 BABIP', text: '飛球被擊球（不含全壘打、觸擊）的安打比率；樣本通常很小。' },
+  'pBABIP-GB': { title: '滾地球 BABIP', text: '滾地球（不含全壘打、觸擊）的安打比率；樣本通常很小。' },
+  'pBABIP-LD': { title: '平飛球 BABIP', text: '平飛球（不含全壘打、觸擊）的安打比率；樣本通常很小。' },
+  'pBABIP-FB': { title: '飛球 BABIP', text: '飛球（不含全壘打、觸擊）的安打比率；樣本通常很小。' },
   'XBT%': { title: '多跑壘率', text: '安打時多跑一個壘的比率：一安時一壘跑者上三壘或回本壘、二壘跑者回本壘，二安時一壘跑者回本壘，除以有這種機會的次數（Baseball-Reference 的 XBT%）。只算跑壘能還原的半局。' },
   XBTout: { title: '擴張被殺', text: '上面那些多跑壘的機會裡，被傳殺出局的次數。' },
   被刺殺: { title: '被刺殺', text: '安打或失誤的打擊球上，跑者多跑被傳殺、打者上壘後被刺殺的次數；不含盜壘失敗和牽制出局。' },
@@ -84,6 +85,30 @@ const H: Record<string, Hint> = {
   'Pull%': { title: '拉打率', text: '有記落點的擊球中，打向慣用手同側（右打往左半邊）的比率。' },
   'Center%': { title: '中間方向率', text: '有記落點的擊球中，打向中間（投手、捕手、中外野、二游之間）的比率。' },
   'Oppo%': { title: '反方向率', text: '有記落點的擊球中，推打到反方向的比率。' },
+  'Soft%': { title: '弱擊球率', text: '有記強度的擊球中紀錄為「弱」的比率。' },
+  'Med%': { title: '中強度擊球率', text: '有記強度的擊球中紀錄為「中」的比率。' },
+  觸擊安打: { title: '觸擊安打', text: '用觸擊形成的安打數。' },
+  ROE: { title: '失誤上壘', text: '因對方失誤而上壘的次數；算打數、不算安打。' },
+  FC: { title: '野手選擇', text: '守備選擇抓前面的跑者，打者因此上壘的次數；算打數、不算安打。' },
+  'RISP AB': { title: '得點圈打數', text: '打出結果的那一球投出時，二、三壘有跑者的打數。' },
+  四死: { title: '四死球', text: '四壞球＋觸身球。' },
+  // 投手那一邊
+  pG: { title: '登板', text: '上場投球的比賽場數。' },
+  pR: { title: '失分', text: '投球時被對方得的分數，自責、非自責都算；跑者算在讓他上壘的投手身上。' },
+  pH: { title: '被安打', text: '被對方打者擊出的安打數。' },
+  pHR: { title: '被全壘打', text: '被對方打者擊出的全壘打數。' },
+  pBB: { title: '四壞球', text: '投出的四壞球保送次數，含故意四壞。' },
+  pHBP: { title: '觸身球', text: '投球打到打者、讓他上壘的次數。' },
+  'pK%': { title: '三振率', text: '三振 ÷ 面對打者。' },
+  'pBB%': { title: '保送率', text: '四壞球 ÷ 面對打者，越低控球越好。' },
+  pBABIP: { title: '被場內球安打率', text: '扣掉全壘打與三振後，被打進場內的球形成安打的比率；偏高或偏低常有守備和運氣成分。' },
+  pBIP: { title: '被擊球進場', text: '對方打進場內的球數（全壘打也算）；三振、保送、觸身、妨礙不算。' },
+  'pGB%': { title: '滾地球率', text: '有記軌跡的被擊球中滾地球的比率。' },
+  'pWhiff%': { title: '揮空率', text: '對方打者揮棒落空 ÷ 揮棒次數；越高越好。' },
+  'pIFFB%': { title: '被打內野飛球率', text: '被打的飛球裡沒飛出內野的比率；幾乎都是出局，越高越好。' },
+  fG: { title: '守備出賽', text: '上場守備的比賽場數。' },
+  cSB: { title: '被盜壘', text: '捕手蹲捕時對方盜壘成功的次數。' },
+  LOB: { title: '殘壘', text: '半局結束時還留在壘上、沒有回來得分的跑者。' },
   GS: { title: '先發', text: '當一場比賽第一位投手的次數。' },
   W: { title: '勝投', text: '取得勝投的場數。' },
   L: { title: '敗投', text: '承擔敗投的場數。' },
@@ -114,7 +139,7 @@ const H: Record<string, Hint> = {
   'P/IP': { title: '每局用球數', text: '平均每局投幾球，看投手效率。' },
   'P/BF': { title: '每打席用球數', text: '平均對每位打者投幾球。' },
   'LOB%': { title: '殘壘率', text: '上壘的跑者中沒有回來得分的比率。' },
-  QS: { title: '優質先發', text: '先發投滿規定局數且自責分不超過 3 分。' },
+  QS: { title: '優質先發', text: '先發投滿每場局數的三分之二，且自責分不超過 3 分。' },
   Inn: { title: '守備局數', text: '在該守位守了幾局。' },
   PO: { title: '刺殺', text: '直接讓跑者或打者出局：接殺、踩壘、觸殺、捕手接三振。' },
   A: { title: '助殺', text: '傳球給隊友完成出局，例如游擊手傳一壘。' },
@@ -170,7 +195,7 @@ const H: Record<string, Hint> = {
   救援失敗: { title: '救援失敗', text: '在救援情境上場（領先 1–3 分，或追平分已在壘上、打擊區或下一棒），投球時被追平或逆轉；依比分推算（MLB 定義）。' },
   首打出局: { title: '首位打者出局率', text: '每局第一位打者被解決的比率（突破僵局的跑者不算打者）；下面是出局／面對的首位打者，以及滾飛出局比（滾地球出局 ÷ 飛球出局）。' },
   QualPA: { title: '規定打席', text: '排打擊率、OPS 要的最少打席。隊內：1 打席；大專規程：2.1 × 球隊場數（小數進位）。' },
-  QualIP: { title: '規定投球局', text: '排防禦率、WHIP 要的最少局數。隊內：0.7 × 場數（進位、至少 1 局）；大專規程：1 × 場數。' },
+  QualIP: { title: '規定局數', text: '排防禦率、WHIP 要的最少局數。隊內：0.7 × 場數（進位、至少 1 局）；大專規程：1 × 場數。' },
   // 優質打席 (QAB) kinds
   '6球以上': { title: '6 球以上打席', text: '讓投手投 6 球以上的打席數，算優質打席的一種。' },
   兩好球纏鬥: { title: '兩好球後纏鬥', text: '球數到兩好球之後，又看了 3 球以上（含最後一球）的打席數；斜線後是到過兩好球的打席數。算優質打席的一種。' },
@@ -202,7 +227,17 @@ const H: Record<string, Hint> = {
 }
 
 const STRIP = [/^團隊\s*/, /^單場\s*/]
-const ALIASES: Record<string, string> = { 防禦率: 'ERA', 打擊率: 'AVG', 上壘率: 'OBP', 長打率: 'SLG', 打點: 'RBI', 三振: 'SO', 保送: 'BB', 盜壘: 'SB', 得分: 'R', 打席: 'PA', 打數: 'AB', 全壘打: 'HR', 局數: 'IP' }
+const ALIASES: Record<string, string> = {
+  防禦率: 'ERA', 打擊率: 'AVG', 上壘率: 'OBP', 長打率: 'SLG', 打點: 'RBI', 三振: 'SO', 保送: 'BB', 盜壘: 'SB', 得分: 'R', 打席: 'PA', 打數: 'AB', 全壘打: 'HR', 局數: 'IP', 失分: 'pR',
+  // the same number under another of the site's names (2026-12-22)
+  強擊率: 'Hard%', 強擊: 'Hard%', 'Hard%（判讀）': 'Hard%', 好打席率: 'QAB%', 'F-Strike%': 'FStrike%', '首球揮棒%': 'FirstPitchSwing%', '首球好球%': 'FStrike%',
+  'HR/FB': 'pHR/FB', 'BABIP 滾地': 'pBABIP-GB', 'BABIP 平飛': 'pBABIP-LD', 'BABIP 飛球': 'pBABIP-FB', 擴張被殺: 'XBTout', 'ERA（累計）': 'ERA', 面對打者: 'BF', 用球數: 'PC',
+  // 數據字典's own keys
+  pK: 'K', cCS: '阻殺', WinPct: '勝率', RunDiff: '得失分差', WE: '獲勝機率', HitStreak: '連續安打', OBStreak: '連續上壘', ScorelessIP: '連續無失分',
+}
+
+/** The site's other names for a glossary key (強擊率 for Hard%): 數據字典's search looks in them too. */
+export const otherNames = (key: string): string[] => Object.keys(ALIASES).filter((a) => ALIASES[a] === key)
 
 /** Hint for a label as shown in the UI, or null when we have nothing short to say about it. */
 export function hintFor(label: unknown): Hint | null {

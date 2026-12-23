@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AlertTriangle, Camera, CheckCircle2, Info, Maximize2, Pencil, Printer, Share2, Smartphone, Trash2, Video, X } from 'lucide-react'
-import { StoryDialog } from '../components/ui/StoryDialog'
 import { TeamLogo } from '../components/ui/TeamLogo'
 import { OppMark } from '../components/ui/GameCard'
+import { Sheet } from '../components/ui/Sheet'
+import { findNavItem } from '../components/layout/nav'
+import { useAccess } from '../hooks/useAccess'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { LineScoreBoard, PlateBadge } from '../components/ui/Scoreboard'
 import { Card } from '../components/ui/Card'
@@ -12,13 +14,17 @@ import { Tabs } from '../components/ui/Tabs'
 import { BattingPlayByPlay, PitchLegend, PitchingPlayByPlay } from '../components/ui/PlayByPlay'
 import { Button } from '../components/ui/Button'
 import { DataTable, type Column } from '../components/ui/DataTable'
-import { GameEditor, type EditorView } from '../components/ui/GameEditor'
+import { GameEditor, StoryDialog } from '../components/ui/lazy'
+import type { EditorView } from '../components/ui/GameEditor'
 import { writeEditDraft } from '../components/ui/editDraft'
 import { rosterNames } from '../components/ui/PlayerSelect'
 import { RosterSortToggle, useRosterSort } from '../components/ui/RosterSortToggle'
 import { sortNames } from '../data/rosterSort'
 import { useDataStore } from '../store/data'
-import { extractGame, reconcileFielding } from '../data/edit'
+import { extractGame, reconcileFielding, type GameEdit } from '../data/edit'
+import { mergeNewer, newerText, type NewerMerge } from '../data/editMerge'
+import { fetchCloudEdit } from '../data/supabase'
+import { errorText } from '../lib/errorText'
 import { applyStealRepairs, stealRepairs } from '../data/stealRepair'
 import { applyEarnedRepairs, EARNED_BY_HAND_NOTE, earnedRepairs } from '../record/earned'
 import { auditGame } from '../data/audit'
@@ -32,7 +38,7 @@ import { PendingBadge, resultBadge } from '../components/ui/ResultBadge'
 import { mayBeLive } from '../data/liveGames'
 import { useLiveGames } from '../hooks/useLiveGames'
 import { f2, f3, pct, signedPts } from '../lib/fmt'
-import { WinProbChart } from '../components/charts/WinProbChart'
+import { WinProbChart } from '../components/charts/lazy'
 import { KeyPlays } from '../components/ui/KeyPlays'
 import { WinModelNote, winRulesText } from '../components/ui/WinModelNote'
 import { useWinData } from '../hooks/useWinData'
@@ -40,11 +46,13 @@ import { keyPlays, keyRowSets, rowWins, withWinBatting, withWinPitching, WPA_DIS
 import { TEAM_NAME } from '../data/seed'
 import { intraView, isIntra, mirrorId, sideNames, withSideNames } from '../data/intrasquad'
 import { cx } from '../lib/format'
+import { readerDate } from '../lib/dates'
 import { downloadGameImage } from '../lib/shareImage'
 import { siteUrl } from '../lib/siteUrl'
 import { gameMedia } from '../data/albums'
-import { gameShareText } from '../data/gameText'
+import { gameShareText, gameTitle, scoreQuery } from '../data/gameText'
 import { gameNotes } from '../data/gameNotes'
+import { withDefenseDetail } from '../data/gameNotesDefense'
 import { oppPitchersOf, ourBattingBox, ourPitchingBox, type BoxOppPitcher } from '../data/boxScore'
 import { hasOppName, oppBattingLines, oppTotals, type OppBattingLine } from '../data/opponent'
 import { buildScoresheet } from '../data/scoresheet'
@@ -54,9 +62,11 @@ import { GameNotesCard } from '../components/game/GameNotesCard'
 import { GameMediaCard } from '../components/game/GameMediaCard'
 import { SharePanel } from '../components/game/SharePanel'
 import { OpponentScoutCard } from '../components/game/OpponentScoutCard'
+import { usePinned } from '../components/game/usePinned'
 import { Broadcast } from '../components/ui/Broadcast'
 import { buildFeed, seasonHrBefore } from '../data/broadcast'
 import { confirmLeave } from '../lib/unsaved'
+import { usePageTitle } from '../lib/pageTitle'
 
 export { resultBadge } from '../components/ui/ResultBadge'
 
@@ -68,7 +78,7 @@ const nameBtn = 'min-w-0 h-9 pointer-fine:h-7 truncate text-left text-[13px] fon
 const halfLabel = (r: AppearanceRow) => (r.inning ? `第${r.inning}局${r.half === 'bottom' ? '下' : '上'}` : '')
 
 /** 當日登錄名單: starters, who came in (with the logged kind / inning / replaced player) and who sat. */
-function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances; hasRoster: boolean; reentry: boolean; onPlayer: (r: { name: string }) => void }) {
+function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances; hasRoster: boolean; reentry: boolean; /** absent: the names lead nowhere (a reader the 球員 pages are closed to) */ onPlayer?: (r: { name: string }) => void }) {
   // without a saved roster the bench is unknown, so 未上場 only shows when there is something to list
   const showBench = !a.inferred || a.bench.length > 0
   const group = (title: string, count: number, body: ReactNode) => (
@@ -78,6 +88,7 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
     </section>
   )
   const none = <p className="text-[12px] text-muted">—</p>
+  const who = (r: { name: string }) => (onPlayer ? <button type="button" className={nameBtn} onClick={() => onPlayer(r)}>{r.name}</button> : <span className="min-w-0 truncate text-[13px] font-medium text-ink">{r.name}</span>)
   // 替補上場: the people who came in (a 雙換人's new pitcher once, in the half he came in); 換守位 after them
   const seen = new Set<string>()
   const ins = a.subs.filter((r) => !r.move && !seen.has(`${r.name}|${halfLabel(r)}`) && !!seen.add(`${r.name}|${halfLabel(r)}`))
@@ -85,7 +96,7 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
   const entered = new Set(ins.map((r) => r.name)).size
   return (
     <Card title="當日登錄名單" flush
-      subtitle={!a.inferred ? '點球員看個人檔案' : hasRoster ? '登錄名單沒有填先發，先發與替補由紀錄推定' : '這場沒有登錄名單，先發與替補由紀錄推定'}
+      subtitle={!a.inferred ? onPlayer && '點球員看個人檔案' : hasRoster ? '登錄名單沒有填先發，先發與替補由紀錄推定' : '這場沒有登錄名單，先發與替補由紀錄推定'}
       action={<span className="flex items-center gap-2 flex-wrap justify-end">{reentry && <Badge variant="outline">允許再上場</Badge>}{a.bench.length > 1 && <RosterSortToggle />}</span>}>
       <div className={cx('grid grid-cols-1 divide-y md:divide-y-0 md:divide-x divide-[var(--border)]', showBench ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
         {group('先發', a.starters.length, a.starters.length ? (
@@ -94,7 +105,7 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
               <li key={r.name} className="flex items-center gap-2.5 min-h-9 pointer-fine:min-h-8">
                 <PlateBadge size={22} active={r.order !== undefined}>{r.order ?? 'P'}</PlateBadge>
                 <span className={posChip}>{r.pos || '—'}</span>
-                <button type="button" className={nameBtn} onClick={() => onPlayer(r)}>{r.name}</button>
+                {who(r)}
               </li>
             ))}
           </ul>
@@ -103,7 +114,7 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
           <ul className="flex flex-col">
             {subRows.map((r, i) => (
               <li key={`${r.name}-${i}`} className="flex items-center gap-x-2 gap-y-0.5 flex-wrap min-h-9 pointer-fine:min-h-8 py-1">
-                <button type="button" className={nameBtn} onClick={() => onPlayer(r)}>{r.name}</button>
+                {who(r)}
                 {r.move ? <Badge variant="outline">換守位</Badge> : r.kind ? <Badge variant={r.kind === 'P' ? 'accent' : 'neutral'}>{SUB_KIND_LABEL[r.kind]}</Badge> : r.pos && <span className={posChip}>{r.pos}</span>}
                 <span className="text-[12px] text-muted tnum">{[halfLabel(r), r.move ? r.pos && `改守 ${r.pos}` : r.replaced && `替 ${r.replaced}`, !r.move && r.kind === 'DEF' && r.pos].filter(Boolean).join('・')}</span>
               </li>
@@ -112,7 +123,9 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
         ) : none)}
         {showBench && group('未上場', a.bench.length, a.bench.length ? (
           <div className="flex flex-wrap gap-1.5">
-            {a.bench.map((n) => <button key={n} type="button" onClick={() => onPlayer({ name: n })} className="h-9 pointer-fine:h-7 px-2.5 rounded-full border border-border text-[12px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors motion-reduce:transition-none">{n}</button>)}
+            {a.bench.map((n) => (onPlayer
+              ? <button key={n} type="button" onClick={() => onPlayer({ name: n })} className="h-9 pointer-fine:h-7 px-2.5 rounded-full border border-border text-[12px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors motion-reduce:transition-none">{n}</button>
+              : <span key={n} className="inline-flex items-center h-7 px-2.5 rounded-full border border-border text-[12px] font-medium text-ink-2">{n}</span>))}
           </div>
         ) : <p className="text-[12px] text-muted">到場的人都上場了</p>)}
       </div>
@@ -137,14 +150,18 @@ function LineScore({ s, usName = TEAM_NAME }: { s: GameSummary; /** our side's n
   )
 }
 
+// (the order of a newspaper's box score: on a phone the first seven columns show, and a game's 2B 3B HR are nearly all 0 —
+//  2026-12-22: the runs batted in, the walks and the strikeouts were off the screen)
 const boxBat: Column<BattingLine>[] = [
-  { key: 'name', header: '打者', className: 'font-medium' }, { key: 'pa', header: 'PA', align: 'right' }, { key: 'ab', header: 'AB', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'h2', header: '2B', align: 'right' }, { key: 'h3', header: '3B', align: 'right' }, { key: 'hr', header: 'HR', align: 'right' }, { key: 'rbi', header: 'RBI', align: 'right' }, { key: 'bb', header: 'BB', align: 'right' }, { key: 'so', header: 'SO', align: 'right' }, { key: 'sb', header: 'SB', align: 'right' },
+  { key: 'name', header: '打者', className: 'font-medium' }, { key: 'ab', header: 'AB', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'rbi', header: 'RBI', align: 'right' }, { key: 'bb', header: 'BB', align: 'right' },
+  { key: 'so', header: 'SO', align: 'right' }, { key: 'h2', header: '2B', align: 'right' }, { key: 'h3', header: '3B', align: 'right' }, { key: 'hr', header: 'HR', align: 'right' }, { key: 'sb', header: 'SB', align: 'right' }, { key: 'pa', header: 'PA', align: 'right' },
   { key: 'pitches', header: '用球', align: 'right' }, { key: 'avg', header: 'AVG', align: 'right', format: (v) => f3(v as number | null) },
   // 獲勝機率增加值 in this game (percentage points)
   { key: 'wpa', header: 'WPA', align: 'right', format: (v) => signedPts(v as number | null) },
 ]
+// (a win in the team colour, a loss plain: as on 球員's 逐場投球)
 const decisionBadges = (r: PitchingLine) => (
-  <span className="inline-flex gap-1">{r.w > 0 && <Badge variant="good">勝</Badge>}{r.l > 0 && <Badge variant="critical">敗</Badge>}{r.sv > 0 && <Badge variant="accent">救援</Badge>}{r.hld > 0 && <Badge>中繼</Badge>}</span>
+  <span className="inline-flex gap-1">{r.w > 0 && <Badge variant="accent">勝</Badge>}{r.l > 0 && <Badge variant="outline">敗</Badge>}{r.sv > 0 && <Badge variant="accent">救援</Badge>}{r.hld > 0 && <Badge>中繼</Badge>}</span>
 )
 const decisionText = (r: PitchingLine) => [r.w > 0 && '勝', r.l > 0 && '敗', r.sv > 0 && '救援', r.hld > 0 && '中繼'].filter(Boolean).join(' ')
 // 對方投手: the stints that faced us (a name or hand change starts a new one)
@@ -155,14 +172,14 @@ const boxOppPit: Column<BoxOppPitcher>[] = [
 ]
 const boxPit: Column<PitchingLine>[] = [
   // the name cell stays the bare name (tools/gamesim matches it); the decisions get their own column
-  { key: 'name', header: '投手', className: 'font-medium' }, { key: 'w', header: '勝敗', sortable: false, format: (_, r) => decisionBadges(r), text: (_, r) => decisionText(r) }, { key: 'outs', header: 'IP', align: 'right', format: (_, r) => r.ipDisplay }, { key: 'bf', header: 'BF', align: 'right' }, { key: 'pc', header: 'PC', align: 'right' }, { key: 'strikes', header: '好球', align: 'right' }, { key: 'k', header: 'K', align: 'right' }, { key: 'bb', header: 'BB', align: 'right' }, { key: 'hbp', header: 'HBP', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'er', header: 'ER', align: 'right' },
-  { key: 'era', header: 'ERA', align: 'right', format: (v) => f2(v as number | null) }, { key: 'cswPct', header: 'CSW%', align: 'right', format: (v) => pct(v as number | null) },
-  { key: 'wpa', header: 'WPA', align: 'right', format: (v) => signedPts(v as number | null) },
+  { key: 'name', header: '投手', className: 'font-medium' }, { key: 'w', header: '勝敗', sortable: false, format: (_, r) => decisionBadges(r), text: (_, r) => decisionText(r) }, { key: 'outs', header: 'IP', align: 'right', format: (_, r) => r.ipDisplay }, { key: 'h', header: 'H', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'er', header: 'ER', align: 'right' },
+  { key: 'bb', header: 'BB', align: 'right' }, { key: 'k', header: 'K', align: 'right' }, { key: 'bf', header: 'BF', align: 'right' }, { key: 'pc', header: 'PC', align: 'right' }, { key: 'strikes', header: '好球', align: 'right' }, { key: 'hbp', header: 'HBP', align: 'right' },
+  { key: 'era', header: 'ERA', align: 'right', format: (v) => f2(v as number | null) }, { key: 'cswPct', header: 'CSW%', align: 'right', format: (v) => pct(v as number | null) }, { key: 'wpa', header: 'WPA', align: 'right', format: (v) => signedPts(v as number | null) },
 ]
 const boxOpp: Column<OppBattingLine>[] = [
-  { key: 'label', header: '對方打者', className: 'font-medium' }, { key: 'slot', header: '棒次', align: 'right', format: (v) => (v as number | undefined) ?? '—' },
-  { key: 'pa', header: 'PA', align: 'right' }, { key: 'ab', header: 'AB', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'h2', header: '2B', align: 'right' }, { key: 'h3', header: '3B', align: 'right' }, { key: 'hr', header: 'HR', align: 'right' }, { key: 'rbi', header: 'RBI', align: 'right' },
-  { key: 'bb', header: 'BB', align: 'right' }, { key: 'hbp', header: 'HBP', align: 'right' }, { key: 'so', header: 'SO', align: 'right' }, { key: 'sb', header: 'SB', align: 'right' }, { key: 'pitches', header: '用球', align: 'right' }, { key: 'avg', header: 'AVG', align: 'right', format: (v) => f3(v as number | null) },
+  { key: 'label', header: '對方打者', className: 'font-medium' }, { key: 'slot', header: '棒次', align: 'right', format: (v) => (v as number | undefined) ?? '—' }, { key: 'ab', header: 'AB', align: 'right' }, { key: 'r', header: 'R', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'rbi', header: 'RBI', align: 'right' },
+  { key: 'bb', header: 'BB', align: 'right' }, { key: 'so', header: 'SO', align: 'right' }, { key: 'h2', header: '2B', align: 'right' }, { key: 'h3', header: '3B', align: 'right' }, { key: 'hr', header: 'HR', align: 'right' }, { key: 'hbp', header: 'HBP', align: 'right' },
+  { key: 'sb', header: 'SB', align: 'right' }, { key: 'pa', header: 'PA', align: 'right' }, { key: 'pitches', header: '用球', align: 'right' }, { key: 'avg', header: 'AVG', align: 'right', format: (v) => f3(v as number | null) },
 ]
 
 /** 打擊 as the box score or the 逐局表: remembered on this device (every read and write may fail: private mode). */
@@ -201,9 +218,14 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const live = current.result === 'live'
   // (until the list has been read once, a game of today or yesterday may still be in progress: no 勝／敗 yet)
   const unsure = !liveKnown && !live && mayBeLive(current.game)
+  usePageTitle(gameTitle(current, TEAM_NAME))
   const navigate = useNavigate()
-  const openPlayer = (r: { name: string }) => navigate(`/players?player=${encodeURIComponent(r.name)}`)
-  const openPitcher = (r: { name: string }) => navigate(`/players?player=${encodeURIComponent(r.name)}&tab=pitching`)
+  // where the 球員 pages ask for an account (the 校隊's and 霸龍's sites), a visitor's names are plain text: a tap used to end
+  // at 「登入後就看得到這一頁」 (2026-12-22)
+  const mayRead = useAccess().level >= (findNavItem('/players')?.level ?? 0)
+  const openPlayer = mayRead ? (r: { name: string }) => navigate(`/players?player=${encodeURIComponent(r.name)}`) : undefined
+  const openPitcher = mayRead ? (r: { name: string }) => navigate(`/players?player=${encodeURIComponent(r.name)}&tab=pitching`) : undefined
+  const tapNote = mayRead ? '點球員看個人檔案' : undefined
   const [tab, setTab] = useState<GameTab>(initialTab)
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<{ kind: 'ok' | 'warn'; lines: string[] } | null>(null)
@@ -217,11 +239,6 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   // Editing is for signed-in recorders. Without Supabase there is no account system and the data only lives in this browser.
   const canEdit = !cloud.configured || (!!cloud.user && cloud.isEditor)
   const canEditAlbums = useDataStore((s) => s.canEditAlbums())
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !editing && mode === 'sheet') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
   const id = current.game.id
   const media = useMemo(() => gameMedia(albums, id), [albums, id])
   const [sharing, setSharing] = useState(false)
@@ -275,7 +292,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const sheetOpp = useMemo(() => buildScoresheet(pbpPit, 'pit', { innings }), [pbpPit, innings])
   const statUs = useMemo(() => { const m = new Map(boxB.map((l) => [l.name, l])); return (n: string) => m.get(n) }, [boxB])
   const statOpp = useMemo(() => { const m = new Map(oppLines.map((l) => [l.label, { ab: l.ab, h: l.h, rbi: l.rbi }])); return (n: string) => m.get(n) }, [oppLines])
-  const notes = useMemo(() => gameNotes(current, ds), [current, ds])
+  const notes = useMemo(() => withDefenseDetail(gameNotes(current, ds), ds.fielding.filter((f) => f.gameId === id), pbpPit), [current, ds, id, pbpPit])
   const sets = useMemo(() => ({ bat: pbpFilterSets(pbpBat, 'bat', keyRows.bat), pit: pbpFilterSets(pbpPit, 'pit', keyRows.pit) }), [pbpBat, pbpPit, keyRows])
   // 待核對 is the recorders' to-do: only 紀錄員／管理者 see it (2026-11-27, the user's call — a parent reading a game page saw
   // 「3 項待核對」 and 「已核對：…」)
@@ -292,6 +309,16 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const recap = useMemo(() => gameRecap(current, intra ? ds : official, names.us), [current, intra, ds, official, names.us])
   // 盜壘 counts higher than the runner plays show (left by an older editor): one confirmed click lowers them
   const repairs = useMemo(() => stealRepairs(pbpBat, pbpPit), [pbpBat, pbpPit])
+  // every save here starts from a copy of the game: what changed in the cloud since then is read first and kept
+  // (data/editMerge); where the two cannot be put together, the recorder says whose stands
+  const withNewer = async (edit: GameEdit, opened: GameEdit): Promise<NewerMerge> => {
+    if (!cloud.configured) return { edit, added: 0, taken: 0 }
+    const now = await fetchCloudEdit(edit.game.id)
+    const merged = now && mergeNewer(edit, opened, now)
+    if (merged) return merged
+    if (!window.confirm(now ? '這場在你修改的時候，別的裝置也加、刪或移動了打席，兩邊合不起來。\n\n用你這份存，那邊的修改會被蓋掉。要用你這份嗎？' : '這場在你修改的時候被刪除了。要用你這份存回去嗎？')) throw new Error('還沒儲存：雲端的這場和你這份合不起來。你的修改還留在這台裝置上。')
+    return { edit, added: 0, taken: 0 }
+  }
   const repairSteals = async () => {
     if (!editable || !repairs.length) return
     const list = repairs.map((f) => `第 ${f.inning} 局 ${f.name}：${f.from} → ${f.to}`).join('\n')
@@ -299,9 +326,9 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
     const fixed = applyStealRepairs(editable.batting, editable.pitching, repairs)
     const fielding = reconcileFielding(editable.fielding, editable.game, { batting: editable.batting, pitching: editable.pitching }, fixed)
     try {
-      const warnings = await saveGame({ ...editable, ...fixed, fielding })
+      const warnings = await saveGame((await withNewer({ ...editable, ...fixed, fielding }, editable)).edit)
       setNotice(warnings.length ? { kind: 'warn', lines: ['盜壘次數已修正並儲存。請核對：', ...warnings.map((w) => w.message)] } : { kind: 'ok', lines: [`盜壘次數已依跑壘紀錄修正（${repairs.length} 處），所有統計已重新計算。`] })
-    } catch (e) { setNotice({ kind: 'warn', lines: [e instanceof Error ? e.message : String(e)] }) }
+    } catch (e) { setNotice({ kind: 'warn', lines: [errorText(e)] }) }
   }
   // 自責／非自責 that differ from what the rules say (games recorded before the rules, or calls made by hand): shown to
   // recorders only, since a call by hand can be right (a muffed foul fly…); one confirmed click applies the rules
@@ -312,30 +339,35 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
     const list = earnedFixes.map((f) => `第 ${f.inning} 局 ${f.name}：${earnedLabel(f.from)} → ${earnedLabel(f.to)}${f.why ? `（${f.why}）` : ''}`).join('\n')
     if (!window.confirm(`依規則重新判定自責分：\n\n${list}\n\n確定要儲存嗎？`)) return
     try {
-      const warnings = await saveGame({ ...editable, pitching: applyEarnedRepairs(editable.pitching, earnedFixes) })
+      const warnings = await saveGame((await withNewer({ ...editable, pitching: applyEarnedRepairs(editable.pitching, earnedFixes) }, editable)).edit)
       setNotice(warnings.length ? { kind: 'warn', lines: ['自責分已重新判定並儲存。請核對：', ...warnings.map((w) => w.message)] } : { kind: 'ok', lines: [`自責分已依規則重新判定（${earnedFixes.length} 分），防禦率等統計已重新計算。`] })
-    } catch (e) { setNotice({ kind: 'warn', lines: [e instanceof Error ? e.message : String(e)] }) }
+    } catch (e) { setNotice({ kind: 'warn', lines: [errorText(e)] }) }
   }
   // the calls were the recorder's on purpose: noted on those rows, never brought up again
   const keepEarned = async () => {
     if (!editable || !earnedFixes.length) return
     const rows = new Set(earnedFixes.map((f) => f.index))
     try {
-      await saveGame({ ...editable, pitching: editable.pitching.map((p, i) => (rows.has(i) ? { ...p, note: [p.note, EARNED_BY_HAND_NOTE].filter(Boolean).join('；') } : p)) })
+      await saveGame((await withNewer({ ...editable, pitching: editable.pitching.map((p, i) => (rows.has(i) ? { ...p, note: [p.note, EARNED_BY_HAND_NOTE].filter(Boolean).join('；') } : p)) }, editable)).edit)
       setNotice({ kind: 'ok', lines: ['已記下：這幾分照你的判定，不會再提醒。'] })
-    } catch (e) { setNotice({ kind: 'warn', lines: [e instanceof Error ? e.message : String(e)] }) }
+    } catch (e) { setNotice({ kind: 'warn', lines: [errorText(e)] }) }
   }
   const flags = useMemo(() => {
     const bat = new Map<number, string[]>(), pit = new Map<number, string[]>()
     for (const i of issues) { const m = i.side === 'bat' ? bat : pit; m.set(i.index, [...(m.get(i.index) ?? []), i.message]) }
     return { bat, pit }
   }, [issues])
+  // the part of the header that stays while reading, and where a jump has to stop (components/game/usePinned)
+  const narrow = useMediaQuery('(max-width: 639px)')
+  const bar = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null)
+  usePinned(bar, body, mode === 'page', narrow)
   // open a half-inning in its 逐球 tab (from the recap, or a link with ?inning=)
   const [target, setTarget] = useState<number | undefined>(inning)
   const goInning = (side: 'bat' | 'pit', n: number) => { setTab(side); setTarget(n); setFilter('all') }
   const pickEvent = (e: GameEvent) => goInning(e.side, e.inning)
-  // 影片 2: show the 照片與影片 card
+  // 相簿 2, 影片 2: show this game's own 照片與影片 card
   const [toMedia, setToMedia] = useState(false)
+  const showMedia = () => { setTab('summary'); setToMedia(true) }
   useEffect(() => {
     if (!toMedia || tab !== 'summary') return
     setToMedia(false)
@@ -351,18 +383,19 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
     const g = current.game
     downloadGameImage({
       teamName: TEAM_NAME, opponent: g.opponent, date: g.date, meta: [g.date, g.tournament, g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・'),
-      result: current.result, runsUs: current.runsUs, runsOpp: current.runsOpp, lineUs: shownLine(current, 'us'), lineOpp: shownLine(current, 'opp'), innings: Math.max(current.lineUs.length, current.lineOpp.length),
+      result: current.result, liveWord: live ? resultText('live', id) : undefined, runsUs: current.runsUs, runsOpp: current.runsOpp, lineUs: shownLine(current, 'us'), lineOpp: shownLine(current, 'opp'), innings: Math.max(current.lineUs.length, current.lineOpp.length),
       hitsUs: current.hitsUs, hitsOpp: current.hitsOpp, errorsUs: current.errorsUs, errorsOpp: current.errorsOpp, weTop: g.homeAway === '客',
       lines: recap.map((l) => ({ label: l.label, text: l.text })),
-      footer: `${TEAM_NAME} 數據平台・單場紀錄 ${g.id}${issues.length ? `・有 ${issues.length} 項待核對` : ''}`,
+      footer: `${TEAM_NAME} 數據平台${issues.length ? `・有 ${issues.length} 項待核對` : ''}`,
     })
   }
-  const shareLink = siteUrl(`games/${encodeURIComponent(id)}`)
+  // (a finished game's address ends with its score: data/gameText scoreQuery)
+  const shareLink = siteUrl(`games/${encodeURIComponent(id)}`) + (live || unsure || current.game.status ? '' : scoreQuery(current))
   const shareText = useMemo(() => gameShareText({ teamName: TEAM_NAME, summary: current, recap, url: shareLink, videos: media.videos, issues: issues.length }), [current, recap, shareLink, media.videos, issues.length])
   const boxToggle = <Tabs size="sm" aria-label="打擊顯示方式" value={boxView} onChange={pickBoxView} items={BOX_VIEWS} />
   const batCard = boxView === 'grid'
-    ? <Card title="打擊" subtitle="每一格是那一局的打席" action={boxToggle} flush><InningGrid sheet={sheetUs} side="bat" stat={statUs} onName={(n) => openPlayer({ name: n })} /></Card>
-    : <Card title="打擊" subtitle="點球員看個人檔案" action={boxToggle} flush><DataTable columns={boxBat} rows={boxBatRows} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
+    ? <Card title="打擊" subtitle="每一格是那一局的打席" action={boxToggle} flush><InningGrid sheet={sheetUs} side="bat" stat={statUs} onName={openPlayer && ((n) => openPlayer({ name: n }))} /></Card>
+    : <Card title="打擊" subtitle={tapNote} action={boxToggle} flush><DataTable columns={boxBat} rows={boxBatRows} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
   const pitCard = <Card title="投球" subtitle={canEdit && !current.game.isDemo ? '依上場順序；刺殺／助殺依打席推定，可到「修改資料 → 守備」修正' : '依上場順序'} flush><DataTable columns={boxPit} rows={boxP} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
   const oppCard = (
     <Card title="對方打擊" subtitle={oppNamed ? '有記姓名的打者分開列' : '這場沒有記對方姓名，以棒次代替（同一棒的代打會合在一起）'} action={boxToggle} flush>
@@ -388,63 +421,96 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   )
 
   const tabs = [
-    { value: 'summary' as const, label: '摘要' }, { value: 'box' as const, label: '攻守成績' },
+    { value: 'summary' as const, label: '摘要' }, { value: 'feed' as const, label: '文字轉播' }, { value: 'box' as const, label: '攻守成績' },
     { value: 'bat' as const, label: '逐球・打擊', count: pbpBat.length }, { value: 'pit' as const, label: '逐球・投球', count: pbpPit.length },
-    { value: 'feed' as const, label: '文字轉播' },
     { value: 'roster' as const, label: '登錄名單' },
   ]
   const page = mode === 'page'
   // the full game page's score line is the page's one main heading (screen readers jump to it); in the quick view it sits under the list's
   const Title = page ? 'h1' : 'h2'
+  // the header's parts, laid out twice below. A phone keeps one score line and the tabs pinned; the buttons, the date and the
+  // pitchers scroll away (2026-12-22: the whole header stayed, about 40% of the screen with the bars). Wider: all of it stays.
+  // On a screen too short for either (a phone on its side, a page zoomed in) nothing is pinned.
+  // (z 4: over the fade at the edge of a wide table, which is 3)
+  const pinned = cx('sticky [@media(max-height:480px)]:static z-[4] bg-surface border-b border-border', page ? 'top-[var(--topbar-h)] -mx-4 md:-mx-10' : 'top-0')
+  const dateLine = <div className="text-[12px] text-muted tnum">{readerDate(current.game.date)}・{current.game.tournament}・{intra ? `${names.us}${current.game.homeAway === '主' ? '後攻' : '先攻'}` : current.game.homeAway === '主' ? '主場' : '客場'}{current.game.venue ? `・${current.game.venue}` : ''}{gameTimeText(current.game) ? `・${gameTimeText(current.game)}` : ''}</div>
+  const badges = <span className="inline-flex items-center gap-1.5">{intra && !live ? <Badge>隊內賽</Badge> : unsure ? <PendingBadge /> : resultBadge(current.result, current.game.id)}{current.game.isDemo && <Badge variant="outline">示範</Badge>}</span>
+  const liveLink = live && <Link to="/live" className="inline-flex items-center min-h-9 text-[13px] font-medium text-accent-text underline underline-offset-2">看即時比分</Link>
+  const who = !!(current.game.winningPitcher || current.game.losingPitcher || current.game.savePitcher || current.game.holds?.length || current.game.recorder) && (
+    <p className="text-[12px] text-ink-2 flex flex-wrap gap-x-3">
+      {current.game.winningPitcher && <span><span className="text-muted">勝投</span> {current.game.winningPitcher}</span>}
+      {current.game.losingPitcher && <span><span className="text-muted">敗投</span> {current.game.losingPitcher}</span>}
+      {current.game.savePitcher && <span><span className="text-muted">救援</span> {current.game.savePitcher}</span>}
+      {!!current.game.holds?.length && <span><span className="text-muted">中繼</span> {current.game.holds.join('、')}</span>}
+      {current.game.recorder && <span><span className="text-muted">紀錄</span> {current.game.recorder}</span>}
+    </p>
+  )
+  const actions = (
+    <>
+      {!page && <Button variant="ghost" size="sm" icon={<Maximize2 />} to={`/games/${encodeURIComponent(id)}`} title="開啟完整比賽頁（可分享、可直接連到某一局）">完整頁</Button>}
+      <Button variant="ghost" size="sm" icon={<Share2 />} onClick={() => setSharing(true)} aria-haspopup="dialog" title="複製比分、戰報摘要和網址，貼到 LINE 群組">分享</Button>
+      {(pbpBat.length > 0 || pbpPit.length > 0) && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張球員這一場的成績圖，分享到 Instagram 限時動態">限動</Button>}
+      <Button variant="ghost" size="sm" icon={<Printer />} to={`/print/game/${encodeURIComponent(id)}`} title="印出這場的傳統記分表（A4 橫式），也能存成 PDF">列印</Button>
+      {media.photos.length === 1 ? <Button variant="ghost" size="sm" icon={<Camera />} href={media.photos[0].url} title="開啟這場的相簿">相簿</Button> : media.photos.length > 1 ? <Button variant="ghost" size="sm" icon={<Camera />} onClick={showMedia} title="這場有多本相簿">相簿 {media.photos.length}</Button> : null}
+      {media.videos.length === 1 ? <Button variant="ghost" size="sm" icon={<Video />} href={media.videos[0].url} title="開啟這場的比賽影片（新分頁）">影片</Button> : media.videos.length > 1 ? <Button variant="ghost" size="sm" icon={<Video />} onClick={showMedia} title="這場有多段影片">影片 {media.videos.length}</Button> : null}
+      {editable && !editing && canEdit && (
+        <>
+          <Button variant="outline" size="sm" icon={<Pencil />} onClick={() => { setNotice(null); setEditing(true) }} title="修改這場比賽的輸入資料（僅登入的紀錄員）">修改資料</Button>
+          <Button variant="ghost" size="sm" icon={<Trash2 />} aria-label="刪除這場比賽" title="刪除這場比賽" className="text-critical-text hover:text-critical-text" disabled={cloud.pushing}
+            onClick={() => { if (window.confirm(`確定刪除 ${id}（${current.game.date} vs ${current.game.opponent}）？這會移除這場所有打席與守備紀錄，無法復原。`)) void deleteGame(id).then(onClose).catch((e) => setNotice({ kind: 'warn', lines: [e instanceof Error ? e.message : String(e)] })) }} />
+        </>
+      )}
+    </>
+  )
+  const closeButton = <Button variant="ghost" size="sm" onClick={() => { if (confirmLeave()) onClose() }} aria-label={page ? '回比賽列表' : '關閉'} icon={<X />} />
+  const viewTabs = <Tabs size="sm" aria-label="檢視" value={tab} onChange={(t) => { setTab(t); setTarget(undefined); setFilter('all') }} items={tabs} />
+  const check = issues.length > 0 ? (
+    <button type="button" onClick={() => setShowIssues((v) => !v)} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-[12px] font-medium bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-ink cursor-pointer"><AlertTriangle className="size-3.5 text-warning-text" />{issues.length} 項待核對</button>
+  ) : canEdit ? <span className="inline-flex items-center gap-1.5 text-[12px] text-muted"><CheckCircle2 className="size-3.5 text-good-text" />已核對：{AUDIT_SCOPE}</span> : null
   return (
     <>
-      <div className={cx('sticky z-[3] bg-surface border-b border-border px-5 md:px-6 pt-3 sm:pt-5 pb-3 flex flex-col gap-3', page ? 'top-[var(--topbar-h)] -mx-4 md:-mx-10 md:px-10 rounded-none' : 'top-0')}>
-        <div className="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4">
-          <div className="min-w-0">
-            <div className="text-[12px] text-muted tnum">{current.game.date}・{current.game.tournament}・{intra ? `${names.us}${current.game.homeAway === '主' ? '後攻' : '先攻'}` : current.game.homeAway === '主' ? '主場' : '客場'}{current.game.venue ? `・${current.game.venue}` : ''}{gameTimeText(current.game) ? `・${gameTimeText(current.game)}` : ''}</div>
-            <Title className="text-[20px] md:text-[22px] font-semibold tracking-[-0.02em] leading-7 text-ink mt-1 flex items-center gap-x-3 gap-y-1 flex-wrap">
-              <span>{intra ? `${names.us} ` : `${TEAM_NAME} `}<span className="tnum">{current.runsUs}</span><span className="text-muted mx-1.5">:</span><span className="tnum">{current.runsOpp}</span> {current.game.opponent}</span>
-              <span className="inline-flex items-center gap-1.5">{intra && !live ? <Badge>隊內賽</Badge> : unsure ? <PendingBadge /> : resultBadge(current.result, current.game.id)}{current.game.isDemo && <Badge variant="outline">示範</Badge>}</span>
-              {live && <Link to="/live" className="inline-flex items-center min-h-9 text-[13px] font-medium text-accent-text underline underline-offset-2">看即時比分</Link>}
-            </Title>
-            {(current.game.winningPitcher || current.game.losingPitcher || current.game.savePitcher || current.game.holds?.length || current.game.recorder) && (
-              <p className="text-[12px] text-ink-2 mt-1.5 flex flex-wrap gap-x-3">
-                {current.game.winningPitcher && <span><span className="text-muted">勝投</span> {current.game.winningPitcher}</span>}
-                {current.game.losingPitcher && <span><span className="text-muted">敗投</span> {current.game.losingPitcher}</span>}
-                {current.game.savePitcher && <span><span className="text-muted">救援</span> {current.game.savePitcher}</span>}
-                {!!current.game.holds?.length && <span><span className="text-muted">中繼</span> {current.game.holds.join('、')}</span>}
-                {current.game.recorder && <span><span className="text-muted">紀錄</span> {current.game.recorder}</span>}
-              </p>
-            )}
+      {narrow ? (
+        <>
+          {/* (-mb-6: the page's own gap between its parts, so the two read as one header) */}
+          <div className={cx('bg-surface px-5 pt-3 flex flex-col gap-2', page && '-mx-4 -mb-6')}>
+            <div className="flex items-center justify-end gap-1 flex-wrap -mr-2">{actions}</div>
+            {dateLine}
+            {liveLink}
           </div>
-          <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end -mr-2 sm:mr-0">
-            {!page && <Button variant="ghost" size="sm" icon={<Maximize2 />} to={`/games/${encodeURIComponent(id)}`} title="開啟完整比賽頁（可分享、可直接連到某一局）">完整頁</Button>}
-            <Button variant="ghost" size="sm" icon={<Share2 />} onClick={() => setSharing((v) => !v)} aria-expanded={sharing} title="複製比分、戰報摘要和網址，貼到 LINE 群組">分享</Button>
-            {(pbpBat.length > 0 || pbpPit.length > 0) && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張球員這一場的成績圖，分享到 Instagram 限時動態">限動</Button>}
-            <Button variant="ghost" size="sm" icon={<Printer />} to={`/print/game/${encodeURIComponent(id)}`} title="印出這場的傳統記分表（A4 橫式），也能存成 PDF">列印</Button>
-            {media.photos.length === 1 ? <Button variant="ghost" size="sm" icon={<Camera />} href={media.photos[0].url} title="開啟這場的相簿">相簿</Button> : media.photos.length > 1 ? <Button variant="ghost" size="sm" icon={<Camera />} to="/photos" title="這場有多本相簿">相簿 {media.photos.length}</Button> : null}
-            {media.videos.length === 1 ? <Button variant="ghost" size="sm" icon={<Video />} href={media.videos[0].url} title="開啟這場的比賽影片（新分頁）">影片</Button> : media.videos.length > 1 ? <Button variant="ghost" size="sm" icon={<Video />} onClick={() => { setTab('summary'); setToMedia(true) }} title="這場有多段影片">影片 {media.videos.length}</Button> : null}
-            {editable && !editing && canEdit && (
-              <>
-                <Button variant="outline" size="sm" icon={<Pencil />} onClick={() => { setNotice(null); setEditing(true) }} title="修改這場比賽的輸入資料（僅登入的紀錄員）">修改資料</Button>
-                <Button variant="ghost" size="sm" icon={<Trash2 />} aria-label="刪除這場比賽" title="刪除這場比賽" className="text-critical-text hover:text-critical-text" disabled={cloud.pushing}
-                  onClick={() => { if (window.confirm(`確定刪除 ${id}（${current.game.date} vs ${current.game.opponent}）？這會移除這場所有打席與守備紀錄，無法復原。`)) void deleteGame(id).then(onClose).catch((e) => setNotice({ kind: 'warn', lines: [e instanceof Error ? e.message : String(e)] })) }} />
-              </>
-            )}
-            <Button variant="ghost" size="sm" onClick={() => { if (confirmLeave()) onClose() }} aria-label={page ? '回比賽列表' : '關閉'} icon={<X />} />
+          <div ref={bar} className={cx(pinned, 'px-5 pt-1 pb-2.5 flex flex-col gap-1.5')}>
+            <div className="flex items-center gap-2">
+              <Title className="flex-1 min-w-0 flex items-center gap-2 text-[18px] font-semibold tracking-[-0.02em] leading-7 text-ink">
+                <span className="min-w-0 truncate">{names.us}</span> <span className="shrink-0 tnum">{current.runsUs}<span className="text-muted mx-1">:</span>{current.runsOpp}</span> <span className="min-w-0 truncate">{current.game.opponent}</span>
+                <span className="shrink-0 inline-flex">{badges}</span>
+              </Title>
+              <span className="shrink-0 -mr-2">{closeButton}</span>
+            </div>
+            {!editing && viewTabs}
           </div>
+        </>
+      ) : (
+        <div ref={bar} className={cx(pinned, 'px-5 md:px-6 pt-5 pb-3 flex flex-col gap-3', page && 'md:px-10')}>
+          <div className="flex flex-row items-start justify-between gap-4">
+            {/* (a tablet: the buttons take a second row before the score is squeezed into three) */}
+            <div className="min-w-[20rem] shrink-[6]">
+              {dateLine}
+              <Title className="text-[20px] md:text-[22px] font-semibold tracking-[-0.02em] leading-7 text-ink mt-1 flex items-center gap-x-3 gap-y-1 flex-wrap">
+                <span>{names.us} <span className="tnum">{current.runsUs}</span><span className="text-muted mx-1.5">:</span><span className="tnum">{current.runsOpp}</span> {current.game.opponent}</span>
+                {badges}
+                {liveLink}
+              </Title>
+              {who && <div className="mt-1.5">{who}</div>}
+            </div>
+            <div className="flex items-center gap-1 flex-wrap justify-end">{actions}{closeButton}</div>
+          </div>
+          {!editing && <div className="flex items-center gap-3 flex-wrap">{viewTabs}{check}</div>}
         </div>
-        {!editing && (
-          <div className="flex items-center gap-3 flex-wrap">
-            <Tabs size="sm" aria-label="檢視" value={tab} onChange={(t) => { setTab(t); setTarget(undefined); setFilter('all') }} items={tabs} />
-            {issues.length > 0 ? (
-              <button type="button" onClick={() => setShowIssues((v) => !v)} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-[12px] font-medium bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-ink cursor-pointer"><AlertTriangle className="size-3.5 text-warning-text" />{issues.length} 項待核對</button>
-            ) : canEdit ? <span className="inline-flex items-center gap-1.5 text-[12px] text-muted"><CheckCircle2 className="size-3.5 text-good-text" />已核對：{AUDIT_SCOPE}</span> : null}
-          </div>
-        )}
-      </div>
-      <div className={cx('flex flex-col gap-5 [&>*]:shrink-0', page ? 'py-5' : 'px-5 md:px-6 py-5')}>
-        {sharing && !editing && <SharePanel text={shareText} link={shareLink} onImage={shareImage} onClose={() => setSharing(false)} />}
+      )}
+      <div ref={body} className={cx('flex flex-col gap-5 [&>*]:shrink-0', page ? 'pb-5 sm:pt-5' : 'px-5 md:px-6 py-5')}>
+        {narrow && (who || (!editing && check)) && <div className="-mb-1 flex flex-col items-start gap-2">{who}{!editing && check}</div>}
+        <Sheet open={sharing} onClose={() => setSharing(false)} ariaLabel="分享" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-lg">
+          <SharePanel text={shareText} link={shareLink} onImage={shareImage} onClose={() => setSharing(false)} />
+        </Sheet>
         <StoryDialog open={story} onClose={() => setStory(false)} gameId={id} />
         {notice && (
           <div role="status" className={cx('flex items-start gap-2 rounded-[var(--radius-sm)] border px-3 py-2.5 text-[13px] text-ink', notice.kind === 'ok' ? 'border-[color-mix(in_srgb,var(--good)_35%,transparent)] bg-[color-mix(in_srgb,var(--good)_8%,transparent)]' : 'border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]')}>
@@ -459,12 +525,13 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
             view={editView.current} onViewChange={(v) => { editView.current = v }}
             savedNote={editRound > 0 ? (notice?.kind === 'warn' ? '已儲存，請看上方的提醒' : '已儲存，可以繼續修改') : undefined}
             onCancel={() => { setEditing(false); setEditRound(0); editView.current = undefined }}
-            onSave={async (edit) => {
-              const warnings = await saveGame(edit)
+            onSave={async (edit, opened) => {
+              const m = await withNewer(edit, opened), newer = newerText(m)
+              const warnings = await saveGame(m.edit)
               // (saved: the editor that opens next starts clean, with no 接著改 offer)
               writeEditDraft(edit.game.id, null)
               setEditRound((n) => n + 1)
-              setNotice(warnings.length ? { kind: 'warn', lines: ['已儲存。請核對：', ...warnings.map((w) => w.message)] } : { kind: 'ok', lines: ['已儲存，所有統計已重新計算。'] })
+              setNotice(warnings.length ? { kind: 'warn', lines: [`已儲存。${newer}請核對：`, ...warnings.map((w) => w.message)] } : { kind: 'ok', lines: [newer ? `已儲存。${newer}` : '已儲存，所有統計已重新計算。'] })
             }}
             onDelete={async () => { await deleteGame(id); onClose() }} />
         ) : (
@@ -500,14 +567,14 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
               <FindingTiles title="本場重點" note={issues.length ? <span className="text-[12px] text-warning-text">這場有 {issues.length} 項待核對，依目前紀錄</span> : undefined}
                 items={recap.map((l) => ({ tag: l.label, name: l.name, figure: l.figure, unit: l.unit, facts: l.facts,
                   ...(l.inning && l.side ? { onPick: () => goInning(l.side!, l.inning!), hint: '看逐球' }
-                    : l.player ? { href: `/players?player=${encodeURIComponent(l.player)}${l.kind === 'pitch' ? '&tab=pitching' : ''}`, hint: '看球員' } : {}) }))} />
+                    : l.player && mayRead ? { href: `/players?player=${encodeURIComponent(l.player)}${l.kind === 'pitch' ? '&tab=pitching' : ''}`, hint: '看球員' } : {}) }))} />
             )}
             {tab === 'summary' && !intra && (
               <>
                 <Card title="獲勝機率走勢" subtitle={`${TEAM_NAME}每個打席後的獲勝機率。描述這場發生了什麼，不代表預測能力。`}
                   action={<Button variant="ghost" size="sm" icon={<Info />} aria-expanded={modelNote} onClick={() => setModelNote((v) => !v)}>模型說明</Button>}>
                   <div className="flex flex-col gap-3">
-                    <WinProbChart events={winEvents} rows={{ bat: pbpBat, pit: pbpPit }} teamName={TEAM_NAME} resultLabel={resultText(current.result)} live={live} onPick={pickEvent} />
+                    <WinProbChart events={winEvents} rows={{ bat: pbpBat, pit: pbpPit }} teamName={TEAM_NAME} resultLabel={resultText(current.result, id)} live={live} onPick={pickEvent} />
                     {winEvents.length > 0 && (
                       <div className="flex flex-col gap-0.5 text-[12px] text-muted">
                         {winNotes(win.coverage.trainGames, win.coverage.trainPas, winRulesText(win.rules), win.approxHalves.get(id) ?? 0, win.model.run.sample.halves).map((t) => <p key={t}>{t}</p>)}
@@ -530,7 +597,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
                 {pitCard}
                 {other && <>
                   <p className="text-[13px] font-semibold text-ink -mb-2">{names.opp}</p>
-                  <Card title="打擊" subtitle="點球員看個人檔案" flush><DataTable columns={boxBat} rows={other.bat} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
+                  <Card title="打擊" subtitle={tapNote} flush><DataTable columns={boxBat} rows={other.bat} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
                   <Card title="投球" subtitle="依上場順序" flush><DataTable columns={boxPit} rows={other.pit} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
                 </>}
                 <GameNotesCard sections={notes} />
@@ -544,7 +611,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
                 {pitCard}
                 {other ? <>
                   <p className="text-[13px] font-semibold text-ink -mb-2">{names.opp}</p>
-                  <Card title="打擊" subtitle="點球員看個人檔案" flush><DataTable columns={boxBat} rows={other.bat} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
+                  <Card title="打擊" subtitle={tapNote} flush><DataTable columns={boxBat} rows={other.bat} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
                   <Card title="投球" subtitle="依上場順序" flush><DataTable columns={boxPit} rows={other.pit} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
                 </> : oppCard}
                 {!other && oppPit.length > 0 && <Card title="對方投手" subtitle="依上場順序；沒填姓名的照左右投分開" flush><DataTable columns={boxOppPit} rows={oppPit} rowKey={(r) => r.key} dense /></Card>}

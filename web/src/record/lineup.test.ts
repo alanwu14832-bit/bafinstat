@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { autoOrder, emptyLineup, LINEUP_KEY, lineupCard, lineupIssues, lineupText, positionOf, readLineup, setDesignatedHitter, starters, toggleBench, toLineupSlots, withoutStarter, type Lineup } from './lineup'
-import type { Game } from '../data/types'
+import { autoOrder, emptyLineup, lastStarters, LINEUP_KEY, lineupCard, lineupIssues, lineupText, placeInOrder, positionFirst, positionOf, readLineup, setDesignatedHitter, starters, toggleBench, toLineupSlots, withoutStarter, type Lineup } from './lineup'
+import type { BattingPA, Game, PitchingPA } from '../data/types'
 import { gameLabel, scheduledGames } from '../data/schedule'
 
 const roster = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'].map((name) => ({ name }))
@@ -138,5 +138,60 @@ describe('lineup card (print)', () => {
     const card = lineupCard(autoOrder(full), numbered)
     expect(card.pitcher).toBeUndefined()
     expect(card.rows.map((r) => r.name)).toContain('壬')
+  })
+})
+
+describe('陣容不留洞 (2026-12-22)', () => {
+  it('a player who already bats elsewhere changes places, so nobody drops out', () => {
+    const l = autoOrder(full)
+    const [a, b] = l.order
+    const swapped = placeInOrder(l, 0, b)
+    expect(swapped.order.slice(0, 2)).toEqual([b, a])
+    expect(lineupIssues(swapped, roster)).toEqual([])
+    // someone new takes the slot, and an emptied slot stays empty
+    expect(placeInOrder(l, 0, '癸').order[0]).toBe('癸')
+    expect(placeInOrder(l, 2, '').order.filter(Boolean)).toHaveLength(8)
+    // into an empty slot: his old one is left free
+    expect(placeInOrder({ ...l, order: ['', ...l.order.slice(1)] }, 0, b).order.slice(0, 2)).toEqual([b, ''])
+  })
+
+  it('an empty slot and a starter who bats nowhere are problems; the pitcher under a DH is not', () => {
+    const l = autoOrder(full)
+    const hole = lineupIssues({ ...l, order: l.order.map((n, i) => (i === 3 ? '' : n)) }, roster)
+    expect(hole).toEqual(['打序還沒排：第 4 棒', `${l.order[3]} 有守位但不在打序裡`])
+    expect(lineupIssues(full, roster)).toEqual(['打序還沒排'])
+    expect(lineupIssues(autoOrder({ ...full, dh: '癸' }), roster)).toEqual([])
+  })
+})
+
+describe('帶入上一場 and the dropdowns', () => {
+  const g = (id: string, date: string, more: Partial<Game> = {}): Game => ({ id, date, tournament: '大專盃', opponent: '台大', homeAway: '主', ...more })
+  const starters9 = ['甲', '乙', '丙', '戊', '丁', '己', '庚', '辛', '癸'].map((name, i) => ({ name, pos: ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'][i], order: i + 1 }))
+  const day = { starters: [...starters9, { name: '壬', pos: 'P' }], bench: [], reentry: false }
+
+  it('reads the newest game played, not a scheduled one, a practice or a 隊內賽', () => {
+    const intra = { team: '白', starters: [], bench: [] } as unknown as NonNullable<NonNullable<Game['dayRoster']>['intra']>
+    const games = [g('G1', '2026-10-01', { dayRoster: day }), g('G0', '2026-09-01', { dayRoster: { ...day, starters: [] } }), g('G2', '2026-10-05', { status: 'scheduled' }), g('PRACTICE-1', '2026-10-06', { dayRoster: day }), g('G3', '2026-10-04', { dayRoster: { ...day, intra } })]
+    const last = lastStarters({ games, batting: [], pitching: [] })!
+    expect(last.game.id).toBe('G1')
+    expect(last.order).toEqual(starters9.map((s) => s.name))
+    expect(last.field).toMatchObject({ C: '甲', P: '壬', RF: '辛' }); expect(last.dh).toBe('癸')
+    expect(lineupIssues({ ...emptyLineup(), field: last.field, dh: last.dh, order: last.order }, roster)).toEqual([])
+    expect(lastStarters({ games: [games[2]], batting: [], pitching: [] })).toBeNull()
+  })
+
+  it('an imported game without saved starters is read from its rows: the first batter of each slot', () => {
+    const batting = [...starters9, { name: '代打', pos: 'PH', order: 1 }].map((s) => ({ gameId: 'G1', inning: 1, batter: s.name, pos: s.pos, order: s.order })) as unknown as BattingPA[]
+    const pitching = [{ gameId: 'G1', pitcher: '壬' }, { gameId: 'G1', pitcher: '子' }] as unknown as PitchingPA[]
+    const last = lastStarters({ games: [g('G1', '2026-10-01')], batting, pitching })!
+    expect(last.order[0]).toBe('甲'); expect(last.field.P).toBe('壬'); expect(last.dh).toBe('癸')
+  })
+
+  it('a position lists its own players first, then 內野／外野, then the rest in the order given', () => {
+    const r = [{ name: '投', primaryPos: 'P' }, { name: '外', primaryPos: 'OF' }, { name: '內', primaryPos: 'IF' }, { name: '游二', primaryPos: '2B', secondaryPos: 'SS' }, { name: '游', primaryPos: 'SS' }, { name: '沒填' }]
+    const names = r.map((p) => p.name)
+    expect(positionFirst(names, r, 'SS')).toEqual(['游', '游二', '內', '投', '外', '沒填'])
+    expect(positionFirst(names, r, 'CF')).toEqual(['外', '投', '內', '游二', '游', '沒填'])
+    expect(positionFirst(names, r, 'P')[0]).toBe('投')
   })
 })

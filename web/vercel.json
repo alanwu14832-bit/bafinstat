@@ -10,7 +10,20 @@
       "main": true
     }
   },
+  "functions": {
+    "api/share.js": { "regions": ["hnd1"], "maxDuration": 10 }
+  },
   "rewrites": [
+    {
+      "source": "/games/:game",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(facebookexternalhit|Facebot|line-poker|Twitterbot|TelegramBot|WhatsApp|Discordbot|Slackbot|LinkedInBot).*" }],
+      "destination": "/api/share?game=:game"
+    },
+    {
+      "source": "/games",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(facebookexternalhit|Facebot|line-poker|Twitterbot|TelegramBot|WhatsApp|Discordbot|Slackbot|LinkedInBot).*" }],
+      "destination": "/api/share"
+    },
     {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"

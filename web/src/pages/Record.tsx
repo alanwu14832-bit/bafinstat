@@ -15,8 +15,12 @@ import { CloudPanel } from '../components/ui/CloudPanel'
 import { BattingPlayByPlay, PitchingPlayByPlay, PitchPlays } from '../components/ui/PlayByPlay'
 import { Toast, type ToastData } from '../components/ui/Toast'
 import { dropCloudCache, useDataStore } from '../store/data'
-import { deleteCloudDraft, fetchCloudGame, listCloudDrafts, saveCloudDraft, type CloudDraft } from '../data/supabase'
-import { mergeOutsideEdits, type CloudGame } from '../record/outsideEdits'
+import { deleteCloudDraft, fetchCloudGame, fetchDraftHead, listCloudDrafts, saveCloudDraft, type CloudDraft, type DraftHead } from '../data/supabase'
+import { deviceTag, keepBase, keptBase, rereadSeen, seenAt, setSeen, takenOver, type CloudRows } from '../record/oneDevice'
+import { errorText, isOffline, NO_NETWORK } from '../lib/errorText'
+import { useKeepAwake } from '../hooks/useKeepAwake'
+import { asWritten, cameFrom, mergeOutsideEdits, type CloudGame } from '../record/outsideEdits'
+import { normalizeGameEdit, type GameEdit } from '../data/edit'
 import { endMessage, pushNews, type PushSeen } from '../record/pushEvents'
 import { sendPush } from '../lib/push'
 import { useFilterOptions } from '../hooks/useStats'
@@ -41,7 +45,7 @@ import { FIELD_POSITIONS, resultErrorPos, UNKNOWN_FIELDER } from '../data/errors
 import { ErrorFielderPicker } from '../components/ui/ErrorFielderPicker'
 import { cx } from '../lib/format'
 import { setSpeed, setSpeedOn, speedAsked, canSwitchHomeAway, switchHomeAway,
-  addError, addExtra, addPitch, balk, beyondDefault, BIP_RESULTS, missingBattedBall, missingBattedBallText, removeError, thirdOutRule, walkOffRunner, baseOutsFirst, courtesyRunner, liveBall, NO_BIP_OUT, OUT_HOW_LABEL, refreshPlan, outAtAsked, changePitcher, commitPA, count, defaultOutAt, defaultPlan, defaultRbi, liveSplit, endHalf, impliedResult, newGame, nextGameId, offense, planProblems, planWarnings, runnerEvent, wildPitch, score, setOppOrder, reentryMode, setReentryMode, setSlot, subCandidates, substitute, toGameEdit, toggleEarned, undoPitch,
+  addError, addExtra, addPitch, balk, beyondDefault, BIP_RESULTS, missingBattedBall, missingBattedBallText, removeError, thirdOutRule, walkOffRunner, baseOutsFirst, courtesyRunner, liveBall, NO_BIP_OUT, OUT_HOW_LABEL, refreshPlan, outAtAsked, changePitcher, commitPA, count, defaultOutAt, defaultPlan, defaultRbi, liveSplit, endHalf, impliedResult, newGame, nextGameId, renumbered, offense, planProblems, planWarnings, runnerEvent, wildPitch, score, setOppOrder, reentryMode, setReentryMode, setSlot, subCandidates, substitute, toGameEdit, toggleEarned, undoPitch,
   addOppError, removeOppError, pinchHitOpp, oppPitchCount,
   correctOppPitcher, fieldersNow, finishTimes, oppBatterOf, oppStintStart, pinchRunOpp, reliefPitchers, setOppLineup, setOppNames, setOppPitcher, stampTimes,
   answerOppHand, needsOppBats, needsOppHand, oppBatsNow, setOppBats,
@@ -55,7 +59,7 @@ import { earnedAll } from '../record/earned'
 import { sideText } from '../data/intrasquad'
 import { LiveBar, PracticeTag, RunnerSheet, SubSheet } from '../record/LiveParts'
 
-import { DRAFT_KEY, PRACTICE_KEY, readDraft, writeDraft } from '../record/draft'
+import { DRAFT_KEY, PRACTICE_KEY, readDraft, readOpenPlay, writeDraft, writeOpenPlay } from '../record/draft'
 import { liveGameEnded } from '../hooks/useLiveGames'
 import { forgetLiveGame } from '../data/liveGames'
 import { earlierPAs } from '../record/history'
@@ -442,23 +446,21 @@ function RegistrationHint({ reg, everyone, onToggle, className }: { reg: Registr
 /* ------------------------------------------------------------------ live */
 /** Saving while recording: every play goes to the cloud by itself, so there is only a status line — and a button when
  *  that is not running (no cloud: save into this site) or the last automatic save failed (retry). */
-/** A progress that would replace more plate appearances than it has (see RecordPage's sync). */
-interface StaleDraft { gameId: string; draftPAs: number; cloudPAs: number }
 /**
- * May this progress write its game's rows? 'wait' while the cloud's games are loading; a StaleDraft when the cloud has
- * more plate appearances of this game than the progress (writing would delete them); null when it may.
+ * A progress that must not be written as it is (see RecordPage's sync): `more` = the cloud has more plate appearances of
+ * the game than it; `other` = another device went on with the game (`head`: who wrote last, and when); `ended` = another
+ * device finished it, or threw its progress away.
  */
-export function staleAgainstCloud(s: RecordState, store: { base: { batting: { gameId: string }[]; pitching: { gameId: string }[] }; cloud: { configured: boolean; status: string } }): StaleDraft | 'wait' | null {
-  if (!store.cloud.configured) return null
-  if (store.cloud.status !== 'ready') return 'wait'
-  const id = s.game.id
-  const cloudPAs = store.base.batting.filter((p) => p.gameId === id).length + store.base.pitching.filter((p) => p.gameId === id).length
-  const draftPAs = s.batting.length + s.pitching.length
-  return cloudPAs > draftPAs ? { gameId: id, draftPAs, cloudPAs } : null
+interface StaleDraft {
+  gameId: string; draftPAs: number; cloudPAs: number; why: 'more' | 'other' | 'ended'; head?: DraftHead | null
+  /** this device has written nothing of that game: it may be another one with the same number */
+  fresh?: boolean
+  /** `more`, and the progress in the cloud is this device's own: they were put in with 修改資料 while it was recording */
+  own?: boolean
 }
 
 /** tone: ok = in the cloud (or saved on this device), pending = a change not synced yet, failed = not saved */
-interface SaveState { tone: 'ok' | 'pending' | 'failed'; status: string; button: string | null; saving: boolean; onSave: () => void }
+interface SaveState { tone: 'ok' | 'pending' | 'failed'; /** the scoreboard bar's word for a save that did not go through */ unsaved?: string; status: string; button: string | null; saving: boolean; onSave: () => void }
 
 function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, onToggleFocus, large, onToggleLarge, oppHandOn, oppBatsOn = false, practice = false }: { state: RecordState; apply: (fn: (s: RecordState) => RecordState) => void; undo: () => void; canUndo: boolean; onFinish: () => void; onAbandon: () => void; save: SaveState; focus: boolean; onToggleFocus: () => void; large: boolean; onToggleLarge: () => void; /** the cloud has the 對方投手 columns (or there is no cloud) */ oppHandOn: boolean; /** the cloud has pitching_pa.opp_bats (2026-10-16), or there is no cloud */ oppBatsOn?: boolean; /** 練習紀錄 */ practice?: boolean }) {
   const base = useDataStore((s) => s.base)
@@ -498,13 +500,16 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   // 保留比賽: nothing is recorded until 恢復比賽
   const held = !!state.suspended
   const c = count(state.pitches)
-  const [plan, setPlan] = useState<PAPlan | null>(null)
+  // (the play being filled in when this page was last closed on this device: it goes on from there)
+  const playKey = practice ? PRACTICE_KEY : DRAFT_KEY
+  const [kept] = useState(() => readOpenPlay(state, playKey))
+  const [plan, setPlan] = useState<PAPlan | null>(kept?.plan ?? null)
   // 先點擊球 (record/infer): after 擊進場內, where the ball went, the special calls and where the batter ended; `auto` is
   // set while the open result is the one worked out from them (the runners then pick it again: 雙殺, 野選, 犧飛…)
-  const [ball, setBall] = useState<BallFacts>({})
-  const [auto, setAuto] = useState<string | null>(null)
+  const [ball, setBall] = useState<BallFacts>(kept?.ball ?? {})
+  const [auto, setAuto] = useState<string | null>(kept?.auto ?? null)
   const [ballAsk, setBallAsk] = useState<string | null>(null)
-  const [rbiTouched, setRbiTouched] = useState(false)
+  const [rbiTouched, setRbiTouched] = useState(kept?.rbiTouched ?? false)
   const [runnerOpen, setRunnerOpen] = useState(false)
   const [runnerPick, setRunnerPick] = useState<number | null>(null)
   const [tool, setTool] = useState<'none' | 'pitcher' | 'lineup'>('none')
@@ -536,7 +541,13 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   const [logTab, setLogTab] = useState<'bat' | 'pit'>(side === 'us' ? 'bat' : 'pit')
   // (each half-inning change switches it: 打擊 while we bat, 投球 while we field; the recorder can still pick the other)
   useEffect(() => { setLogTab(side === 'us' ? 'bat' : 'pit') }, [side])
-  useEffect(() => { setLogTab(side === 'us' ? 'bat' : 'pit'); setPlan(null); setRunnerOpen(false); setErrOpen(false); setPhOpen(false); if (hasPlay) toBatter() }, [side, state.inning]) // eslint-disable-line react-hooks/exhaustive-deps
+  const halfNow = `${side}:${state.inning}`
+  const halfWas = useRef(kept ? halfNow : '')
+  useEffect(() => {
+    if (halfWas.current === halfNow) return
+    halfWas.current = halfNow
+    setPlan(null); setRunnerOpen(false); setErrOpen(false); setPhOpen(false); if (hasPlay) toBatter()
+  }, [halfNow]) // eslint-disable-line react-hooks/exhaustive-deps
   const hasPlay = state.batting.length > 0 || state.pitching.length > 0
   // 左右開弓: their batter's side was carried over from his last time up, against a pitcher of ours who threw with the
   // other hand — worth a look before the first pitch
@@ -558,18 +569,19 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   const [speedAt, setSpeedAt] = useState<number | null>(null)
   const rosterAll = useDataStore((st) => st.base.roster)
   const editNames = useMemo(() => [...new Set([...state.lineup.map((l) => l.name), ...rosterAll.map((r) => r.name)].filter(Boolean))], [state.lineup, rosterAll])
-  // the plate appearance just sent: 復原 right after it brings its confirm panel back, filled in (fix one thing, send again)
-  const sent = useRef<PAPlan | null>(null)
+  // the plate appearance just sent: 復原 right after it brings its confirm panel back, filled in (fix one thing, send
+  // again) — and one more 復原 takes back the pitch that opened it, which closes it (`from`, see planFrom)
+  const sent = useRef<{ plan: PAPlan; from: 'implied' | 'ip' | 'pick' | null } | null>(null)
   const undoStep = () => {
     const back = sent.current
     sent.current = null
     undo()
-    if (back) { setPlan(back); setRbiTouched(true); planFrom.current = 'pick' }
+    if (back) { setPlan(back.plan); setRbiTouched(true); planFrom.current = back.from }
   }
   const act = (fn: (s: RecordState) => RecordState, sentPlan?: PAPlan) => {
     const next = fn(state)
     apply(() => next)
-    sent.current = sentPlan ?? null
+    sent.current = sentPlan ? { plan: sentPlan, from: planFrom.current } : null
     const text = describeChange(state, next)
     if (text) setToast({ id: Date.now(), text, action: { label: '復原', onClick: () => { undoStep(); setToast({ id: Date.now() + 1, text: sentPlan ? '已復原：可以修改後再送出' : '已復原上一步' }) } } })
   }
@@ -577,7 +589,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   const implied = impliedResult(state.pitches)
   // where the open result came from: ball four / strike three ('implied'), the 擊進場內 chips ('ip'), or a tap ('pick');
   // taking that pitch back (刪最後一球, 復原) closes the result again
-  const planFrom = useRef<'implied' | 'ip' | 'pick' | null>(null)
+  const planFrom = useRef<'implied' | 'ip' | 'pick' | null>(kept?.from ?? null)
   useEffect(() => { if (implied && !plan) { choose(implied); planFrom.current = 'implied' } /* eslint-disable-line react-hooks/exhaustive-deps */ }, [implied])
 
   const params = useDataStore((st) => st.params)
@@ -703,6 +715,10 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
     return rbiTouched ? next : { ...next, rbi: defaultRbi(next) }
   })
   const inPlay = state.pitches[state.pitches.length - 1] === 'IP'
+  const openPlay = !!plan || Object.values(ball).some((v) => v !== undefined)
+  useEffect(() => {
+    writeOpenPlay(openPlay && state.updatedAt ? { id: state.game.id, at: state.updatedAt, plan, rbiTouched, auto, ball, from: planFrom.current } : null, playKey)
+  }, [openPlay, plan, rbiTouched, auto, ball, state.game.id, state.updatedAt, playKey])
   useEffect(() => { if (!inPlay) { setBall({}); setBallAsk(null) } }, [inPlay])
   const problems = plan ? planProblems(state, plan) : []
   // the pitch that opened the result is gone: close it (the count no longer ends the plate appearance)
@@ -723,6 +739,10 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
   const resultsRef = useRef<HTMLDivElement>(null)
   const jump = useRef(false)
   const toResults = () => { jump.current = true }
+  // when the opponent batter's side was last picked: the pitch buttons take that place on the screen, and the second tap
+  // of a double tap went in as a pitch (2026-12-22); a real tap only (`detail`), never the keyboard. By the events' own
+  // times (when the finger came down), not when the page got round to them: a busy iPad draws the pad later than that
+  const sideAt = useRef(-Infinity)
   // after 送出 (and at a new half): back up to who is up next — his 左打／右打 and the pitch buttons — not left where 送出 was
   const upRef = useRef<HTMLDivElement>(null)
   const toBatter = () => requestAnimationFrame(() => upRef.current?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
@@ -912,7 +932,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
           <Link to="/record" className="inline-flex items-center min-h-9 pointer-fine:min-h-7 text-ink-2 hover:text-ink underline underline-offset-2">回到正式紀錄</Link>
         </div>
       )}
-      <LiveBar state={state} us={sc.us} opp={sc.opp} balls={c.balls} strikes={c.strikes} side={side} who={who} onRunners={() => openRunners()} onUndo={undoStep} canUndo={canUndo} focus={focus} practice={practice} />
+      <LiveBar state={state} us={sc.us} opp={sc.opp} balls={c.balls} strikes={c.strikes} side={side} who={who} onRunners={() => openRunners()} onUndo={undoStep} canUndo={canUndo} focus={focus} practice={practice} unsaved={save.unsaved} />
       <div className="record-zoom grid grid-cols-1 xl:grid-cols-12 [@media_(orientation:landscape)_and_(max-height:520px)]:grid-cols-12 gap-4 md:gap-5 items-start">
         <div className="xl:col-span-8 [@media_(orientation:landscape)_and_(max-height:520px)]:col-span-8 flex flex-col gap-4 min-w-0">
           <div ref={upRef} aria-hidden className="scroll-mt-[196px] sm:scroll-mt-[150px]" />
@@ -1005,12 +1025,14 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
                 <div role="group" aria-label="對方打者左打或右打" className="rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--accent)_55%,transparent)] bg-accent-soft p-3 flex flex-col gap-2">
                   <p role="status" className="text-[16px] font-semibold text-ink">{t(`對方第 ${state.oppOrder} 棒`)}{oppName ? ` ${oppName}` : ''}：左打還是右打？</p>
                   <div className="grid grid-cols-2 gap-2">
-                    {(['L', 'R'] as const).map((b) => <button key={b} type="button" onClick={() => apply((s) => setOppBats(s, b))} className="press h-14 rounded-[var(--radius-sm)] bg-ink text-bg text-[17px] font-semibold cursor-pointer hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--bg))]">{OPP_BATS_LABEL[b]}</button>)}
+                    {(['L', 'R'] as const).map((b) => <button key={b} type="button" onClick={(e) => { sideAt.current = e.timeStamp; apply((s) => setOppBats(s, b)) }} className="press h-14 rounded-[var(--radius-sm)] bg-ink text-bg text-[17px] font-semibold cursor-pointer hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--bg))]">{OPP_BATS_LABEL[b]}</button>)}
                   </div>
                   <span className="text-[12px] text-ink-2">先選對方打者左打或右打才能記投球；左右開弓就選他這次站的那邊</span>
                 </div>
               ) : waitFor && !due ? <p role="status" className="text-[13px] font-medium text-ink">{waitFor}{askOppHand ? '（看不出來就按「不知道」）' : '（左右開弓就選他這次站的那邊）'}</p> : null}
+              <div onClickCapture={(e) => { if (e.detail > 0 && e.timeStamp - sideAt.current < 450) e.stopPropagation() }}>
               <PitchPad onPitch={(code) => { if (inPlay || waitFor || holdOver || held) return; apply((s) => addPitch(s, code)); if (speedAsked(state)) setSpeedAt(state.pitches.length); if (code === 'IP') toResults() }} disabled={!!plan || inPlay || due || !!waitFor || holdOver || held} twoStrikes={c.strikes === 2} />
+              </div>
             </div>
 
             {/* between pitches: runners, wild pitches, our errors */}
@@ -1156,12 +1178,16 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
                       {runCalls.filter((c) => !c.earned && c.why && !c.byHand).map((c) => <span key={c.key} className="text-[11px] text-muted">{c.name} 非自責：{c.why}</span>)}
                     </div>
                   )}
-                  {/* phones: the summary and 送出 stay at the bottom of the screen while the details are filled in */}
-                  <div className="ml-auto max-sm:w-full flex flex-col items-end gap-1 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-3 max-sm:px-3 max-sm:py-2 max-sm:bg-surface max-sm:border-t max-sm:border-border max-sm:items-stretch">
-                    <p className="text-[12px] text-ink-2 truncate max-sm:text-left" aria-live="polite">{planSummary}</p>
-                    <Button variant="primary" size="lg" onClick={confirm} disabled={problems.length > 0 || needBall || needErrBy} aria-describedby={needBall || needErrBy ? 'pa-missing' : undefined} className="max-sm:w-full">{willEnd ? '送出並結束半局' : '送出這個打席'}</Button>
+                </div>
+                {/* the summary and 送出 stay in reach at the bottom of the screen while the details are filled in (2026-12-22: they
+                    sat inside the row above, which let them stick to nothing — on a phone, an iPad on its side or under
+                    大字 the button was a scroll away on every plate appearance) */}
+                <div className="sticky bottom-0 z-10 -mx-3 md:-mx-4 -mb-3 md:-mb-4 px-3 md:px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] rounded-b-[var(--radius-sm)] bg-surface border-t border-border flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4">
+                  <div className="min-w-0 sm:flex-1">
+                    <p className="text-[12px] text-ink-2 truncate" aria-live="polite">{planSummary}</p>
                     {(needBall || needErrBy) && <span id="pa-missing" className="text-[12px] font-medium text-ink-2 flex flex-col">{[missingBattedBallText(missingBall), needErrBy ? '還沒點誰失誤' : ''].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</span>}
                   </div>
+                  <Button variant="primary" size="lg" onClick={confirm} disabled={problems.length > 0 || needBall || needErrBy} aria-describedby={needBall || needErrBy ? 'pa-missing' : undefined} className="max-sm:w-full sm:shrink-0">{willEnd ? '送出並結束半局' : '送出這個打席'}</Button>
                 </div>
               </div>
             )}
@@ -1185,7 +1211,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
             <ul className="divide-y divide-[var(--border)]">
               {state.lineup.map((l, i) => (
                 <li key={i}>
-                  <button type="button" onClick={() => apply((s) => setSlot(s, i))} className={cx('w-full flex items-center gap-3 px-4 py-2 text-left cursor-pointer', i === state.slot && side === 'us' ? 'bg-surface-2' : 'hover:bg-surface-2/60')}>
+                  <button type="button" onClick={() => { if (i !== state.slot) act((s) => setSlot(s, i)) }} className={cx('w-full flex items-center gap-3 px-4 py-2 text-left cursor-pointer', i === state.slot && side === 'us' ? 'bg-surface-2' : 'hover:bg-surface-2/60')}>
                     <PlateBadge size={28} active={i === state.slot}>{i + 1}</PlateBadge>
                     <span className="text-[13px] font-medium text-ink flex-1 truncate">{l.name}</span>
                     {/* while we field, the position each one stands at now (an error there is his) */}
@@ -1196,7 +1222,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
             </ul>
             <div className="px-4 py-2.5 border-t border-border text-[12px] text-ink-2 flex items-center justify-between">
               <span>投手 <span className="font-medium text-ink">{state.pitcher}</span></span>
-              {side === 'opp' && <button type="button" onClick={() => apply((s) => setOppOrder(s, s.oppOrder + 1))} className="h-9 pointer-fine:h-7 underline underline-offset-2 hover:text-ink cursor-pointer">跳過對方這棒</button>}
+              {side === 'opp' && <button type="button" onClick={() => act((s) => setOppOrder(s, s.oppOrder + 1))} className="h-9 pointer-fine:h-7 underline underline-offset-2 hover:text-ink cursor-pointer">跳過對方這棒</button>}
             </div>
           </Card>
           {other && (
@@ -1364,8 +1390,79 @@ function DestRow({ label, value, onChange, min, batter, extra, mistake, outAt }:
   )
 }
 
+/**
+ * The recorder decides which progress goes on: this device's is behind the cloud's, another device went on with the game,
+ * or finished it there. Nothing syncs from here until one is picked, and nothing is lost meanwhile.
+ */
+function StaleCard({ stale, state, played, onTakeOver, onDrop, onReplace, onApart }: { stale: StaleDraft; state: RecordState; /** the cloud has plate appearances of the game */ played: boolean; onTakeOver: () => void; onDrop: () => void; onReplace: () => void; /** it is another game: keep both */ onApart: () => void }) {
+  const { why, head } = stale
+  const when = (v: string) => new Date(v).toLocaleString('zh-TW')
+  const here = <>這台裝置的進度：第 <span className="tnum">{state.inning}</span> 局{state.half === 'top' ? '上' : '下'}、<span className="tnum">{stale.draftPAs}</span> 個打席{state.updatedAt ? `，最後修改 ${when(state.updatedAt)}` : ''}。</>
+  const what = why === 'more' ? `確定用這台的 ${stale.draftPAs} 個打席取代雲端的 ${stale.cloudPAs} 個打席？雲端多出來的紀錄會不見。`
+    : `確定用這台的進度（${stale.draftPAs} 個打席）繼續？${why === 'other' ? '另一台裝置之後記的會不見。' : stale.cloudPAs ? `雲端已經結束的那場（${stale.cloudPAs} 個打席、勝敗投、結束時間）會被換掉。` : ''}`
+  const replace = <Button variant="outline" size="sm" onClick={() => { if (window.confirm(what)) onReplace() }}>{why === 'ended' || stale.own ? '用這台繼續記' : '用這台的進度取代雲端'}</Button>
+  // (a second game of the day started on a device that had not heard of the first: the same number, two games)
+  const apart = stale.fresh && stale.cloudPAs > 0 && <Button variant="outline" size="sm" onClick={onApart}>這是另一場，兩場都留</Button>
+  if (why === 'other') return (
+    <Card title="另一台裝置接著記了這場" subtitle={`${state.game.date} vs ${state.game.opponent}`}>
+      <div className="flex flex-col gap-3 text-[13px] text-ink-2 leading-relaxed">
+        <p>雲端的進度是另一台裝置{head?.by ? `（${head.by}）` : ''}存的{head ? <>，最後更新 <span className="font-medium text-ink tnum">{when(head.at)}</span></> : null}。同一場比賽一次只能用一台裝置記：這台先停下來，不會蓋掉那一份。</p>
+        <p>{here}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" size="sm" icon={<CloudDownload />} onClick={onTakeOver}>接續另一台的紀錄</Button>
+          {apart}
+          {replace}
+          <Button variant="ghost" size="sm" onClick={onDrop}>不在這台記了</Button>
+        </div>
+      </div>
+    </Card>
+  )
+  if (why === 'ended') return (
+    <Card title="這場已經在另一台裝置結束" subtitle={`${state.game.date} vs ${state.game.opponent}`}>
+      <div className="flex flex-col gap-3 text-[13px] text-ink-2 leading-relaxed">
+        <p>雲端已經沒有這場進行中的紀錄：另一台裝置按了「結束比賽」，或放棄、刪掉了進度。這台先停下來，不會把比賽改回進行中。</p>
+        <p>{here}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" size="sm" onClick={onDrop}>不在這台記了</Button>
+          {played && <Button variant="outline" size="sm" to={`/games?game=${encodeURIComponent(state.game.id)}`}>看這場的成績</Button>}
+          {apart}
+          {replace}
+        </div>
+      </div>
+    </Card>
+  )
+  if (stale.own) return (
+    <Card title={`雲端比這台多 ${stale.cloudPAs - stale.draftPAs} 個打席`} subtitle={`${state.game.date} vs ${state.game.opponent}`}>
+      <div className="flex flex-col gap-3 text-[13px] text-ink-2 leading-relaxed">
+        <p>多的可能是在「修改資料」加的。比賽中沒辦法收進這台：先用這台繼續記，比賽結束後再到「修改資料」補一次。</p>
+        <p>{here}</p>
+        <div className="flex flex-wrap gap-2">
+          {replace}
+          <Button variant="outline" size="sm" to={`/games?game=${encodeURIComponent(state.game.id)}`}>看雲端的這場</Button>
+          <Button variant="ghost" size="sm" onClick={onDrop}>不在這台記了</Button>
+        </div>
+      </div>
+    </Card>
+  )
+  return (
+    <Card title="這份紀錄進度比雲端舊" subtitle={`${state.game.date} vs ${state.game.opponent}`}>
+      <div className="flex flex-col gap-3 text-[13px] text-ink-2 leading-relaxed">
+        <p>這台裝置留著這場的一份紀錄進度（<span className="tnum">{stale.draftPAs}</span> 個打席{state.updatedAt ? `，最後修改 ${when(state.updatedAt)}` : ''}），但雲端這場已經有 <span className="font-medium text-ink tnum">{stale.cloudPAs}</span> 個打席。為了不蓋掉雲端的紀錄，這份進度沒有同步。</p>
+        <p>通常是以前開始記、後來沒記完的舊進度：選「丟掉這份舊進度」就好，雲端的紀錄不受影響。</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" size="sm" onClick={onDrop}>丟掉這份舊進度</Button>
+          {head && <Button variant="outline" size="sm" icon={<CloudDownload />} onClick={onTakeOver}>接續雲端的進度</Button>}
+          {apart}
+          {replace}
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 /* ------------------------------------------------------------------ page */
 const LARGE_KEY = 'bafin.record.large'
+const SAVE_FAILED = '自動儲存失敗'
 const OPP_NAMES_KEY = 'bafin.record.oppNames'
 /** 結束比賽: decisions, 中繼, and the times captured when the dialog opened (the recorder may change them). */
 interface FinishForm { w: string; l: string; sv: string; holds: string[]; start: string; end: string; live: boolean }
@@ -1397,9 +1494,12 @@ function RecordScreen({ practice }: { practice: boolean }) {
   const [realDraft] = useState(() => (practice ? readDraft(DRAFT_KEY) : null))
   const [history, setHistory] = useState<RecordState[]>([])
   const [finish, setFinish] = useState<FinishForm | null>(null)
+  const [finishing, setFinishing] = useState(false)
+  const [finishError, setFinishError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [autoSaved, setAutoSaved] = useState<string | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
+  // why the last automatic save did not go through (null: it did)
+  const [saveFailed, setSaveFailed] = useState<string | null>(null)
   // focus mode: the live sheet fills the screen (real fullscreen where the browser allows it; iPhones just get the overlay)
   const [focus, setFocus] = useState(false)
   const toggleFocus = () => {
@@ -1426,7 +1526,7 @@ function RecordScreen({ practice }: { practice: boolean }) {
   const [localOk, setLocalOk] = useState(true)
   useEffect(() => {
     let ok = writeDraft(state, draftKey)
-    if (!ok && cloud.configured && !practice) { dropCloudCache(); ok = writeDraft(state, draftKey) }
+    if (!ok && cloud.configured && !practice) { keepBase(null); dropCloudCache(); ok = writeDraft(state, draftKey) }
     setLocalOk(ok)
   }, [state, cloud.configured, draftKey, practice])
   // 2) in cloud mode every change is pushed a moment later: the progress (record_drafts: other devices and the 即時比分
@@ -1434,9 +1534,13 @@ function RecordScreen({ practice }: { practice: boolean }) {
   const latest = useRef(state)
   latest.current = state
   const rowsSaved = useRef('')
-  // the game as the cloud had it right after this device's last save: what another device changed since is taken in
-  // before the next save (record/outsideEdits), so a 球速 typed in 修改資料 on a second device is not written over
-  const cloudAfter = useRef<{ id: string; game: CloudGame } | null>(null)
+  // what this device knows of the cloud's rows (record/oneDevice): what another device changed since is taken in before
+  // the next save (record/outsideEdits), so a 球速 typed in 修改資料 on a second device is not written over — and what
+  // this one sent itself is never taken for such a change, also when the answer to it got lost
+  const cloudRows = useRef<CloudRows | null>(null)
+  const setCloudRows = (id: string | null, known: CloudGame | null = null, lost: CloudGame | null = null) => { cloudRows.current = id && (known || lost) ? { id, known, lost } : null; keepBase(cloudRows.current) }
+  const knownRows = (id: string) => (cloudRows.current?.id === id ? cloudRows.current : null)
+  const rowsOf = (edit: GameEdit): CloudGame => { const { games, batting, pitching } = normalizeGameEdit(useDataStore.getState().base.roster, edit).fragment; return { game: games[0], batting, pitching } }
   const syncing = useRef<Promise<boolean> | null>(null)
   const again = useRef(false)
   const [synced, setSynced] = useState<string | null>(null)   // updatedAt of the last state fully in the cloud
@@ -1451,12 +1555,91 @@ function RecordScreen({ practice }: { practice: boolean }) {
   }, [synced, practice, cloud.configured])
   // A progress this page has not written yet (left on this device, or a cloud draft) never replaces a game the cloud
   // has more plate appearances of: an old practice left on a phone wiped the 9/28 game that way (2026-10-08).
-  // Checked once per game; the recorder then decides (stale), and nothing syncs meanwhile.
+  // Nor does one that another device has gone on from (record/oneDevice, 2026-12-22): that is looked up in the cloud
+  // before each save of the rows, and the progress itself only replaces the copy this device wrote last. The recorder
+  // then decides (stale), and nothing syncs meanwhile.
   const trustedFor = useRef<string | null>(null)
   const [stale, setStale] = useState<StaleDraft | null>(null)
+  // 「用這台的進度取代雲端」: the next save goes through, whatever the cloud holds
+  const overrule = useRef(false)
+  /** what this page knows of the cloud's copy, forgotten: another game starts, or this one's progress was replaced (a
+   *  save still under way then belongs to the progress before it: `round`) */
+  const round = useRef(0)
+  const forgetCloud = () => { round.current++; trustedFor.current = null; rowsSaved.current = ''; setCloudRows(null); overrule.current = false; setStale(null) }
+  /** what to do with the cloud's copy, asked in the cloud. `another`: under this number it holds a game against someone
+   *  else (two games of a day, started on devices that had not heard of each other). While one is being recorded there
+   *  the recorder is asked: the opponent's name may only have been put right on that device, and this one's old progress
+   *  would count every plate appearance twice (2026-12-23) */
+  interface CloudAnswer { stale: StaleDraft | null; another: boolean; head: DraftHead | null | undefined; now: CloudGame | null }
+  /** May this device write the game as it stands here? The cloud's rows too when `rows` (they are about to be written).
+   *  A read that gets no answer throws: nothing is written on a check that never came back (2026-12-22), the save goes
+   *  again later. */
+  const askCloud = async (s: RecordState, rows: boolean): Promise<CloudAnswer> => {
+    const id = s.game.id
+    const whose = (h: DraftHead | null | undefined) => (h === undefined ? null : takenOver(h, { device: deviceTag(), seen: seenAt(id), stateAt: s.updatedAt ?? null }))
+    let [head, read] = await Promise.all([fetchDraftHead(id), rows ? fetchCloudGame(id) : null])
+    let took = whose(head)
+    // (finished elsewhere: its rows too, so the question can name what would go)
+    const now = read ?? (took === 'ended' ? await fetchCloudGame(id) : null)
+    const draftPAs = s.batting.length + s.pitching.length
+    const cloudPAs = now ? now.batting.length + now.pitching.length : 0
+    const was = knownRows(id)
+    const fresh = !seenAt(id) && !was
+    const there = now?.game
+    const another = fresh && cloudPAs > 0 && !!there && !head && (there.opponent !== s.game.opponent || there.tournament !== s.game.tournament)
+    // (a progress from before this check, of a game finished on another device since: the page must not put it back)
+    const over = fresh && head === null && cloudPAs > 0 && !!(there?.winningPitcher || there?.losingPitcher || there?.endTime)
+    // (a save whose answer got lost on the way is still this device's own)
+    const ours = Math.max(draftPAs, ...[was?.known, was?.lost].map((g) => (g ? g.batting.length + g.pitching.length : 0)))
+    const more = !took && !over && cloudPAs > ours
+    if (more && head && !fresh) {
+      // more rows, and the progress there still this device's own: put in with 修改資料 — or another device is just
+      // taking the game over (it writes the rows first, its progress right after): a moment later that is known
+      await new Promise((r) => window.setTimeout(r, 3000))
+      head = await fetchDraftHead(id)
+      took = whose(head)
+    }
+    const why = took ?? (over ? 'ended' : more ? 'more' : null)
+    return { stale: why ? { gameId: id, draftPAs, cloudPAs, why, head, fresh, own: why === 'more' && !!head && !fresh } : null, another, head, now }
+  }
+  // the numbers other games of the day turned out to have (this device's own list of games may be an old one)
+  const numbersTaken = useRef(new Set<string>())
+  /** this game gets the day's next free number, here and in the steps 復原 goes back to */
+  const giveNumber = (s: RecordState, there?: Game): RecordState => {
+    numbersTaken.current.add(s.game.id)
+    const id = nextGameId(s.game.date, [...useDataStore.getState().base.games.map((g) => g.id), ...numbersTaken.current])
+    const next = renumbered(s, id)
+    latest.current = next
+    forgetCloud()
+    setState((x) => (x ? renumbered(x, id) : x)); setHistory((h) => h.map((x) => renumbered(x, id)))
+    setMsg(`${s.game.id} 已經是另一場${there?.opponent ? `（vs ${there.opponent}）` : ''}，這場改用 ${id}，兩場都會留著。`)
+    return next
+  }
+  const savedNow = (at: string | null) => { setSaveFailed(null); setSynced(at); setMsg((m) => (m?.startsWith(SAVE_FAILED) ? null : m)) }
+  /** another device's changes since this device's last save, taken into the progress as it stands now — a tap made while
+   *  the cloud was being read is in it — and into the steps 復原 goes back to */
+  const takeIn = (s1: RecordState, now: CloudGame | null): RecordState => {
+    const mine = knownRows(s1.game.id), was = mine && cameFrom(now, mine.known, mine.lost)
+    if (!was || !now) return s1
+    const cur = latest.current?.game.id === s1.game.id ? latest.current : s1
+    const m = mergeOutsideEdits(cur, was, now)
+    const notes = [
+      ...(m.changed ? [`已收進「修改資料」的修改（${m.changed} 處）${m.skipped ? '；改到打擊結果或跑者的部分沒有收進來，請在「逐打席」確認' : ''}。`] : []),
+      ...(m.moved ? ['有人在「修改資料」加了、刪了或移動了打席，比賽中沒辦法收進來，先照這台的紀錄；請等比賽結束再改一次。'] : []),
+    ]
+    if (notes.length) setMsg(notes.join(''))
+    if (!m.changed) return s1
+    latest.current = m.state
+    setState((x) => (!x || x === cur ? x && m.state : mergeOutsideEdits(x, was, now).state))
+    setHistory((h) => h.map((x) => mergeOutsideEdits(x, was, now).state))
+    return m.state
+  }
+  // 結束比賽 is being saved: nothing else writes the game meanwhile (the automatic retry put the unfinished one back over it)
+  const closing = useRef(false)
   /** true once the latest state is in the cloud */
   const sync = (force = false): Promise<boolean> => {
     if (practice || latest.current?.practice) return Promise.resolve(true)   // a practice never leaves this device
+    if (closing.current) return Promise.resolve(false)
     if (force) rowsSaved.current = ''
     if (syncing.current) { again.current = true; return syncing.current }
     const run = (async () => {
@@ -1466,38 +1649,79 @@ function RecordScreen({ practice }: { practice: boolean }) {
           again.current = false
           const s = latest.current
           if (!s) break
-          if (trustedFor.current !== s.game.id) {
-            const verdict = staleAgainstCloud(s, useDataStore.getState())
-            if (verdict === 'wait') return false   // the cloud's games are still loading: the next change tries again
-            if (verdict) { setStale(verdict); return false }
-            trustedFor.current = s.game.id
+          const id = s.game.id, mine = round.current
+          /** finished, given up or replaced while the cloud was being asked: nothing of it is written any more */
+          const gone = () => round.current !== mine || latest.current?.game.id !== id
+          const first = trustedFor.current !== id
+          const { status, error } = useDataStore.getState().cloud
+          if (first && !overrule.current && status !== 'ready') {
+            // the cloud's games are still loading: the save goes once they are in. They did not come: they are asked for
+            // again (below, with every other save that did not go through)
+            if (status === 'error') setSaveFailed(errorText(error ?? NO_NETWORK))
+            return false
           }
+          if (first) cloudRows.current ??= keptBase(id)
           let s1 = s
           let edit = toGameEdit(s1)
           let key = JSON.stringify(edit)
-          if ((s1.batting.length || s1.pitching.length) && key !== rowsSaved.current) {
-            // another device's changes first (only when the copy after the last save is this game's)
-            const was = cloudAfter.current?.id === s1.game.id ? cloudAfter.current.game : null
-            if (was) {
-              const now = await fetchCloudGame(s1.game.id).catch(() => null)
-              const m = mergeOutsideEdits(s1, was, now)
-              if (m.changed && latest.current === s1) {
-                s1 = m.state; latest.current = s1; setState(s1)
-                edit = toGameEdit(s1); key = JSON.stringify(edit)
-                setMsg(`已收進另一台裝置的修改（${m.changed} 處）${m.skipped ? '；改到打擊結果或跑者的部分沒有收進來，請在「逐打席」確認' : ''}。`)
-              }
-            }
-            await saveGame(edit); rowsSaved.current = key
-            cloudAfter.current = await fetchCloudGame(s1.game.id).then((game) => ({ id: s1.game.id, game })).catch(() => null)
+          const rows = (s1.batting.length > 0 || s1.pitching.length > 0) && key !== rowsSaved.current
+          const found = !overrule.current && (rows || first || !seenAt(id)) ? await askCloud(s1, rows || first) : null
+          if (closing.current) return false
+          if (gone()) { again.current = !!latest.current; continue }
+          if (found?.another) { giveNumber(s1, found.now?.game); again.current = true; continue }
+          if (found?.stale) { setStale(found.stale); return false }
+          trustedFor.current = id
+          // the cloud has this very progress already (opened again, or 接續 on another device only to look): nothing to write
+          if (first && !force && !knownRows(id)?.lost && found?.head && s1.updatedAt && found.head.stateAt === s1.updatedAt) {
+            setSeen(id, found.head.at)
+            // (what the cloud held when that progress was written: a fix made in 修改資料 since is told from it)
+            if (!knownRows(id) && found.now) setCloudRows(id, asWritten(rowsOf(edit), found.now))
+            const merged = takeIn(s1, found.now)
+            rowsSaved.current = merged === s1 ? key : ''   // (a plate appearance sent just now may be in it)
+            if (merged !== s1 && found.now) setCloudRows(id, found.now)
+            savedNow(s1.updatedAt)
+            continue
           }
-          if (latest.current?.game.id !== s.game.id) break   // finished or abandoned meanwhile: leave its progress gone
-          const ok = await saveCloudDraft(s1.game.id, s1, cloud.user?.email)
+          if (rows) {
+            if (found) {
+              const merged = takeIn(s1, found.now)
+              if (merged !== s1) { s1 = merged; edit = toGameEdit(s1); key = JSON.stringify(edit) }
+            }
+            // (until the answer is here the cloud holds the one or the other)
+            const out = rowsOf(edit)
+            setCloudRows(id, found?.now ?? knownRows(id)?.known, out); rowsSaved.current = ''
+            await saveGame(edit)
+            if (closing.current) return false   // (結束比賽 waited long enough: from here on its rows are the ones to know)
+            const after = gone() ? null : await fetchCloudGame(id).catch(() => null)
+            if (closing.current) return false
+            // (as it was sent, in the fields the cloud keeps: a fix saved there just before it was read back still stands out)
+            if (!gone()) { rowsSaved.current = key; setCloudRows(id, after && asWritten(out, after), after ? null : out) }
+          }
+          if (gone()) { again.current = !!latest.current; continue }
+          const at = new Date().toISOString(), body = { ...s1, device: deviceTag() }
+          let ok = await saveCloudDraft(id, body, cloud.user?.email, { at, seen: overrule.current ? null : seenAt(id) })
+          if (ok === 'moved') {
+            // the copy this device wrote last is not there: another device's now — or its own, whose answer got lost
+            const { stale: taken } = await askCloud(s1, false)
+            if (taken) { setStale(taken); return false }
+            if (closing.current) return false
+            if (gone()) { again.current = !!latest.current; continue }
+            ok = await saveCloudDraft(id, body, cloud.user?.email, { at })
+          }
           if (ok === false) setDraftsSupported(false)
-          setSaveFailed(false); setSynced(s1.updatedAt ?? null)
+          else if (gone()) { again.current = !!latest.current; continue }
+          else setSeen(id, at)
+          overrule.current = false
+          savedNow(s1.updatedAt ?? null)
           setAutoSaved(new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
         } while (again.current)
         return true
-      } catch (e) { setSaveFailed(true); setMsg(`自動儲存失敗：${e instanceof Error ? e.message : String(e)}`); return false }
+      } catch (e) {
+        if (!latest.current) return false   // (the game is finished or given up: nothing is left to save)
+        setSaveFailed(errorText(e))
+        if (!isOffline(e)) setMsg(`${SAVE_FAILED}：${errorText(e)}`)   // (no network: the status line says it, and it goes again by itself)
+        return false
+      }
       finally { syncing.current = null }
     })()
     syncing.current = run
@@ -1511,6 +1735,23 @@ function RecordScreen({ practice }: { practice: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     // cloud.status: a progress that waited for the cloud's games to load syncs as soon as they are in
   }, [state?.updatedAt, state?.game.id, cloudSync, cloud.status])
+  // a save that did not go through (no signal at the field) goes again by itself: when the connection is back, when the
+  // page is looked at again, and every 15 seconds — it used to wait for the next tap, or for 重試儲存
+  const waiting = !!saveFailed && cloudSync && !stale
+  useEffect(() => {
+    if (!waiting) return
+    const go = () => {
+      if (document.visibilityState !== 'visible' || navigator.onLine === false) return
+      const store = useDataStore.getState()
+      // (the site's games never came — the first load failed: they are read first, and the save follows once they are in)
+      if (store.cloud.status === 'error' && trustedFor.current !== latest.current?.game.id) void store.loadCloud()
+      else void sync()
+    }
+    const t = window.setInterval(go, 15_000)
+    window.addEventListener('online', go); document.addEventListener('visibilitychange', go)
+    return () => { window.clearInterval(t); window.removeEventListener('online', go); document.removeEventListener('visibilitychange', go) }
+  }, [waiting]) // eslint-disable-line react-hooks/exhaustive-deps
+  useKeepAwake(!!state && !stale)
 
   // (the first pitch and every plate appearance are timed for 比賽時間; undo goes back to the state without the stamp)
   const apply = (fn: (s: RecordState) => RecordState) => setState((s) => { if (!s) return s; setHistory((h) => [...h.slice(-59), s]); const now = new Date().toISOString(); const next = fn(s); return { ...stampTimes(s, next, now), updatedAt: now } })
@@ -1522,8 +1763,33 @@ function RecordScreen({ practice }: { practice: boolean }) {
     try { const d = await listCloudDrafts<RecordState>(); if (d === null) setDraftsSupported(false); else setCloudDrafts(d) } catch { /* offline: ignore */ }
   }
   useEffect(() => { void refreshDrafts() /* eslint-disable-line react-hooks/exhaustive-deps */ }, [cloud.user])
-  const newerCloud = !practice && state && cloudDrafts ? cloudDrafts.find((d) => d.game_id === state.game.id && (!state.updatedAt || d.updated_at > state.updatedAt) && d.state.updatedAt !== state.updatedAt) ?? null : null
-  const resume = (d: CloudDraft<RecordState>) => { trustedFor.current = null; setStale(null); setState(d.state); setHistory([]); setMsg(`已載入 ${d.game_id} 的進度（${new Date(d.updated_at).toLocaleString('zh-TW')}）`) }
+  // (back on this page: another device may have gone on meanwhile — or another tab of this one, whose progress is on the
+  // device already and is simply gone on from here)
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible') return
+      const own = latest.current, here = readDraft(draftKey)
+      if (own && here && here.game.id === own.game.id && (here.updatedAt ?? '') > (own.updatedAt ?? '')) { rereadSeen(); forgetCloud(); latest.current = here; setState(here); setHistory([]) }
+      void refreshDrafts()
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [cloud.user]) // eslint-disable-line react-hooks/exhaustive-deps
+  const newerCloud = !practice && state && cloudDrafts ? cloudDrafts.find((d) => d.game_id === state.game.id && d.state.device !== deviceTag() && (!state.updatedAt || d.updated_at > state.updatedAt) && d.state.updatedAt !== state.updatedAt) ?? null : null
+  const resume = (d: CloudDraft<RecordState>) => {
+    forgetCloud(); setSeen(d.game_id, d.updated_at)
+    setState(d.state); setHistory([]); setMsg(`已載入 ${d.game_id} 的進度（${new Date(d.updated_at).toLocaleString('zh-TW')}）`)
+  }
+  /** 接續另一台的紀錄: the cloud's copy as it is now, not as it was when this page last looked */
+  const takeOver = async (id: string) => {
+    try {
+      const d = (await listCloudDrafts<RecordState>())?.find((x) => x.game_id === id)
+      if (d) resume(d); else setMsg('雲端已經沒有這場進行中的紀錄')
+    } catch (e) { setMsg(`讀不到雲端的進度：${errorText(e)}`) }
+  }
+  const playedHere = (id: string) => { const b = useDataStore.getState().base; return b.batting.some((p) => p.gameId === id) || b.pitching.some((p) => p.gameId === id) }
+  /** this device's progress of the game, gone (the cloud's is left as it is) */
+  const dropHere = () => { writeDraft(null); setSeen(null); forgetCloud(); setState(null); setHistory([]); void refreshDrafts() }
   const undo = () => setHistory((h) => { const prev = h[h.length - 1]; if (prev) setState(prev); return h.slice(0, -1) })
   // (隊內賽: the other side's pitchers too — the 勝投 may be theirs, and so may a 救援 or 中繼)
   const theirPitchers = useMemo(() => (state?.intra ? [...new Set([state.intra.startingPitcher, ...state.batting.map((p) => p.oppPitcher ?? ''), state.oppPitcher?.name ?? ''])].filter(Boolean) : []), [state])
@@ -1531,9 +1797,16 @@ function RecordScreen({ practice }: { practice: boolean }) {
   const relievers = useMemo(() => (state ? [...reliefPitchers(state), ...theirPitchers.slice(1)] : []), [state, theirPitchers])
   // 中繼 the score suggests (MLB's hold: came in with a save situation, got an out, left still ahead); never picked for him
   const reliefs = useMemo(() => (state ? reliefEntries(state.pitching, { homeAway: state.game.homeAway, ourLine: runsByInning(state.batting) }) : []), [state])
-  const openFinish = () => { if (state) setFinish({ w: '', l: '', sv: '', holds: [], ...finishTimes(state) }) }
+  const openFinish = () => { setFinishError(null); if (state) setFinish({ w: '', l: '', sv: '', holds: [], ...finishTimes(state) }) }
   // one pitcher gets only one of 勝投／中繼／救援: picking him as 勝投 or 救援 takes him off 中繼
   const pickDecision = (k: 'w' | 'l' | 'sv', v: string) => setFinish((f) => (f ? { ...f, [k]: v, holds: k === 'l' ? f.holds : f.holds.filter((h) => h !== v) } : f))
+  // a decided game whose 勝投 (or 敗投) is one of the pitchers listed here and still empty: said in the sheet, never in the way
+  const missingDecision = (() => {
+    if (!finish || !state) return ''
+    const { us, opp } = score(state), won = state.intra ? us !== opp : us > opp, lost = state.intra ? us !== opp : us < opp
+    const names = [...(won && !finish.w ? ['勝投'] : []), ...(lost && !finish.l ? ['敗投'] : [])]
+    return names.length ? `${names.join('、')}還沒選` : ''
+  })()
   const canEdit = !cloud.configured || (!!cloud.user && cloud.isEditor)
 
   if (!canEdit && !practice) {
@@ -1567,19 +1840,38 @@ function RecordScreen({ practice }: { practice: boolean }) {
       return true
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); return false }
   }
+  /** the game's progress out of the cloud, after a save still on its way; another device's copy is not this one's to
+   *  remove. Tried again a few times: left there, a finished game would go on reading 比賽進行中 for hours. A game started
+   *  again under the same number meanwhile (放棄這場 with the wrong lineup, then 開始紀錄) keeps its progress */
+  const clearCloud = async (id: string) => {
+    const startedAgain = () => readDraft()?.game.id === id
+    await Promise.resolve(syncing.current).catch(() => undefined)
+    const seen = seenAt(id)
+    if (startedAgain()) return
+    if (seen) setSeen(null)
+    for (const pause of [0, 3, 10, 30, 60]) {
+      if (pause) await new Promise((r) => window.setTimeout(r, pause * 1000))
+      if (startedAgain()) return
+      try {
+        const head = await fetchDraftHead(id)
+        if (head && takenOver(head, { device: deviceTag(), seen, stateAt: null }) !== 'other') await deleteCloudDraft(id)
+        return
+      } catch { /* no answer: once more */ }
+    }
+  }
   const abandon = () => {
     if (!state || practice || !window.confirm('放棄這場未完成的紀錄？（已儲存到雲端的打席不受影響，只會清掉接續用的進度）')) return
     const id = state.game.id
-    writeDraft(null); setState(null); setHistory([])
+    writeDraft(null); forgetCloud(); setState(null); setHistory([])
     // after a save still on its way, so it cannot put the progress back (then the game is no longer 比賽進行中)
-    if (cloud.configured) { forgetLiveGame(id); void Promise.resolve(syncing.current).then(() => deleteCloudDraft(id)).catch(() => undefined).then(() => { void refreshDrafts(); void liveGameEnded(id) }) }
+    if (cloud.configured) { forgetLiveGame(id); void clearCloud(id).then(() => { void refreshDrafts(); void liveGameEnded(id) }) }
     else void liveGameEnded(id)
   }
   // with the cloud every play is saved by itself: a status line, and a button only to retry a failed save
   const pending = !!state && state.updatedAt !== synced
   const save: SaveState = practice ? { tone: 'ok', status: '練習中：不會存檔', button: null, saving: false, onSave: () => undefined }
     : cloud.configured
-    ? saveFailed ? { tone: 'failed', status: localOk ? '同步失敗：最新進度只在這台裝置' : '同步失敗，這台裝置也存不下：先別關掉這頁', button: '重試儲存', saving: cloud.pushing, onSave: () => void saveDraft() }
+    ? saveFailed ? { tone: localOk && saveFailed === NO_NETWORK ? 'pending' : 'failed', unsaved: saveFailed === NO_NETWORK ? '沒有網路' : '還沒同步', status: !localOk ? '同步失敗，這台裝置也存不下：先別關掉這頁' : saveFailed === NO_NETWORK ? '沒有網路：紀錄存在這台裝置，連上後會自動同步' : '同步失敗：最新進度只在這台裝置', button: '重試儲存', saving: cloud.pushing, onSave: () => void saveDraft() }
       : { tone: pending ? 'pending' : 'ok', status: pending ? '還沒同步…' : autoSaved ? `已同步到雲端 ${autoSaved}` : '每次點選都會自動同步到雲端', button: null, saving: cloud.pushing, onSave: () => void saveDraft() }
     : localOk ? { tone: 'ok', status: '進度存在這台裝置；關掉再打開這頁可以接續', button: '儲存', saving: cloud.pushing, onSave: () => void saveDraft() }
       : { tone: 'failed', status: '這台裝置的儲存空間已滿，進度沒有存起來：先別關掉這頁', button: '儲存', saving: cloud.pushing, onSave: () => void saveDraft() }
@@ -1595,20 +1887,44 @@ function RecordScreen({ practice }: { practice: boolean }) {
       document.scrollingElement?.scrollTo?.({ top: 0 })
       return
     }
+    setFinishing(true); setFinishError(null); closing.current = true
     try {
+      let last = latest.current ?? state, now: CloudGame | null = null
+      if (cloud.configured && !overrule.current) {
+        // a save still on its way first: it may be taking in another device's fix (a request that gets no answer does
+        // not hold the finish up)
+        await Promise.race([syncing.current, new Promise((r) => window.setTimeout(r, 8000))])
+        last = latest.current ?? state
+        // another device may have gone on with the game, or fixed something in 修改資料 since the last save
+        if (!knownRows(last.game.id)) cloudRows.current = keptBase(last.game.id)
+        let asked = await askCloud(last, true)
+        while (asked.another) { last = giveNumber(last, asked.now?.game); asked = await askCloud(last, true) }
+        if (asked.stale) { setFinish(null); setStale(asked.stale); return }
+        const mine = knownRows(last.game.id)
+        last = mergeOutsideEdits(last, mine && cameFrom(asked.now, mine.known, mine.lost), asked.now).state
+        now = asked.now
+      }
       // the actual first-pitch time replaces the schedule's planned one
-      const w = await saveGame(toGameEdit({ ...state, finished: true }, { winningPitcher: finish.w || undefined, losingPitcher: finish.l || undefined, savePitcher: finish.sv || undefined, holds: finish.holds.length ? finish.holds : undefined, time: finish.start || undefined, endTime: finish.end || undefined }))
-      const id = state.game.id
-      if (cloud.configured && !state.suspended) void sendPush(endMessage(state))
-      if (cloud.configured) void Promise.resolve(syncing.current).then(() => deleteCloudDraft(id)).catch(() => undefined).then(() => liveGameEnded(id))
-      writeDraft(null); setState(null); setHistory([]); setFinish(null)
+      const edit = toGameEdit({ ...last, finished: true }, { winningPitcher: finish.w || undefined, losingPitcher: finish.l || undefined, savePitcher: finish.sv || undefined, holds: finish.holds.length ? finish.holds : undefined, time: finish.start || undefined, endTime: finish.end || undefined })
+      const id = last.game.id
+      // (its answer may get lost: the next check then knows these rows, a 未完成打席 and 殘壘 among them, as its own)
+      if (cloud.configured) { setCloudRows(id, now ?? knownRows(id)?.known, rowsOf(edit)); rowsSaved.current = '' }
+      const w = await saveGame(edit)
+      latest.current = null   // (nothing of it is written from here on)
+      if (cloud.configured && !last.suspended) void sendPush(endMessage(last))
+      if (cloud.configured) void clearCloud(id).then(() => liveGameEnded(id))
+      writeDraft(null); forgetCloud(); setState(null); setHistory([]); setFinish(null)
       // the game page shows its result at once (the shared list of games in progress is read again)
       forgetLiveGame(id); if (!cloud.configured) void liveGameEnded(id)
       navigate(`/games?game=${encodeURIComponent(id)}`)
       // (every recorded game has its 守備 worked out from the plate appearances: that is no news — the game page says so)
       const news = w.filter((x) => !ROUTINE_SAVE.some((r) => r.test(x.message)))
       if (news.length) window.alert(`已儲存。請核對：\n${news.map((x) => `・${x.message}`).join('\n')}`)
-    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)) }
+    } catch (e) {
+      // (in the sheet: a line on the page behind it went unseen)
+      setFinishError(isOffline(e) ? '沒有網路，還沒存到雲端。紀錄在這台裝置上，有訊號後再按一次。' : `沒有存成功：${errorText(e)}`)
+      if (cloud.configured) setSaveFailed(errorText(e))   // (the progress still goes by itself once it can)
+    } finally { closing.current = false; setFinishing(false) }
   }
 
   return (
@@ -1649,23 +1965,14 @@ function RecordScreen({ practice }: { practice: boolean }) {
       {cloud.configured && !oppHandOn && state && <div className="text-[12px] text-muted">對方投手（左投／右投）要等管理員在 Supabase 執行 {RECORD_FIELDS_MIGRATION} 才會記（比分與打席照常儲存）</div>}
       {cloud.configured && !practice && !oppBatsOn && state && <div className="text-[12px] text-muted">對方打者左打／右打要等管理員在 Supabase 執行 {OPP_BATS_MIGRATION} 才會記（其他紀錄照常儲存）</div>}
       {state && stale && stale.gameId === state.game.id ? (
-        <Card title="這份紀錄進度比雲端舊" subtitle={`${state.game.date} vs ${state.game.opponent}`}>
-          <div className="flex flex-col gap-3 text-[13px] text-ink-2 leading-relaxed">
-            <p>這台裝置留著這場的一份紀錄進度（<span className="tnum">{stale.draftPAs}</span> 個打席{state.updatedAt ? `，最後修改 ${new Date(state.updatedAt).toLocaleString('zh-TW')}` : ''}），但雲端這場已經有 <span className="font-medium text-ink tnum">{stale.cloudPAs}</span> 個打席。為了不蓋掉雲端的紀錄，這份進度沒有同步。</p>
-            <p>通常是以前開始記、後來沒記完的舊進度：選「丟掉這份舊進度」就好，雲端的紀錄不受影響。</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" size="sm" onClick={() => { writeDraft(null); setState(null); setHistory([]); setStale(null) }}>丟掉這份舊進度</Button>
-              <Button variant="outline" size="sm" onClick={() => {
-                if (!window.confirm(`確定用這台的 ${stale.draftPAs} 個打席取代雲端的 ${stale.cloudPAs} 個打席？雲端多出來的紀錄會不見。`)) return
-                trustedFor.current = state.game.id; setStale(null); void sync(true)
-              }}>用這台的進度取代雲端</Button>
-            </div>
-          </div>
-        </Card>
-      ) : !state ? <Setup practice={practice} onStart={(s) => { setState(s); setHistory([]); setMsg(null); document.scrollingElement?.scrollTo?.({ top: 0 }) }} /> : (
+        <StaleCard stale={stale} state={state} played={stale.cloudPAs > 0 || playedHere(state.game.id)} onTakeOver={() => void takeOver(state.game.id)} onDrop={dropHere}
+          onApart={() => { giveNumber(state); void sync() }}
+          onReplace={() => { trustedFor.current = state.game.id; overrule.current = true; setStale(null); void sync(true) }} />
+      ) : !state ? <Setup practice={practice} onStart={(s) => { if (!practice) { forgetCloud(); setSeen(null) } setState(s); setHistory([]); setMsg(null); document.scrollingElement?.scrollTo?.({ top: 0 }) }} /> : (
         <>
           {focus ? createPortal(
-            <div className="fixed inset-0 z-[60] bg-bg text-ink overflow-y-auto" role="region" aria-label="全螢幕紀錄">
+            // (over the top bar and the tabs, under the sheets at 50: 換投 and the runners opened behind it)
+            <div className="fixed inset-0 z-[45] bg-bg text-ink overflow-y-auto" role="region" aria-label="全螢幕紀錄">
               <div className="max-w-[var(--content-max)] mx-auto px-3 py-3 md:px-6 md:py-5 flex flex-col gap-4">
                 {/* (two lines on a narrow phone: the game, then the sync state — neither cut short) */}
                 <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap text-[12px] text-muted">{practice && <PracticeTag />}<span className="font-medium text-ink">{state.game.date}・vs {state.game.opponent}</span><span className={cx(save.tone === 'failed' && 'text-critical-text font-medium', save.tone === 'pending' && 'text-warning-text')}>{save.status}</span><button type="button" onClick={toggleFocus} className="ml-auto inline-flex items-center gap-1 text-ink-2 hover:text-ink cursor-pointer"><Minimize2 className="size-3.5" />離開全螢幕</button></div>
@@ -1675,7 +1982,7 @@ function RecordScreen({ practice }: { practice: boolean }) {
             : <Live state={state} apply={apply} undo={undo} canUndo={history.length > 0} save={save} onAbandon={abandon} onFinish={openFinish} focus={false} onToggleFocus={toggleFocus} large={large} onToggleLarge={toggleLarge} oppHandOn={oppHandOn} oppBatsOn={oppBatsOn} practice={practice} />}
         </>
       )}
-      <Sheet open={!!finish && !!state} onClose={() => setFinish(null)} ariaLabel={practice ? '結束練習' : '結束比賽'} side="bottom" desktopFrom="sm" panelClassName="sm:max-w-md" contentClassName="record-zoom">
+      <Sheet open={!!finish && !!state} onClose={() => { if (!finishing) setFinish(null) }} ariaLabel={practice ? '結束練習' : '結束比賽'} side="bottom" desktopFrom="sm" panelClassName="sm:max-w-md" contentClassName="record-zoom">
         {finish && state && (
           <div className="p-5 flex flex-col gap-4">
             <div><div className="text-[16px] font-semibold text-ink">{practice ? '結束練習' : '結束比賽'}</div><div className="text-[13px] text-ink-2 mt-1 tnum">{TEAM_NAME} {score(state).us} : {score(state).opp} {state.game.opponent}・{state.inning} 局{state.runners.length ? '・壘上跑者會記為殘壘' : ''}</div></div>
@@ -1697,6 +2004,8 @@ function RecordScreen({ practice }: { practice: boolean }) {
               <Field label="敗投"><PlayerSelect value={finish.l} onChange={(v) => pickDecision('l', v)} names={usedPitchers} placeholder="—" className="w-full" /></Field>
               <Field label="救援"><PlayerSelect value={finish.sv} onChange={(v) => pickDecision('sv', v)} names={usedPitchers} placeholder="—" className="w-full" /></Field>
             </div>
+            {/* (15 games of one season went out without a 勝投 because nothing said the field was still empty: saving stays allowed) */}
+            {!practice && missingDecision && <p role="status" className="-mt-2 text-[12px] text-warning-text">{missingDecision}</p>}
             {relievers.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-ink-2">中繼（可複選，選填）</span>
@@ -1705,7 +2014,8 @@ function RecordScreen({ practice }: { practice: boolean }) {
               </div>
             )}
             <p className="text-[12px] text-muted">{practice ? '練習不會存檔：結束後回到練習設定頁。' : '儲存後會跳到這場比賽的頁面；之後仍可用「修改資料」調整。'}</p>
-            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setFinish(null)}>再想想</Button><Button variant="primary" onClick={() => void complete()} disabled={!practice && cloud.pushing}>{practice ? '結束（不存檔）' : '儲存並結束'}</Button></div>
+            {finishError && <p role="alert" className="text-[13px] font-medium text-critical-text">{finishError}</p>}
+            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setFinish(null)} disabled={finishing}>再想想</Button><Button variant="primary" onClick={() => void complete()} disabled={finishing || (!practice && cloud.pushing)}>{practice ? '結束（不存檔）' : finishing ? '儲存中…' : finishError ? '再試一次' : '儲存並結束'}</Button></div>
           </div>
         )}
       </Sheet>

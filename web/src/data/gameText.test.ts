@@ -70,13 +70,13 @@ describe('gameShareText', () => {
   it('writes score, place, recap, videos and the link', () => {
     expect(gameShareText({ teamName: '喝FIN就好BA', summary: { game, runsUs: 5, runsOpp: 3, result: 'W' }, recap, url: 'https://bafinstat.vercel.app/games/G1', videos: [{ url: 'https://youtu.be/x', note: '上半場' }] })).toBe([
       '喝FIN就好BA 5:3 台大（勝）',
-      '2026-10-03（六）大專盃・主場・新生球場',
+      '2026/10/03（六）大專盃・主場・新生球場',
       '',
       '・轉折：第 3 局下 3 分逆轉。',
       '・本場之星：甲 3 安 2 打點。',
       '',
-      '比賽影片（上半場）：https://youtu.be/x',
       '完整紀錄：https://bafinstat.vercel.app/games/G1',
+      '比賽影片（上半場）：https://youtu.be/x',
     ].join('\n'))
   })
   it('ties, unchecked items and an empty recap', () => {

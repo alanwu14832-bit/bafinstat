@@ -30,7 +30,7 @@ for (let i = 0; i < 3; i++) {
   // (batch 18) the pitch pad waits for their batter's side: 左打 for the first, then 右打, 左打
   const chips = main.getByRole('group', { name: '對方打者左打或右打' })
   if (!(await main.getByRole('button', { name: /^揮空/ }).first().isDisabled())) fails.push(`第 ${i + 1} 位打者還沒選左右打，投球按鈕就能按`)
-  await chips.getByRole('button', { name: ['左打', '右打', '左打'][i], exact: true }).click(); await p.waitForTimeout(120)
+  await chips.getByRole('button', { name: ['左打', '右打', '左打'][i], exact: true }).click(); await p.waitForTimeout(500)
   for (let k = 0; k < 3; k++) { await main.getByRole('button', { name: /^揮空/ }).first().click(); await p.waitForTimeout(60) }
   await main.getByRole('button', { name: /^送出/ }).click(); await p.waitForTimeout(250)
 }

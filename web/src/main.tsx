@@ -4,6 +4,7 @@ import './index.css'
 import { TEAM, teamAsset } from './config/team'
 import App from './App'
 import { whenContentShown } from './lib/contentShown'
+import { mayReload } from './lib/staleFiles'
 import { fetchHeroAhead } from './config/hero'
 import { ARCHIVE } from './config/archive'
 import { watchErrors } from './lib/siteErrors'
@@ -58,6 +59,7 @@ for (const type of ['pointerup', 'pointercancel', 'dragstart'] as const) documen
 // After the site is updated, the old version's page files are gone: a page opened from a tab left open then fails to
 // download. Reload once to get the new version (not again within a minute, so a dead connection cannot loop it).
 window.addEventListener('vite:preloadError', (e) => {
+  if (!mayReload()) return   // fetched ahead of time, or no connection: the page on the screen stays
   try {
     const at = Number(sessionStorage.getItem('bafin.reloadedAt') || 0)
     if (Date.now() - at < 60_000) return   // the page's own error message takes over

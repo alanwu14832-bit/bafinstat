@@ -52,7 +52,7 @@ function Batting({ side, empty }: { side: BoxBatting; empty: string }) {
   const at = side.rows.find((r) => r.atBat)
   return (
     <>
-      <DataTable columns={batCols} rows={side.rows} rowKey={(r) => r.key} dense emptyTitle={empty} highlightKey={at?.key} scrollToHighlight={false}
+      <DataTable columns={batCols} rows={side.rows} rowKey={(r) => r.key} dense tight emptyTitle={empty} highlightKey={at?.key} scrollToHighlight={false}
         footer={side.rows.length ? { name: '合計', ab: side.total.ab, r: side.total.r, h: side.total.h, rbi: side.total.rbi, bb: side.total.bb, so: side.total.so } : undefined} />
       <Notes notes={side.notes} />
     </>
@@ -67,9 +67,9 @@ export function BoxScore({ box }: { box: Box }) {
   return (
     <div>
       <Part title="我隊打擊"><Batting side={box.us} empty="還沒有打席" /></Part>
-      <Part title="我隊投球"><DataTable columns={pitCols} rows={box.pitching} rowKey={(r) => r.name} dense emptyTitle="還沒有投球" /></Part>
+      <Part title="我隊投球"><DataTable columns={pitCols} rows={box.pitching} rowKey={(r) => r.name} dense tight emptyTitle="還沒有投球" /></Part>
       <Part title="對方打擊"><Batting side={box.opp} empty="還沒有打席" /></Part>
-      {box.oppPitchers.length > 0 && <Part title="對方投手"><DataTable columns={oppPitCols} rows={box.oppPitchers} rowKey={(r) => r.key} dense /></Part>}
+      {box.oppPitchers.length > 0 && <Part title="對方投手"><DataTable columns={oppPitCols} rows={box.oppPitchers} rowKey={(r) => r.key} dense tight /></Part>}
     </div>
   )
 }

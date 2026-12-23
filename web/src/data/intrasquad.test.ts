@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { addDays } from '../lib/dates'
 import { toGameEdit } from '../record/model'
 import { inferAll, outsIn } from '../record/timeline'
 import { earnedRepairs } from '../record/earned'
@@ -11,6 +12,8 @@ import { parseDayRoster } from './gameRoster'
 import { applyRosterChange } from './roster'
 import { intraView, isMirror, mirrorId, sideText, storedId, withMirrors, withSideNames } from './intrasquad'
 import { playGame, POS, roster } from '../test/simGame'
+import { armOutings, outings, restBoard } from './pitchRest'
+import { pregameReport } from './pregame'
 
 /** A random game played through the recording model, made a 隊內賽: their batters are B1…B9 by slot, their pitchers
  *  白投 (then 白救 from the 5th inning). */
@@ -92,5 +95,29 @@ describe('隊內賽: the other side\'s view of the game', () => {
   it('reads 「我隊」「對方」 as the two sides\' names', () => {
     expect(sideText('三局上 對方進攻・對方第 3 棒', { us: '紅隊', opp: '白隊' })).toBe('三局上 白隊進攻・白隊第 3 棒')
     expect(withSideNames({ a: ['我隊進攻', 3], b: { c: '對方失誤' } }, { us: '紅', opp: '白' })).toEqual({ a: ['紅進攻', 3], b: { c: '白失誤' } })
+  })
+})
+
+describe('隊內賽 and an arm\'s rest (2026-12-22)', () => {
+  const { ds, game } = intraGame(3)
+  const next: Game = { id: 'NEXT', date: addDays(game.date, 1), tournament: '測試盃', opponent: '資管', homeAway: '主', status: 'scheduled' }
+  const all: Dataset = { ...ds, games: [...ds.games, next] }
+  const threw = (list: ReturnType<typeof armOutings>) => Object.fromEntries(list.map((o) => [o.pitcher, o.pitches]))
+  it('counts both sides\' pitchers, once each, under the stored game', () => {
+    const one = threw(outings(ds)), both = threw(armOutings(ds))
+    expect(both).toMatchObject(one)
+    expect(both['白投']).toBeGreaterThan(0)
+    expect(new Set(armOutings(ds).map((o) => o.gameId))).toEqual(new Set([game.id]))
+    // a dataset that already holds the other side's view is not doubled
+    expect(threw(armOutings(withMirrors(ds)))).toEqual(both)
+  })
+  it('投手休息表 and 賽前近況 say the same the day after', () => {
+    const board = restBoard(all, next.date), report = pregameReport(all, next)
+    const names = (b: typeof board) => [b.available.map((s) => s.name), b.resting.map((s) => s.name), b.idle]
+    expect(board.resting.map((s) => s.name)).toContain('白投')
+    expect(names(report.rest)).toEqual(names(board))
+    // the numbers still leave a 隊內賽 out
+    expect(report.recentGames).toEqual([])
+    expect(report.form).toEqual([])
   })
 })

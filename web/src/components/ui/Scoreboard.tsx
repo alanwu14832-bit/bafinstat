@@ -1,5 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { cx } from '../../lib/format'
+import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
+import { useMoreRight } from './ScrollFade'
 
 /** Ballpark scoreboard surface: always dark, light figures, whatever the site theme. */
 export const BOARD = {
@@ -96,13 +98,66 @@ export function LineScoreBoard({ top, bottom, innings, current, showErrors = tru
   return <BoardTray className={className}>{table}</BoardTray>
 }
 
+/** the width of the outfield board's fade, and the room kept for it beside the inning in play (px) */
+const FADE = 24
+
+/**
+ * A narrow outfield board opens on the inning in play and follows it when it changes (2026-12-22: the 6th was off the
+ * right edge of a phone); with none in play, on the last innings. Only the strip scrolls, never the page, and an inning
+ * the reader has scrolled in by hand is left alone.
+ */
+function useInningInView(inning: number, last: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  const reduced = usePrefersReducedMotion()
+  const [before, setBefore] = useState(false)
+  const touched = useRef(false), opened = useRef(false)
+  const place = useRef<(smooth: boolean) => void>(() => undefined)
+  place.current = (smooth) => {
+    const el = ref.current
+    const cell = el?.querySelector(`[data-inning="${inning}"]`), pinned = el?.querySelector('[data-pinned]')
+    if (!el || !cell || !pinned) return
+    const left = Math.max(0, el.scrollLeft + cell.getBoundingClientRect().right + (last ? 0 : FADE) - pinned.getBoundingClientRect().left)
+    if (smooth && typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: 'smooth' })
+    else el.scrollLeft = left
+  }
+  useLayoutEffect(() => {
+    touched.current = false
+    place.current(opened.current && !reduced)
+    opened.current = true
+  }, [inning]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const mine = () => { touched.current = true }
+    const mark = () => setBefore(el.scrollLeft > 4)
+    mark()
+    el.addEventListener('scroll', mark, { passive: true })
+    const by = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const
+    for (const e of by) el.addEventListener(e, mine, { passive: true })
+    // (the phone turned, the board narrower)
+    let width = el.clientWidth
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (el.clientWidth === width) return; width = el.clientWidth; if (!touched.current) place.current(false) }) : null
+    ro?.observe(el)
+    return () => { ro?.disconnect(); el.removeEventListener('scroll', mark); for (const e of by) el.removeEventListener(e, mine) }
+  }, [])
+  return { strip: ref, before }
+}
+
 /**
  * The line score as the outfield board (即時比分, 2026-11-28 scoreboard E+F): a boxed cell per inning with big figures, the
  * inning in play lit, R in the team colour (`accent`), H and E beside it. On a narrow board the innings scroll and the
- * mark and R H E stay put (sticky, fixed widths); from @4xl the innings share the width and the names show.
+ * mark and R H E stay put (sticky, fixed widths), with a dark fade beside them while innings are hidden there; from @4xl the
+ * innings share the width and the names show.
  */
 export function OutfieldLineScore({ top, bottom, innings, current, accent, big = false, className }: { top: BoardTeam; bottom: BoardTeam; innings: number; current?: { inning: number; half: 'top' | 'bottom' }; accent: string; big?: boolean; className?: string }) {
   const n = Math.max(innings, top.line.length, bottom.line.length, 1)
+  const now = Math.min(current?.inning ?? n, n)
+  const { strip, before } = useInningInView(now, now === n)
+  const more = useMoreRight(strip)
+  // (the fades hang on the pinned cells, so they start where the innings go under them; `edge` covers the strip's own
+  // padding outside those cells, where a slice of an inning would show; on the right no wider than it, or it scrolls)
+  const fade = (side: 'left' | 'right', on: boolean) => <span aria-hidden data-board-fade={side} data-on={on || undefined} className={cx('@4xl:hidden pointer-events-none absolute inset-y-0 transition-opacity duration-[var(--dur-base)] motion-reduce:transition-none', side === 'right' ? 'right-full' : 'left-full', on ? 'opacity-100' : 'opacity-0')} style={{ width: side === 'right' ? FADE : 12, background: `linear-gradient(to ${side}, transparent, ${BOARD.bg})` }} />
+  const edge = (side: 'left' | 'right') => <span aria-hidden className={cx('@4xl:hidden pointer-events-none absolute inset-y-0', side === 'right' ? 'left-full w-1.5' : 'right-full w-3')} style={{ background: BOARD.bg }} />
   const h = big ? 'h-14 @4xl:h-[100px]' : 'h-12 @4xl:h-[84px]'
   const digit = big ? 'text-[30px] @4xl:text-[58px]' : 'text-[26px] @4xl:text-[50px]'
   // (narrow: fixed widths so the sticky columns know where they sit; 3 px of padding around every box)
@@ -112,6 +167,7 @@ export function OutfieldLineScore({ top, bottom, innings, current, accent, big =
   const row = (t: BoardTeam, half: 'top' | 'bottom') => (
     <tr>
       <th scope="row" className={cx(pad, 'sticky left-0 z-[1] text-left font-semibold @4xl:w-[210px]')} style={{ background: BOARD.bg }}>
+        {edge('left')}{fade('left', before)}
         <span className="flex items-center gap-3 min-w-0">
           <span className="shrink-0">{t.mark}</span>
           <span className="sr-only @4xl:not-sr-only min-w-0 truncate text-[22px]" style={{ color: t.us ? accent : BOARD.ink }}>{t.name}</span>
@@ -130,23 +186,24 @@ export function OutfieldLineScore({ top, bottom, innings, current, accent, big =
         )
       })}
       <td {...stickR(68)} className={cx(stickR(0).className, pad, '@4xl:pl-4')}>
+        {fade('right', more)}
         <span className={cx('figure flex items-center justify-center rounded-[10px] @4xl:rounded-[13px] font-bold tabular-nums leading-none w-11 @4xl:w-[112px]', h, big ? 'text-[36px] @4xl:text-[80px]' : 'text-[32px] @4xl:text-[68px]')}
           style={{ background: `color-mix(in srgb, ${accent} 16%, transparent)`, boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${accent} 55%, transparent)`, color: `color-mix(in srgb, ${accent} 45%, ${BOARD.ink})`, textShadow: `0 0 16px color-mix(in srgb, ${accent} 50%, transparent)` }}>{t.r}</span>
       </td>
       <td {...stickR(34)} className={cx(stickR(0).className, pad)}><span className={cx('figure flex items-center justify-center font-semibold tabular-nums w-7 @4xl:w-[72px]', h, big ? 'text-[22px] @4xl:text-[42px]' : 'text-[20px] @4xl:text-[36px]')} style={{ color: BOARD.muted }}>{t.h}</span></td>
-      <td {...stickR(0)} className={cx(stickR(0).className, pad)}><span className={cx('figure flex items-center justify-center font-semibold tabular-nums w-7 @4xl:w-[72px]', h, big ? 'text-[22px] @4xl:text-[42px]' : 'text-[20px] @4xl:text-[36px]')} style={{ color: BOARD.muted }}>{t.e ?? 0}</span></td>
+      <td {...stickR(0)} className={cx(stickR(0).className, pad)}>{edge('right')}<span className={cx('figure flex items-center justify-center font-semibold tabular-nums w-7 @4xl:w-[72px]', h, big ? 'text-[22px] @4xl:text-[42px]' : 'text-[20px] @4xl:text-[36px]')} style={{ color: BOARD.muted }}>{t.e ?? 0}</span></td>
     </tr>
   )
   const head = (label: string, right: number | null, extra: string, style: CSSProperties = {}) => (
-    <th className={cx(pad, 'figure font-bold text-[12px] @4xl:text-[16px]', right !== null && 'sticky @4xl:static z-[1]', extra)} style={{ ...(right !== null ? { right, background: BOARD.bg } : {}), ...style }}>{label}</th>
+    <th className={cx(pad, 'figure font-bold text-[12px] @4xl:text-[16px]', right !== null && 'sticky @4xl:static z-[1]', extra)} style={{ ...(right !== null ? { right, background: BOARD.bg } : {}), ...style }} data-pinned={label === 'R' || undefined}>{label === 'R' && fade('right', more)}{label === 'E' && edge('right')}{label}</th>
   )
   return (
-    <div className={cx('overflow-x-auto scroll-x', className)} style={{ color: BOARD.ink, borderColor: BOARD.line }}>
+    <div ref={strip} className={cx('overflow-x-auto scroll-x', className)} style={{ color: BOARD.ink, borderColor: BOARD.line }}>
       <table className="border-collapse min-w-full @4xl:w-full">
         <thead>
           <tr>
-            <th className={cx(pad, 'sticky left-0 z-[1] @4xl:w-[210px]')} style={{ background: BOARD.bg }}><span className="sr-only">隊伍</span></th>
-            {Array.from({ length: n }, (_, i) => <th key={i} className={cx(pad, 'figure font-bold text-[12px] @4xl:text-[16px]')} style={{ color: current?.inning === i + 1 ? BOARD.strike : BOARD.muted }}>{i + 1}</th>)}
+            <th className={cx(pad, 'sticky left-0 z-[1] @4xl:w-[210px]')} style={{ background: BOARD.bg }}>{edge('left')}{fade('left', before)}<span className="sr-only">隊伍</span></th>
+            {Array.from({ length: n }, (_, i) => <th key={i} data-inning={i + 1} className={cx(pad, 'figure font-bold text-[12px] @4xl:text-[16px]')} style={{ color: current?.inning === i + 1 ? BOARD.strike : BOARD.muted }}>{i + 1}</th>)}
             {head('R', 68, '@4xl:pl-4', { color: BOARD.ink })}
             {head('H', 34, '', { color: BOARD.muted })}
             {head('E', 0, '', { color: BOARD.muted })}

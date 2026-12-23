@@ -21,7 +21,7 @@ export function Sparkline({ data, color = 'var(--series-1)', height = 32, varian
     <div style={{ height, width: '100%' }} className={className} aria-hidden>
       <ResponsiveContainer width="100%" height={height}>
         {variant === 'area' ? (
-          <AreaChart data={points} margin={margin}>
+          <AreaChart accessibilityLayer={false} data={points} margin={margin}>
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={color} stopOpacity={0.18} />
@@ -40,7 +40,7 @@ export function Sparkline({ data, color = 'var(--series-1)', height = 32, varian
             />
           </AreaChart>
         ) : (
-          <LineChart data={points} margin={margin}>
+          <LineChart accessibilityLayer={false} data={points} margin={margin}>
             <Line
               type="monotone"
               dataKey="v"

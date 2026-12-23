@@ -90,7 +90,8 @@ describe('the game page', () => {
     writeText.mockRejectedValueOnce(new Error('blocked'))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '複製連結' })) })
     const link = screen.getByLabelText('這場比賽的連結') as HTMLInputElement
-    expect(link.value).toMatch(/\/games\/G1$/)
+    // (a finished game's address ends with its score, for a chat that keeps the preview of an address it has seen)
+    expect(link.value).toMatch(/\/games\/G1\?s=5-3$/)
     expect(link.value).not.toContain('5:3')
     expect(document.activeElement).toBe(link)
     expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length])

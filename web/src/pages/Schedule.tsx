@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { LiveBadge } from '../components/ui/ResultBadge'
 import { useLiveIds } from '../hooks/useLiveGames'
-import { CalendarPlus, MapPin, Pencil, PenLine, Plus, Trash2, X } from 'lucide-react'
+import { CalendarPlus, ClipboardList, MapPin, Pencil, PenLine, Plus, Trash2, X } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -11,27 +11,18 @@ import { Field, Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { useDataStore } from '../store/data'
 import { useFilterOptions } from '../hooks/useStats'
+import { canCoach, useAccess } from '../hooks/useAccess'
 import { useRegistrationMoveNote } from '../hooks/useRegistrationMoves'
 import { nextGameId } from '../record/model'
-import { scheduledGames } from '../data/schedule'
-import { TEAM_NAME } from '../data/seed'
+import { calendarUrl, dayOf, daysUntil, scheduledGames, whenLabel } from '../data/schedule'
+import { liveText } from '../data/stats'
 import type { Game } from '../data/types'
 import { TEAM } from '../config/team'
 import { cx } from '../lib/format'
-import { calendarRange, daysBetween, localDate } from '../lib/dates'
+import { localDate } from '../lib/dates'
 
-const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
 // (the device's own day: toISOString() is UTC, so a Taiwan morning before 08:00 read as yesterday)
 const today = () => localDate()
-const dayOf = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? '' : WEEKDAY[d.getDay()] }
-const daysUntil = (iso: string) => daysBetween(today(), iso)
-const whenLabel = (iso: string) => { const n = daysUntil(iso); return n === 0 ? '今天' : n === 1 ? '明天' : n === 2 ? '後天' : n > 0 ? `${n} 天後` : `${-n} 天前` }
-
-/** Google Calendar "add event" link: no file download, works on every phone. */
-export function calendarUrl(g: Game): string {
-  const p = new URLSearchParams({ action: 'TEMPLATE', text: `${TEAM_NAME} vs ${g.opponent}${g.tournament ? `（${g.tournament}）` : ''}`, dates: calendarRange(g.date, g.time), location: g.venue ?? '', details: g.note ?? '' })
-  return `https://calendar.google.com/calendar/render?${p.toString()}`
-}
 
 /* ------------------------------------------------------------------ form */
 function GameForm({ initial, onSave, onCancel, onDelete }: { initial: Game | null; onSave: (g: Game) => Promise<void>; onCancel: () => void; onDelete?: () => Promise<void> }) {
@@ -76,12 +67,14 @@ function GameForm({ initial, onSave, onCancel, onDelete }: { initial: Game | nul
 }
 
 /* ------------------------------------------------------------------ section */
-/** The schedule half of the 比賽 page: what is coming, what still needs recording, what was called off. */
-export function ScheduleSection() {
+/** The schedule half of the 比賽 page: what is coming, what still needs recording, what was called off.
+ *  `children` come under what is ahead (the 比賽 page's newest results, 2026-12-22). */
+export function ScheduleSection({ children }: { children?: ReactNode }) {
   const base = useDataStore((s) => s.base)
   const saveGame = useDataStore((s) => s.saveGame)
   const deleteGame = useDataStore((s) => s.deleteGame)
   const canEdit = useDataStore((s) => s.canEdit)()
+  const coach = canCoach(useAccess())
   // a scheduled game already being recorded (before its first plate appearance is saved) says so
   const liveIds = useLiveIds()
   const [editing, setEditing] = useState<Game | null | 'new'>(null)
@@ -111,13 +104,15 @@ export function ScheduleSection() {
             {g.tournament && <span className="text-[12px] text-muted">{g.tournament}</span>}
             {tone === 'up' && <span className={cx('text-[12px] font-medium', soon ? 'text-accent-text' : 'text-muted')}>{whenLabel(g.date)}</span>}
             {tone === 'off' && <Badge variant="critical">已取消</Badge>}
-            {liveIds.has(g.id) && <Link to="/live" aria-label="比賽進行中，看即時比分" className="inline-flex items-center min-h-9"><LiveBadge /></Link>}
+            {liveIds.has(g.id) && <Link to="/live" aria-label={`${liveText(g.id)}，看即時比分`} className="inline-flex items-center min-h-9"><LiveBadge id={g.id} /></Link>}
           </div>
           <div className="text-[13px] text-ink-2 mt-0.5 flex items-center gap-x-3 gap-y-0.5 flex-wrap tnum">
             {g.time && <span>{g.time}</span>}
-            {g.venue && <span className="inline-flex items-center gap-1"><MapPin className="size-3.5 text-muted" />{g.venue}</span>}
+            {g.venue ? <span className="inline-flex items-center gap-1"><MapPin className="size-3.5 text-muted" />{g.venue}</span> : tone === 'up' && <span className="text-muted">場地未定</span>}
             {g.note && <span className="text-muted">{g.note}</span>}
           </div>
+          {/* (its own line: beside the calendar and 編輯 a phone has no room for it) */}
+          {coach && g.id === upcoming[0]?.id && <Button size="sm" className="mt-2" icon={<ClipboardList />} to={`/pregame?game=${encodeURIComponent(g.id)}`}>賽前近況</Button>}
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {tone === 'up' && <Button variant="ghost" size="sm" href={calendarUrl(g)} icon={<CalendarPlus />} title="加到 Google 日曆" aria-label="加到 Google 日曆" />}
@@ -142,6 +137,7 @@ export function ScheduleSection() {
           <ul className="divide-y divide-[var(--border)]">{missed.map((g) => <Row key={g.id} g={g} tone="past" />)}</ul>
         </Card>
       )}
+      {children}
       {cancelled.length > 0 && <Card title="已取消" flush><ul className="divide-y divide-[var(--border)]">{cancelled.map((g) => <Row key={g.id} g={g} tone="off" />)}</ul></Card>}
     </>
   )

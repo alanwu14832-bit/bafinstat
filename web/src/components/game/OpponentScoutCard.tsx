@@ -9,7 +9,8 @@ import { f3, pct0, shortDate } from '../../lib/fmt'
 import { cx } from '../../lib/format'
 
 const SMALL = 5
-const dim = (r: ScoutLine, v: ReactNode) => <span className={cx(r.pa < SMALL && 'opacity-50')}>{v}</span>
+// (a lighter ink, not a see-through one: at half opacity the numbers of an opponent met once could not be read outdoors)
+const dim = (r: ScoutLine, v: ReactNode) => <span className={cx(r.pa < SMALL && 'text-muted')}>{v}</span>
 
 const columns: Column<ScoutLine>[] = [
   { key: 'label', header: '對方打者', className: 'font-medium', format: (v, r) => dim(r, <>{String(v)}{r.bats && <span className="ml-1.5 text-[11px] font-normal text-muted">{r.bats}</span>}</>), text: (v, r) => `${String(v)}${r.bats ? ` ${r.bats}` : ''}` },

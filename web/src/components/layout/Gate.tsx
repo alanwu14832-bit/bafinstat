@@ -6,6 +6,7 @@ import { LEVEL_LABEL, ROLE_LABEL, canCoach, useAccess, type Level } from '../../
 import { AuthDialog } from '../ui/AuthDialog'
 import { HeroGlow } from '../ui/HeroGlow'
 import { Reveal } from '../motion/Reveal'
+import { PageLoading } from './PageData'
 
 /** A page for `level` and up: anyone below sees why, and (signed out) a way to sign in. */
 export function RequireLevel({ level, title, open = false, extra, children }: {
@@ -19,7 +20,7 @@ export function RequireLevel({ level, title, open = false, extra, children }: {
   const access = useAccess()
   if (open) return <>{children}</>
   if (access.level >= level) return <>{children}</>
-  if (access.pending) return <div aria-busy="true" className="min-h-[40vh]" />
+  if (access.pending) return <PageLoading />
   return <GateNotice level={level} title={title} extra={extra} />
 }
 
@@ -81,7 +82,7 @@ export function MembersTeaser() {
 export function RequireCoach({ title, children }: { title: string; children: ReactNode }) {
   const access = useAccess()
   if (canCoach(access)) return <>{children}</>
-  if (access.pending) return <div aria-busy="true" className="min-h-[40vh]" />
+  if (access.pending) return <PageLoading />
   return <GateNotice level={2} title={title} head="這一頁給教練、紀錄員和管理者"
     text={access.role ? `你的帳號是${ROLE_LABEL[access.role]}。需要的話，請管理者在「帳號管理」把你的身分改成教練。` : '請用教練、紀錄員或管理者的帳號登入。'} />
 }

@@ -41,7 +41,7 @@ describe('里程碑在望', () => {
   it('names a current player close to 50 hits', () => {
     const h = buildHistory(ds(Array(16).fill(3)))
     const up = upcomingMilestones(h, '甲')
-    expect(up[0]).toMatchObject({ key: 'h', target: 50, left: 2, text: '甲 再 2 支安打就生涯 50 安', progress: '生涯安打 48／50・再 2 支' })
+    expect(up[0]).toMatchObject({ key: 'h', target: 50, left: 2, text: '甲 再 2 支安打，有紀錄以來滿 50 安', progress: '生涯安打 48／50・再 2 支' })
   })
   it('says nothing for a player who left, or too far away, or without a home run yet', () => {
     expect(upcomingMilestones(buildHistory(ds(Array(16).fill(3), { status: '畢業' })), '甲')).toEqual([])
@@ -53,7 +53,7 @@ describe('里程碑在望', () => {
     // 乙: 73 outs over 25 games
     const outs = [...Array(24).fill(3), 1]
     const h = buildHistory(ds(Array(25).fill(0), { outs }))
-    expect(upcomingMilestones(h, '乙').find((m) => m.key === 'outs')?.text).toBe('乙 再 0.2 局就生涯投滿 25 局')
+    expect(upcomingMilestones(h, '乙').find((m) => m.key === 'outs')?.text).toBe('乙 再 0.2 局，有紀錄以來投滿 25 局')
   })
 })
 
@@ -62,14 +62,14 @@ describe('里程碑達成', () => {
     const h = buildHistory(ds([...Array(16).fill(3), 1, 2]))
     const story = milestoneStories(h, h.roster)[0]
     expect(story).toMatchObject({ kicker: '里程碑達成', figure: '50', player: '甲' })
-    expect(story.text).toContain('生涯第 50 支安打')
-    expect(story.text).toBe(`甲 ${h.games[17].date.slice(5).replace('-', '/')} 對群風敲出生涯第 50 支安打`)
+    expect(story.text).toContain('有紀錄以來第 50 支安打')
+    expect(story.text).toBe(`甲 ${h.games[17].date.slice(5).replace('-', '/')} 對群風敲出有紀錄以來第 50 支安打`)
     // on his own card, without the name
     expect(milestoneStories(h, h.roster, { player: '甲' })[0].text.startsWith('甲')).toBe(false)
   })
   it('calls the first home run the first', () => {
     const h = buildHistory(ds([1, 1], { hr: [0, 1] }))
-    expect(milestoneStories(h, h.roster)[0].text).toContain('生涯第一支全壘打')
+    expect(milestoneStories(h, h.roster)[0].text).toContain('有紀錄以來第一支全壘打')
   })
   it('lists every round number passed, with its game', () => {
     const h = buildHistory(ds([...Array(9).fill(3)]))

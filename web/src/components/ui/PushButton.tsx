@@ -3,16 +3,19 @@ import { Bell, BellRing } from 'lucide-react'
 import { Button } from './Button'
 import { Sheet } from './Sheet'
 import { cx } from '../../lib/format'
+import { errorText } from '../../lib/errorText'
+import { useAccess } from '../../hooks/useAccess'
 import { useDataStore } from '../../store/data'
 import {
-  ALL_TOPICS, PUSH_OFF_TEXT, PUSH_TOPICS, currentSubscription, pushPublicKey, pushSupport, readTopics, showTestNotification,
+  ALL_TOPICS, PUSH_OFF_READER, PUSH_OFF_TEXT, PUSH_TOPICS, currentSubscription, pushPublicKey, pushSupport, readTopics, showTestNotification,
   subscribePush, unsubscribePush, type PushOff, type PushTopic,
 } from '../../lib/push'
 
 /**
  * 比賽通知 (2026-12-11): the button on 即時比分 and the sheet behind it. A device turns notifications on for 開打 /
  * 得分 / 終場 (lib/push.ts). On an iPhone in Safari it first says how to add the site to the home screen (iOS gives
- * push only to a site opened from there); where the site has no keys yet it says so.
+ * push only to a site opened from there). The site's key comes first (2026-12-22): where there is none the sheet only
+ * says 「通知還沒開放」, before any step or tick (a 管理者 reads what to do in Supabase).
  */
 export function PushButton({ className }: { className?: string }) {
   const support = pushSupport()
@@ -36,6 +39,7 @@ type Step = 'loading' | 'ready' | 'denied' | 'busy'
 
 function PushSheet({ open, onClose, onChange }: { open: boolean; onClose: () => void; onChange: (on: boolean) => void }) {
   const support = pushSupport()
+  const admin = useAccess().level >= 3
   const [step, setStep] = useState<Step>('loading')
   const [key, setKey] = useState<string | null>(null)
   const [off, setOff] = useState<PushOff | null>(null)
@@ -44,7 +48,7 @@ function PushSheet({ open, onClose, onChange }: { open: boolean; onClose: () => 
   const [msg, setMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open || support !== 'ok') return
+    if (!open) return
     let live = true
     setMsg(null); setStep('loading')
     void Promise.all([pushPublicKey(), currentSubscription()]).then(([k, sub]) => {
@@ -53,7 +57,7 @@ function PushSheet({ open, onClose, onChange }: { open: boolean; onClose: () => 
       const saved = readTopics()
       setOn(!!sub && !!saved)
       if (saved) setTopics(saved)
-      setStep(Notification.permission === 'denied' ? 'denied' : 'ready')
+      setStep(support === 'ok' && Notification.permission === 'denied' ? 'denied' : 'ready')
     })
     return () => { live = false }
   }, [open, support])
@@ -66,16 +70,17 @@ function PushSheet({ open, onClose, onChange }: { open: boolean; onClose: () => 
     try {
       const r = await subscribePush(topics, key)
       if (r === 'denied') { setStep('denied'); return }
+      if (r === 'unanswered') { setStep('ready'); setMsg('還沒允許通知，再按一次。'); return }
       const first = !on
       setOn(true); onChange(true); setStep('ready')
       setMsg(first ? '已開啟。' : '已更新。')
       if (first) await showTestNotification().catch(() => undefined)
-    } catch (e) { setStep('ready'); setMsg(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { setStep('ready'); setMsg(errorText(e)) }
   }
   const turnOff = async () => {
     setStep('busy'); setMsg(null)
     try { await unsubscribePush(); setOn(false); onChange(false); setMsg('已關閉。') }
-    catch (e) { setMsg(e instanceof Error ? e.message : String(e)) }
+    catch (e) { setMsg(errorText(e)) }
     setStep('ready')
   }
 
@@ -84,7 +89,10 @@ function PushSheet({ open, onClose, onChange }: { open: boolean; onClose: () => 
       <div className="p-5 flex flex-col gap-4 text-[14px] text-ink">
         <div className="text-[16px] font-semibold">比賽通知</div>
 
-        {support === 'ios-home' && (
+        {step === 'loading' && <p className="text-ink-2">讀取中…</p>}
+        {step !== 'loading' && off && <p className="text-ink-2" role="status">{(admin ? PUSH_OFF_TEXT : PUSH_OFF_READER)[off]}</p>}
+
+        {support === 'ios-home' && key && (
           <div className="flex flex-col gap-2">
             <p>iPhone、iPad 要先把網站加到主畫面，才收得到通知（iOS 16.4 以上）：</p>
             <ol className="list-decimal pl-5 flex flex-col gap-1 text-ink-2">
@@ -94,11 +102,9 @@ function PushSheet({ open, onClose, onChange }: { open: boolean; onClose: () => 
             </ol>
           </div>
         )}
-        {support === 'unsupported' && <p className="text-ink-2">這個瀏覽器收不到通知。請換 Chrome、Edge、Firefox，或 iPhone 加到主畫面後再開。</p>}
+        {support === 'unsupported' && key && <p className="text-ink-2">這個瀏覽器收不到通知。請換 Chrome、Edge、Firefox，或 iPhone 加到主畫面後再開。</p>}
 
-        {support === 'ok' && step === 'loading' && <p className="text-ink-2">讀取中…</p>}
-        {support === 'ok' && step !== 'loading' && off && <p className="text-ink-2" role="status">{PUSH_OFF_TEXT[off]}</p>}
-        {support === 'ok' && step === 'denied' && (
+        {support === 'ok' && step === 'denied' && key && (
           <p className="text-critical-text" role="alert">通知被這台裝置擋住了。請到手機或瀏覽器的設定，把這個網站的「通知」改成允許，再回來按一次。</p>
         )}
         {support === 'ok' && step !== 'loading' && step !== 'denied' && key && (

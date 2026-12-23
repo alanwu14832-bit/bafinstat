@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { axisCommon, chartClick, ChartFrame, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
+import { axisCommon, chartClick, ChartFrame, chartName, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
 
 export interface BarDatum {
   name: string
@@ -70,6 +70,7 @@ export function BarChartCard({
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
+          {...chartName(frame.title)}
           layout={horizontal ? 'vertical' : 'horizontal'}
           margin={{ top: showLabels && !horizontal ? 18 : 6, right: showLabels && horizontal ? 40 : 8, bottom: 0, left: horizontal ? 0 : -12 }}
           barGap={2}

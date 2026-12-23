@@ -121,7 +121,7 @@ export function EditorsPanel() {
       `已新增 ${checked.email}（${ROLE_LABEL[role]}）。`)
   }
   const reissue = (target: string) => {
-    if (!window.confirm(`重發 ${target} 的邀請碼？對方目前的帳號會先失去權限，直到用新的邀請碼重新啟用（忘記密碼、換帳號時用）。`)) return
+    if (!window.confirm(`重發 ${target} 的邀請碼？對方目前的帳號會先失去權限，直到用新的邀請碼重新啟用。\n\n忘記密碼的話，要先到 Supabase 的 Authentication → Users 刪除這個 email 的帳號，再重發；只重發不刪，新密碼設不進去。`)) return
     const r = editors?.find((e) => e.email === target)?.role ?? 'player'
     void run(async () => {
       const code = await resetEditor(target)
@@ -154,6 +154,11 @@ export function EditorsPanel() {
     setMsg(failed.length ? `新增了 ${people.length - failed.length} 個，${failed.length} 個沒有成功（原因寫在下面，名單留在輸入框裡可以再試）。` : `已新增 ${people.length} 個${ROLE_LABEL[role]}帳號。邀請碼在下面，請先複製再離開這一頁。`)
     await reload()
     setBusy(false)
+  }
+  // one person's code: the whole message, as in the list (2026-12-22: it copied the bare code, with nothing on where to use it)
+  const copyIssued = (o: { email: string; code: string; role: Role }) => {
+    void copyText(inviteMessage({ team: TEAM.short, url: TEAM.siteUrl, email: o.email, role: ROLE_LABEL[o.role], code: o.code }))
+      .then(() => setMsg(`已複製要傳給 ${o.email} 的訊息`), (e) => setMsg(e instanceof Error ? e.message : String(e)))
   }
   const copyRow = (r: BatchRow) => {
     if (!r.code) return
@@ -277,16 +282,16 @@ export function EditorsPanel() {
         {issued && (
           <div role="status" className="rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--accent)_55%,transparent)] bg-accent-soft px-3 py-2.5 flex flex-col gap-1.5">
             <div className="text-xs text-ink-2">{issued.email} 的邀請碼（7 天內有效，只會顯示這一次）</div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="figure text-[22px] font-bold tracking-wider text-ink tnum select-all">{formatInviteCode(issued.code)}</span>
-              <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(formatInviteCode(issued.code)).then(() => setMsg('已複製邀請碼'))}>複製</Button>
+              <Button size="sm" variant="ghost" icon={<Copy />} aria-label={`複製要傳給 ${issued.email} 的訊息`} onClick={() => copyIssued(issued)}>複製訊息</Button>
               <MailStatus state={mail[issued.email]} />
               {mail[issued.email] !== 'sent' && mail[issued.email] !== 'sending' && <Button size="sm" variant="ghost" icon={<Mail />} aria-label={`寄邀請信給 ${issued.email}`} onClick={() => void send([letter(issued.email, issued.code, issued.role)])}>寄信</Button>}
             </div>
-            <div className="text-xs text-ink-2">{mail[issued.email] === 'sent' ? `已寄到 ${issued.email}，信裡有網址和步驟。` : '請私下傳給對方（不要貼在群組）：打開網站 → 左下角「登入」→ 選「第一次使用」→ 輸入 email、這個邀請碼並設定密碼。'}</div>
+            <div className="text-xs text-ink-2">{mail[issued.email] === 'sent' ? `已寄到 ${issued.email}，信裡有網址和步驟。` : '按「複製訊息」私下傳給對方（不要貼在群組），裡面有網址、邀請碼和步驟。登入在手機、iPad 的最下面「更多」→「登入」，電腦在左下角。'}</div>
           </div>
         )}
-        <p className="text-xs text-muted leading-relaxed">新增後會出現一組邀請碼（整批新增是每個人一組），對方要用它在「第一次使用」啟用；沒有邀請碼，就算有人用這個 email 註冊也不能登入成員帳號。忘記密碼或換帳號時按「重發邀請碼」。不能移除或改自己的身分，所以一定留著一位管理者。</p>
+        <p className="text-xs text-muted leading-relaxed">新增後會出現一組邀請碼（整批新增是每個人一組），對方要用它在「第一次使用」啟用；沒有邀請碼，就算有人用這個 email 註冊也不能登入成員帳號。換帳號時按「重發邀請碼」。有人忘記密碼時，先到 Supabase 的 Authentication → Users 刪除他的帳號，再按「重發邀請碼」（只重發不刪，新密碼設不進去）。不能移除或改自己的身分，所以一定留著一位管理者。</p>
         {msg && <div role="status" className="text-xs text-ink-2">{msg}</div>}
       </div>
     </Card>

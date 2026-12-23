@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Card } from '../ui/Card'
 import { EmptyState } from '../ui/EmptyState'
 import { cx } from '../../lib/format'
-import { paSummary, type PaCell } from '../../data/playerView'
+import { paAtBats, paSummary, type PaCell } from '../../data/playerView'
 
 export interface PaGame { id: string; date: string; opponent: string; text: string }
 
@@ -24,20 +24,19 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
     <Card id={id} title="每一場的每一個打席" className={className} subtitle="一格一個打席，由下往上：實心是安打（安 二 三 全），框線是保送、觸身、失誤、野選上壘，灰色是出局（振＝三振）">
       {shown.length === 0 ? <EmptyState title="還沒有打席紀錄" /> : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-x-8 gap-y-4">
-          <ScrollX>
+          <ScrollX fromEnd>
             <div className="flex gap-1.5 min-w-max" role="group" aria-label="每場打席">
               {shown.map((g) => {
                 const c = cells.get(g.id) ?? []
                 const on = sel?.id === g.id
                 const h = c.filter((x) => x.kind === 'hit').length
-                const ab = c.filter((x) => x.kind === 'hit' || (x.kind === 'out' && x.label !== '飛' && x.label !== '犧')).length
                 return (
                   <button key={g.id} type="button" aria-pressed={on} onClick={() => setPicked(g.id)} aria-label={`${g.date} 對 ${g.opponent}：${paSummary(c)}`}
                     className={cx('w-[3.4rem] flex flex-col items-center gap-1.5 py-2 rounded-xl cursor-pointer border-0 bg-transparent', on ? 'bg-accent-soft ring-[1.5px] ring-[var(--accent)]' : 'hover:bg-surface-2')}>
                     <span className="flex flex-col-reverse gap-1 justify-start" style={{ height: tallest * 34 }}>
                       {c.map((x, i) => <span key={i} title={`${x.inning} 局 ${x.result}`} className="size-[30px] rounded-[7px] grid place-items-center text-[12px] font-bold" style={sq(x)}>{x.label}</span>)}
                     </span>
-                    <b className="figure-body text-[14px]">{h}-{ab}</b>
+                    <b className="figure-body text-[14px]">{h}-{paAtBats(c)}</b>
                     <span className="figure-body text-[12px] text-ink-2">{g.date.slice(5).replace('-', '/')}</span>
                     <span className="text-[11px] text-muted truncate max-w-full" >{g.opponent}</span>
                   </button>

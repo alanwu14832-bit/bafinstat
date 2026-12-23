@@ -4,6 +4,8 @@ import { Badge } from './Badge'
 import { PlateBadge } from './Scoreboard'
 import { cx } from '../../lib/format'
 import { moreTiedText, type RecordList } from '../../data/records'
+import { useAccess } from '../../hooks/useAccess'
+import { findNavItem } from '../layout/nav'
 import type { Player } from '../../data/types'
 
 const playerLink = (name: string) => `/players?player=${encodeURIComponent(name)}&tab=career`
@@ -14,11 +16,16 @@ const gameLink = (id: string) => `/games?game=${encodeURIComponent(id)}`
  * the value on the right. Ties share a rank; a tie too big for the list collapses into the footer line.
  */
 export function RecordCard({ list, roster }: { list: RecordList; roster: Player[] }) {
+  // a count (勝投, 救援, 全壘打…: 「單季累計」/「所有比賽累計」) has no minimum to reach: empty means nobody has one recorded yet
+  // (2026-12-22: 勝投 said 「還沒有達到門檻的紀錄」 where no game had its winning pitcher filled in)
+  const isCount = /累計$/.test(list.rule)
+  // (where 球員 asks for an account a visitor's names are plain text, as on the game page; the game's own link stays)
+  const mayRead = useAccess().level >= (findNavItem('/players')?.level ?? 0)
   const number = (name?: string) => (name ? roster.find((p) => p.name === name)?.number : undefined)
   return (
     <Card title={list.title} subtitle={list.rule} bodyClassName="px-3 pb-3" className="min-w-0">
       {list.entries.length === 0 && !list.moreTied ? (
-        <p className="px-2 py-4 text-[13px] text-muted">還沒有達到門檻的紀錄<span className="block text-[11px] mt-0.5">{list.rule}</span></p>
+        <p className="px-2 py-4 text-[13px] text-muted">{isCount ? `還沒有${list.title}紀錄` : <>還沒有達到門檻的紀錄<span className="block text-[11px] mt-0.5">{list.rule}</span></>}</p>
       ) : (
         list.entries.length > 0 && <ol className="flex flex-col" aria-label={list.title}>
           {list.entries.map((e, i) => {
@@ -26,7 +33,7 @@ export function RecordCard({ list, roster }: { list: RecordList; roster: Player[
             // One main target per row, stretched over the whole row (≥ 44 px): the player, or the game for a team
             // record. A player's single game (or the game a streak ended in) gets its own 36 px link on the line under
             // the name, above the stretched one, so the two never overlap.
-            const main = e.name ? playerLink(e.name) : e.gameId ? gameLink(e.gameId) : undefined
+            const main = e.name ? (mayRead ? playerLink(e.name) : undefined) : e.gameId ? gameLink(e.gameId) : undefined
             const label = e.name ?? e.title
             const second = e.name && e.gameId && list.category !== 'season' ? gameLink(e.gameId) : undefined
             return (

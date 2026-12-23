@@ -18,6 +18,10 @@ export interface StatCardsProps<Row> {
   /** the team's own numbers by column key: the dashed mark on each card's bar */
   team?: object
   onOrder?: (keys: string[]) => void
+  /** the columns where less is better (ERA, E …): picking one puts the lowest first, as the places are numbered */
+  lowFirst?: readonly string[]
+  /** a card the address points at (?hl=, 「看全隊排行」 on a player's tile): brought to the middle of the screen */
+  scrollTo?: string
   emptyTitle?: string
 }
 
@@ -31,13 +35,15 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
  * the sample, the numbers large, and a bar of the sorted number with the team's own as a dashed mark. The order is
  * picked from a dropdown (the columns shown); blanks stay last, like the table.
  */
-export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSort, onRowClick, highlightKey, team, onOrder, emptyTitle = '沒有資料' }: StatCardsProps<Row>) {
+export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSort, onRowClick, highlightKey, team, onOrder, lowFirst = [], scrollTo, emptyTitle = '沒有資料' }: StatCardsProps<Row>) {
   const reduced = usePrefersReducedMotion()
+  const list = useRef<HTMLOListElement | null>(null)
   const [name, sample, ...figures] = columns
   const sortable = columns.slice(1)
   const first = sortable.some((c) => c.key === defaultSort?.key) ? defaultSort!.key : (figures[figures.length - 1] ?? sample)?.key
   const [key, setKey] = useState<string>(first ?? '')
-  const [dir, setDir] = useState<'asc' | 'desc'>(sortable.some((c) => c.key === defaultSort?.key) ? defaultSort!.dir : 'desc')
+  const dirOf = (k: string): 'asc' | 'desc' => (lowFirst.includes(k) ? 'asc' : 'desc')
+  const [dir, setDir] = useState<'asc' | 'desc'>(sortable.some((c) => c.key === defaultSort?.key) ? defaultSort!.dir : dirOf(first ?? ''))
   // another column set (基本 → 進階) may not have the sorted column
   const sortKey = sortable.some((c) => c.key === key) ? key : first ?? ''
   const get = (r: Row, k: string) => (r as Record<string, unknown>)[k]
@@ -66,20 +72,29 @@ export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSo
   // (the team line may not have every column: a blank, not a broken card)
   const showTeam = (c: Column<Row>) => (get(team as Row, c.key) === undefined ? '—' : show(c, team as Row))
 
+  // the card a link points at, once
+  useEffect(() => {
+    if (!scrollTo) return
+    const card = [...(list.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? [])].find((c) => c.dataset.rowKey === scrollTo)
+    if (card) requestAnimationFrame(() => card.scrollIntoView({ block: 'center', behavior: 'auto' }))
+  }, [scrollTo])
+
+  // four numbers on a card (a tile's own column beside the short set): no room for the small 21/36 beside a rate
+  const crowded = figures.length > 3 ? '[&_[data-frac]]:hidden' : ''
   // (a long list stays still: forty cards all moving is noise, and work for a phone)
   const moves = !reduced && sorted.length <= MOVING_CARDS
   if (!name) return null
   return (
     <div className="flex flex-col gap-2.5 px-3 pt-3 pb-4 bg-surface-2/60">
       <div className="flex items-center gap-2">
-        <Select size="sm" label="排序" aria-label="卡片排序" value={sortKey} onChange={(e) => setKey(e.target.value)} options={sortable.map((c) => ({ value: c.key, label: String(c.header) }))} className="flex-1 min-w-0" />
+        <Select size="sm" label="排序" aria-label="卡片排序" value={sortKey} onChange={(e) => { setKey(e.target.value); setDir(dirOf(e.target.value)) }} options={sortable.map((c) => ({ value: c.key, label: String(c.header) }))} className="flex-1 min-w-0" />
         <button type="button" onClick={() => setDir((d) => (d === 'desc' ? 'asc' : 'desc'))} aria-label={dir === 'desc' ? '現在由大到小，改成由小到大' : '現在由小到大，改成由大到小'}
           className="size-10 shrink-0 inline-flex items-center justify-center rounded-[var(--radius-sm)] bg-surface text-ink-2 ring-1 ring-[var(--border)] cursor-pointer active:bg-surface-3">
           {dir === 'desc' ? <ArrowDown className="size-4" /> : <ArrowUp className="size-4" />}
         </button>
       </div>
       {sorted.length === 0 ? <EmptyState title={emptyTitle} compact /> : (
-        <ol className="flex flex-col gap-2.5" role="list">
+        <ol ref={list} className="flex flex-col gap-2.5" role="list">
           {sorted.map((r, i) => {
             const k = rowKey(r, i)
             const v = num(get(r, sortKey))
@@ -91,7 +106,7 @@ export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSo
                   <span className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{show(name, r)}</span>
                   {sample && <span className="shrink-0 text-[12px] text-muted pt-0.5"><span className="figure text-ink-2">{show(sample, r)}</span> {String(sample.header)}</span>}
                 </span>
-                <span className="grid gap-1.5 pl-[30px]" style={{ gridTemplateColumns: `repeat(${Math.max(1, figures.length)}, minmax(0, 1fr))` }}>
+                <span className={cx('grid gap-1.5 pl-[30px]', crowded)} style={{ gridTemplateColumns: `repeat(${Math.max(1, figures.length)}, minmax(0, 1fr))` }}>
                   {figures.map((c) => (
                     <span key={c.key} className="min-w-0 flex flex-col">
                       <span className="text-[11px] text-muted truncate">{String(c.header)}</span>

@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { axisCommon, chartClick, ChartFrame, ChartTooltip, resolveSeries, useChartAnimation, useChartTheme, type ChartFrameProps, type SeriesConfig } from './common'
+import { axisCommon, chartClick, endRoom, ChartFrame, chartName, ChartTooltip, resolveSeries, useChartAnimation, useChartTheme, type ChartFrameProps, type SeriesConfig } from './common'
 
 export interface AreaDatum {
   name: string
@@ -31,7 +31,7 @@ export function AreaChartCard({ data, series, formatValue, zeroLine, height = 26
   return (
     <ChartFrame height={height} {...frame}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -4 }} {...chartClick(data, onPointClick)}>
+        <AreaChart data={data} {...chartName(frame.title)} margin={{ top: 8, right: endRoom(data), bottom: 0, left: -4 }} {...chartClick(data, onPointClick)}>
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={hex} stopOpacity={0.16} />

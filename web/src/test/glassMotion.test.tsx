@@ -94,9 +94,10 @@ describe('連續變形: a page change through the view transition', () => {
     render(<Reveal data-testid="r2">x</Reveal>)
     expect(screen.getByTestId('r2').style.opacity).toBe('0')
   })
-  it('球員快看 and the 球員 card name the same two things; 看完整球員頁 goes through the transition', () => {
+  it('球員快看 and the 球員 card name the same two things; 看完整球員頁 goes through the transition', async () => {
     function Where() { const l = useLocation(); return <div data-testid="where">{l.pathname}{l.search}</div> }
-    const start = vi.fn((cb: () => Promise<void> | void) => { void cb(); return { finished: new Promise<void>(() => {}) } })
+    let ran: Promise<void> | void = undefined
+    const start = vi.fn((cb: () => Promise<void> | void) => { ran = cb(); return { finished: new Promise<void>(() => {}) } })
     ;(document as unknown as Doc).startViewTransition = start
     render(<MemoryRouter initialEntries={['/batting']}><Routes><Route path="/batting" element={<><BattingPage /><Where /></>} /><Route path="/players" element={<><PlayersPage /><Where /></>} /></Routes></MemoryRouter>)
     const row = document.querySelectorAll<HTMLElement>('#stats tr[data-row-key]')[1]
@@ -112,5 +113,6 @@ describe('連續變形: a page change through the view transition', () => {
     expect(named).toContain('player-name')
     expect(named).toContain('player-number')
     expect(within(card).getAllByText(name).length).toBeGreaterThan(0)
+    await ran   // (the wait for the new page ends before the test does: its timer would look for a page that is gone)
   })
 })

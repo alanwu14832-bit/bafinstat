@@ -3,7 +3,7 @@
  * 守備 — three main numbers, four smaller ones and his last five games, from the numbers the page already has
  * (the same filter). Pure: `peekData(stats, name, tab)`.
  */
-import { battingLines, pitchingLines, sprayCounts, type BattingLine, type FieldingStat, type GameSummary, type PitchingLine } from './stats'
+import { battingLines, pitchingByGame, sprayCounts, type BattingLine, type FieldingStat, type GameSummary, type PitchingLine } from './stats'
 import { playerGamePAs, type PaCell } from './playerView'
 import { isPA, type BattingPA, type Dataset, type FieldingLine, type PitchingPA, type StatParams } from './types'
 import { opponentLabel } from './intrasquad'
@@ -106,7 +106,7 @@ export function peekData(s: PeekSource, name: string, tab: PeekTab): PeekData | 
     const mine = s.pitching.filter((x) => x.pitcher === name)
     const ids = new Set(mine.map((x) => x.gameId))
     const recent = games.filter((g) => ids.has(g.id)).slice(-PEEK_GAMES).map((g) => {
-      const l = pitchingLines(mine.filter((x) => x.gameId === g.id), [], s.params).find((x) => x.name === name)
+      const l = pitchingByGame(s.pitching.filter((x) => x.gameId === g.id), [], s.params).get(g.id)?.get(name)
       return { id: g.id, date: g.date, opponent: opponentLabel(g), line: l ? [{ label: '局', value: l.ipDisplay }, { label: '失分', value: String(l.r) }, { label: '三振', value: String(l.k) }] : [] }
     })
     const pool = teamPool(s.pitchers, (l) => l.bf, PCT_POOL_MIN.pit).pool

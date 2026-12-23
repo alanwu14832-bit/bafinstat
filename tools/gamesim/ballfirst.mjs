@@ -16,7 +16,7 @@ for (const vp of [{ w: 1280, h: 1000 }, { w: 390, h: 844 }]) {
     { L: { field: Object.fromEntries(pos.map((x, i) => [x, names[i]])), dh: '', order: names.slice(0, 9), bench: [], gameId: '', regKey: '', reentry: false, updatedAt: new Date().toISOString() } })
   await p.goto(`${URL}/record?practice=1`, { waitUntil: 'networkidle' })
   await p.getByRole('button', { name: '開始練習', exact: true }).click(); await p.waitForTimeout(300)
-  const side = async () => { const g = main.getByRole('group', { name: '對方打者左打或右打' }); if (await g.count()) { await g.getByRole('button', { name: '右打', exact: true }).click(); await p.waitForTimeout(120) } }
+  const side = async () => { const g = main.getByRole('group', { name: '對方打者左打或右打' }); if (await g.count()) { await g.getByRole('button', { name: '右打', exact: true }).click(); await p.waitForTimeout(500) } }
   const ip = async () => { await side(); await main.getByRole('button', { name: /^擊進場內/ }).first().click(); await p.waitForTimeout(250) }
   const loc = (re) => main.getByRole('group', { name: '落點' }).getByRole('button', { name: re }).first().click()
   const traj = (n) => main.getByRole('group', { name: '軌跡' }).getByRole('button', { name: n }).click()

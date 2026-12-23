@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
+
+/** how long after a link the page may still change height under it (its filters arriving): the #section is found again */
+const SETTLE_MS = 1500
 
 /**
  * Reads ?view=&sort=&dir= so a link such as /batting?view=advanced&sort=rispAvg opens that tab already sorted
@@ -9,6 +12,7 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 export function useLinkedSort<V extends string>(views: readonly V[], fallback: V) {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
+  const type = useNavigationType()
   const q = params.get('view') as V | null
   const view = q && views.includes(q) ? q : fallback
   const sortKey = params.get('sort')
@@ -22,19 +26,27 @@ export function useLinkedSort<V extends string>(views: readonly V[], fallback: V
     return next
   }, { replace: true })
 
+  // Which link the page answers to. Every click on a tile is a new navigation, so the table re-sorts and the section is
+  // found again even when the address is unchanged. The page's own changes to its address are not a link — 球員快看 opening,
+  // stepping or closing (?peek=, an entry of its own, the back button included), a filter written in —: the table keeps the
+  // order the reader gave it and the page stays where it is (2026-12-22).
+  const peek = params.get('peek')
+  const link = useRef({ key: location.key, search: location.search, peek, link: location.key, at: performance.now(), peeked: false })
+  if (link.current.key !== location.key) {
+    // (a tile tapped beside an open summary has no ?peek= either: a new entry is a link, closing the summary never makes one)
+    const was = link.current, peeked = was.peek !== peek && !(type === 'PUSH' && !peek)
+    const asked = !peeked && (type === 'PUSH' || location.search === was.search)
+    link.current = { key: location.key, search: location.search, peek, link: asked ? location.key : was.link, at: asked ? performance.now() : was.at, peeked }
+  }
+
   useEffect(() => {
-    if (!location.hash) return
+    if (!location.hash || link.current.peeked || performance.now() - link.current.at > SETTLE_MS) return
     const el = document.getElementById(decodeURIComponent(location.hash.slice(1)))
     if (!el) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     requestAnimationFrame(() => el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }))
   }, [location.key, location.hash])
 
-  // Every click on a tile is a new navigation, so the table re-sorts even when the URL is unchanged. Opening or closing
-  // 球員快看 (?peek=, a history entry of its own) is not: the table keeps the order the reader gave it.
-  const peek = params.get('peek')
-  const nav = useRef({ key: location.key, peek })
-  if (nav.current.key !== location.key) nav.current = nav.current.peek === peek ? { key: location.key, peek } : { ...nav.current, peek }
-  const tableKey = `${view}-${sortKey ? `${sortKey}-${dir}-${nav.current.key}` : ''}`
+  const tableKey = `${view}-${sortKey ? `${sortKey}-${dir}-${link.current.link}` : ''}`
   return { view, setView, sortKey, dir, tableKey }
 }

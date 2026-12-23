@@ -4,6 +4,7 @@
  * lib/storyImage.ts draws a card; components/ui/StoryDialog.tsx picks one.
  */
 import { battingLines, pitchingLines, pitchTotals, resultText, summarizeGame, type BattingLine, type PitchingLine } from './stats'
+import { isSuspendedGame } from './liveGames'
 import { HIT_BASE_COUNT, isPA, type BattingPA, type Dataset, type Game, type StatParams } from './types'
 import { FIELD_ZONES, ZONE_OF, type FieldZone } from './pregame'
 import { opponentLabel, isIntra, isMirror } from './intrasquad'
@@ -100,7 +101,7 @@ export function storyPlayers(full: Dataset, gameId: string): string[] {
 
 function gameHead(src: StorySource, game: Game): Pick<StoryCard, 'team' | 'title' | 'result' | 'sub' | 'site'> {
   const s = summarizeGame(src.full, game)
-  const text = s.result === 'live' ? '進行中' : resultText(s.result)
+  const text = s.result === 'live' ? (isSuspendedGame(s.game.id) ? '保留中' : '進行中') : resultText(s.result)
   return {
     team: src.team, site: host(src.site), title: `vs ${opponentLabel(game)}`,
     result: { text: `${text} ${s.runsUs}:${s.runsOpp}`, win: s.result === 'W' },
@@ -320,7 +321,8 @@ export function seasonPitCard(src: StorySource, name: string): StoryCard | null 
 
 /** what a milestone counts: a batter's 安打／全壘打／打點／盜壘／出賽, a pitcher's 三振／勝投／救援 */
 export type MilestoneWhat = 'h' | 'hr' | 'rbi' | 'sb' | 'g' | 'k' | 'w' | 'sv'
-export interface Milestone { key: string; gameId: string; date: string; what: MilestoneWhat; n: number; label: string; side: 'bat' | 'pit' }
+/** `total`: the count after that game (11 strikeouts on the day of the 10th); `games`: the games so far, one in which he only pitched too */
+export interface Milestone { key: string; gameId: string; date: string; what: MilestoneWhat; n: number; total: number; games: number; label: string; side: 'bat' | 'pit' }
 /** the marks worth a card, then every `then` after the last */
 const MARKS: Record<MilestoneWhat, { at: number[]; then: number }> = {
   h: { at: [1, 10, 25, 50, 75, 100], then: 50 }, hr: { at: [1, 5, 10], then: 5 }, rbi: { at: [1, 10, 25, 50, 100], then: 50 }, sb: { at: [1, 10, 20, 30], then: 10 },
@@ -337,11 +339,12 @@ export function markPassed(what: MilestoneWhat, before: number, after: number): 
   for (let t = last + m.then; t <= after; t += m.then) if (before < t) best = t
   return best
 }
-/** 「生涯首安」「生涯第 100 支安打」「生涯首勝」… */
+/** 「有紀錄以來第一支安打」「有紀錄以來第 100 支安打」… (2026-12-22: not 「生涯」 — the site only knows the games recorded in it) */
 export function milestoneLabel(what: MilestoneWhat, n: number): string {
-  if (n === 1) return ({ h: '生涯首安', hr: '生涯首轟', rbi: '生涯首個打點', sb: '生涯首次盜壘', g: '生涯首場出賽', k: '生涯首次三振打者', w: '生涯首勝', sv: '生涯首次救援成功' } as const)[what]
-  return ({ h: `生涯第 ${n} 支安打`, hr: `生涯第 ${n} 支全壘打`, rbi: `生涯第 ${n} 分打點`, sb: `生涯第 ${n} 次盜壘`, g: `生涯第 ${n} 場出賽`, k: `生涯第 ${n} 次三振`, w: `生涯第 ${n} 勝`, sv: `生涯第 ${n} 次救援成功` } as const)[what]
+  const nth = n === 1 ? '第一' : `第 ${n} `
+  return `有紀錄以來${nth}${({ h: '支安打', hr: '支全壘打', rbi: '分打點', sb: '次盜壘', g: '場出賽', k: '次三振', w: '勝', sv: '次救援成功' } as const)[what]}`
 }
+
 /** The career's games in order (not 隊內賽, not the mirrored side, played only). */
 function careerGames(src: StorySource): Game[] {
   return src.full.games.filter((g) => !isMirror(g) && !isIntra(g) && g.status !== 'scheduled' && g.status !== 'cancelled')
@@ -362,12 +365,12 @@ export function milestones(src: StorySource, name: string): Milestone[] {
       const before = tot[what], after = before + (add[what] ?? 0)
       tot[what] = after
       const n = markPassed(what, before, after)
-      if (n) out.push({ key: `${game.id}|${what}|${n}`, gameId: game.id, date: game.date, what, n, label: milestoneLabel(what, n), side: what === 'k' || what === 'w' || what === 'sv' || (what === 'g' && !b) ? 'pit' : 'bat' })
+      if (n) out.push({ key: `${game.id}|${what}|${n}`, gameId: game.id, date: game.date, what, n, total: after, games: tot.g, label: milestoneLabel(what, n), side: what === 'k' || what === 'w' || what === 'sv' || (what === 'g' && !b) ? 'pit' : 'bat' })
     }
   }
   return out.reverse()
 }
-/** 里程碑: the game's card with the milestone in front and the career numbers under it. */
+/** 里程碑: the game's card with the milestone in front and the totals so far under it (「累計」: every recorded game up to this one). */
 export function milestoneCard(src: StorySource, key: string, name: string): StoryCard | null {
   const ms = milestones(src, name).find((m) => m.key === key)
   if (!ms) return null
@@ -375,23 +378,26 @@ export function milestoneCard(src: StorySource, key: string, name: string): Stor
   const base = ms.side === 'bat' ? gameBatCard(src, ms.gameId, name) : gamePitCard(src, ms.gameId, name)
   if (!game || !base) return null
   const ids = new Set(careerGames(src).filter((g) => g.date < game.date || (g.date === game.date && g.id <= game.id)).map((g) => g.id))
-  const lead = pk('ms', `生涯${WHAT_LABEL[ms.what]}`, ms.n, WHAT_CODE[ms.what])
   let career: StoryPick[] = []
+  const cg = pk('cg', '累計出賽', ms.games, 'G')
   if (ms.side === 'bat') {
     const l = battingLines(src.full, src.full.batting.filter((p) => ids.has(p.gameId)), src.params).find((x) => x.name === name)
-    if (l) career = [pk('ch', '生涯安打', l.h, 'H'), pk('chr', '生涯全壘打', l.hr, 'HR'), pk('crbi', '生涯打點', l.rbi, 'RBI'), pk('cavg', '生涯打擊率', f3(l.avg), 'AVG'), pk('cg', '生涯出賽', l.g, 'G')]
+    if (l) career = [pk('ch', '累計安打', l.h, 'H'), pk('chr', '累計全壘打', l.hr, 'HR'), pk('crbi', '累計打點', l.rbi, 'RBI'), pk('cavg', '累計打擊率', f3(l.avg), 'AVG'), cg]
   } else {
     const games = src.full.games.filter((g) => ids.has(g.id))
     const l = pitchingLines(src.full.pitching.filter((p) => ids.has(p.gameId)), games, src.params).find((x) => x.name === name)
-    if (l) career = [pk('ck', '生涯三振', l.k, 'K'), pk('cw', '生涯勝投', l.w, 'W'), pk('cip', '生涯局數', l.ipDisplay, 'IP'), pk('cera', '生涯防禦率', f2(l.era), 'ERA'), pk('cg', '生涯出賽', l.g, 'G')]
+    if (l) career = [pk('ck', '累計三振', l.k, 'K'), pk('cw', '累計勝投', l.w, 'W'), pk('cip', '累計局數', l.ipDisplay, 'IP'), pk('cera', '累計防禦率', f2(l.era), 'ERA'), cg]
   }
+  // (the total after that game, not the mark it passed: the mark is the title's. Counted as the milestone was: the 50th
+  // game of someone who bats in 40 and only pitches in 10 read 「累計出賽 40」, 2026-12-23)
+  const lead = pk('ms', `累計${WHAT_LABEL[ms.what]}`, ms.total, WHAT_CODE[ms.what])
   career = career.filter((c) => c.label !== lead.label)
   const big = [lead, ...base.big.slice(0, 2)].map(({ label, value }) => ({ label, value }))
   const small = career.slice(0, 4).map(({ label, value }) => ({ label, value }))
   const pool = [lead, ...base.pool, ...career].filter((p, i, a) => a.findIndex((x) => x.key === p.key) === i)
   return {
     ...base, kind: 'milestone', role: ms.label, backdrop: String(ms.n), big, small, ...withPool(pool, big, small),
-    ...withStats([{ label: WHAT_CODE[ms.what], value: String(ms.n) }, ...base.stats.slice(0, 3)]),
+    ...withStats([{ label: WHAT_CODE[ms.what], value: String(ms.total) }, ...base.stats.slice(0, 3)]),
     headline: `${ms.label}：${base.headline}`,
   }
 }

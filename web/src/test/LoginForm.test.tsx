@@ -11,6 +11,7 @@ vi.mock('../data/supabase', async (orig) => ({
   signInWithPassword: (email: string, password: string) => signIn(email, password),
   signUpWithPassword: (email: string, password: string) => signUp(email, password),
   claimEditor: (code?: string) => claim(code),
+  fetchMyRole: async () => 'recorder',
   quickSignIn: (code: string) => quick(code),
 }))
 const { LoginForm } = await import('../components/ui/LoginForm')

@@ -8,6 +8,8 @@ import { LineupCard } from '../components/print/LineupCard'
 import { buildScoresheet, type Scoresheet as ScoresheetData } from '../data/scoresheet'
 import { TEAM } from '../config/team'
 import { PageErrorBoundary } from '../components/layout/PageErrorBoundary'
+import { RequireLevel } from '../components/layout/Gate'
+import { useAccess } from '../hooks/useAccess'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Button } from '../components/ui/Button'
@@ -17,6 +19,8 @@ import { effectiveDataset, useDataStore } from '../store/data'
 import { pitchingLines, summarizeGame } from '../data/stats'
 import { useLiveGames } from '../hooks/useLiveGames'
 import { readLineup } from '../record/lineup'
+import { useFreshArrival } from '../hooks/useArrival'
+import { NoData, PageLoading, SlowNote, WithData } from '../components/layout/PageData'
 import { TEAM_NAME } from '../data/seed'
 
 /** A message instead of a sheet (no such game, no lineup on this device), with the way back. */
@@ -66,6 +70,8 @@ function GameSheets() {
     const homeX = summary.result !== 'live' && lastPlayed > 0 && homeAhead && !homeRows.some((r) => r.inning === lastPlayed) ? lastPlayed : undefined
     return { summary, sheetUs, sheetOpp, pitchers: pitchingLines(opp, [game], rawParams), weHome, homeX }
   }, [ds, game, rawParams, live])
+  const fresh = useFreshArrival()
+  if (!game && fresh !== 'here') return <div className="p-6">{fresh === 'failed' ? <NoData /> : <PageLoading note={<SlowNote />} />}</div>
   if (!game || !data) {
     return <PrintEmpty title="找不到這場比賽" description="網址可能打錯，或這場比賽已經刪除。" action={<Button variant="primary" to="/games">回到比賽列表</Button>} />
   }
@@ -123,6 +129,12 @@ function LineupPrint() {
   )
 }
 
+/** /print/stats — the season tables, for the same readers as 打擊 and 投球 (2026-12-23: its address opened them to anyone). */
+function StatsRoute() {
+  if (useAccess().level >= 1) return <WithData><StatsPrint /></WithData>
+  return <div className="min-h-screen bg-bg p-4 md:p-10"><div className="max-w-xl mx-auto"><RequireLevel level={1} title="累計成績">{null}</RequireLevel></div></div>
+}
+
 /** /print/…: the printable layouts, outside the site's shell (no sidebar or top bar ends up on paper). */
 export function PrintPage() {
   const { pathname } = useLocation()
@@ -130,7 +142,7 @@ export function PrintPage() {
     <PageErrorBoundary resetKey={pathname}>
       <Routes>
         <Route path="game/:id" element={<GameSheets />} />
-        <Route path="stats" element={<StatsPrint />} />
+        <Route path="stats" element={<StatsRoute />} />
         <Route path="lineup" element={<LineupPrint />} />
         <Route path="*" element={<PrintEmpty title="找不到這個列印頁" description="可以從比賽頁、打擊／投球頁或先發陣容頁的「列印」按鈕進來。" action={<Button variant="primary" to="/">回到總覽</Button>} />} />
       </Routes>

@@ -28,4 +28,15 @@ describe('wording: 自責分 everywhere, and every new header has a hint', () =>
       expect(statLink(k), k).not.toBeNull()
     }
   })
+  it('投球 has its own R, G and HBP, and every header of the tables is explained (2026-12-22)', () => {
+    expect(hintFor('R')?.title).toBe('得分'); expect(hintFor('pR')?.title).toBe('失分')
+    expect(hintFor('G')?.title).toBe('出賽數'); expect(hintFor('pG')?.title).toBe('登板')
+    for (const h of ['F-Strike%', '首球揮棒%', 'Hard%（判讀）', 'Soft%', 'Med%', 'HR/FB', 'BABIP 滾地', 'BABIP 平飛', 'BABIP 飛球', '觸擊安打', 'ROE', '擴張被殺', '強擊率', '好打席率', 'RISP AB', '四死'])
+      expect(hintFor(h), h).not.toBeNull()
+    expect(hintFor('強擊率')).toBe(hintFor('Hard%'))
+  })
+  it('得點圈: the bases as the ball was put in play, the way the numbers are counted', () => {
+    for (const k of ['RISP AVG', '得點圈 AVG', 'RISP_AVG']) expect(hintFor(k)?.text).toContain('打出結果的那一球投出時，二、三壘有跑者')
+    expect(JSON.stringify(dictionary)).not.toContain('打席前二')
+  })
 })

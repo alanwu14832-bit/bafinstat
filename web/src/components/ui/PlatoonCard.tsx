@@ -42,7 +42,8 @@ export function PlatoonCard({ side, rows, id, who }: { side: SplitSide; rows: Ar
     },
     text: (v, r) => ((paKey ? r[paKey] : 1) === 0 ? '' : fmt(v as number | null)),
   })
-  const signed = (v: number | null) => (v === null ? '' : `${v > 0 ? '+' : ''}${f3(v)}`)
+  // (the page: a real minus sign and no leading zero; the CSV keeps a plain hyphen, so Excel still reads a number)
+  const signed = (v: number | null) => (v === null ? '' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${f3(Math.abs(v))}`)
   const L = pit ? '對左打' : '對左投', R = pit ? '對右打' : '對右投'
   const o = pit ? '被' : ''
   const columns: Column<View>[] = [
@@ -50,7 +51,7 @@ export function PlatoonCard({ side, rows, id, who }: { side: SplitSide; rows: Ar
       format: (_, r) => <span className={r.all ? 'font-semibold text-ink' : undefined}>{r.name}</span>, text: (_, r) => r.name },
     num('lPa', `${L} ${pit ? 'BF' : 'PA'}`, String), num('lAvg', `${L} ${o}打擊率`, f3, 'lPa'), num('lObp', `${L} ${o}上壘率`, f3, 'lPa'), num('lOps', `${L} ${pit ? '被OPS' : 'OPS'}`, f3, 'lPa'), num('lK', `${L} K%`, pct, 'lPa'),
     num('rPa', `${R} ${pit ? 'BF' : 'PA'}`, String), num('rAvg', `${R} ${o}打擊率`, f3, 'rPa'), num('rObp', `${R} ${o}上壘率`, f3, 'rPa'), num('rOps', `${R} ${pit ? '被OPS' : 'OPS'}`, f3, 'rPa'), num('rK', `${R} K%`, pct, 'rPa'),
-    num('diff', pit ? '被OPS 左−右' : 'OPS 左−右', signed),
+    { ...num('diff', pit ? '被OPS 左−右' : 'OPS 左−右', signed), text: (v) => signed(v as number | null).replace('−', '-') },
   ]
   const csv = () => downloadCsv(`${pit ? '對左右打' : '對左右投'}.csv`, columns, view, [`對象：${who ?? '全隊與每位球員'}`, scopeText(filters, s.games), `樣本少（打席 < ${SPLIT_MIN_PA}）僅供參考`, `來源：${window.location.href}`])
   const title = pit ? '對左打・對右打' : '對左投・對右投'

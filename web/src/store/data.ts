@@ -25,14 +25,60 @@ import { applyGameEdit, normalizeGameEdit, removeGame, type GameEdit } from '../
 import { ALL_RECORD_FIELDS, recordFieldWarnings, type RecordFields } from '../data/recordFields'
 import type { GameWarning } from '../data/normalize'
 import { DEFAULT_FILTERS, DEFAULT_PARAMS, EMPTY_DATASET, isPracticeId, type Dataset, type Filters, type Game, type Registration, type StatParams } from '../data/types'
+import { localDate } from '../lib/dates'
 
 /** 紀錄員 and 管理者 write; 球員 only read. */
 const canWrite = (role: Role | null | undefined) => role === 'recorder' || role === 'admin'
 /** The role of an account bound to the list; a database without the roles migration: every recorder manages the
- *  list as before (管理者). */
+ *  list as before (管理者). A request that failed says nothing about the role: it throws. */
 async function roleOfBound(): Promise<Role | null> {
-  const r = await fetchMyRole().catch(() => undefined)
+  const r = await fetchMyRole()
   return r === undefined ? 'admin' : r
+}
+
+/**
+ * Who the signed-in account is, as far as this page knows (2026-12-22: unlocking the iPad closed 紀錄比賽). The sign-in
+ * client speaks up every time the screen comes back, and every hour when it renews the session: the same account keeps
+ * its pages while the database is asked again, instead of the gate closing them — the recording page went away and came
+ * back empty, and the play being filled in went with it. Only an answer changes what is known: a request that failed
+ * says nothing, and a "no" asked for before a newer "yes" (a 邀請碼 used meanwhile) never takes it back.
+ */
+let accessTick = 0       // numbers the checks as they start, and the yeses as they come in
+let accessYes = 0        // the newest yes
+let accessFailed = false // the last check got no answer: asked again as soon as there is a connection
+/** the last yes on this device: a page opened again (the iPad dropped it, a bad signal at the field) starts from it
+ *  while the account is checked, instead of waiting on the check */
+const ROLE_KEY = 'bafin.role.v1'
+const keptRole = (id: string): Role | undefined => { const r = readJSON<{ id?: string; role?: Role }>(ROLE_KEY); return r?.id === id ? r.role : undefined }
+const keepRole = (id: string, role: Role | null) => {
+  if (role) { writeJSON(ROLE_KEY, { id, role }); return }
+  if (keptRole(id)) forgetRole()
+}
+const forgetRole = () => { try { localStorage.removeItem(ROLE_KEY) } catch { /* storage unavailable */ } }
+/** The database's word on this account; throws when there is none (offline, or the renewed session is not in yet: then it
+ *  asks as nobody, which says nothing about the account). */
+async function askAccess(user: User): Promise<{ role: Role | null; access: EditorAccess | null }> {
+  const a = await claimEditor()
+  // a database without the security migration: the email check
+  if (a === null) return (await fetchIsEditor(user.email)) ? { role: 'admin', access: null } : { role: null, access: 'not_listed' }
+  if (a === 'not_signed_in') throw new Error(a)
+  return { role: a === 'ok' ? await roleOfBound() : null, access: a }
+}
+/** Take in the answer of the check started at `asked` (null: it got none). */
+function settleAccess(userId: string, asked: number, answer: { role: Role | null; access: EditorAccess | null } | null) {
+  const c = useDataStore.getState().cloud
+  accessFailed = !answer
+  if (c.user?.id !== userId) return
+  if (!answer) {
+    if (c.role === undefined) useDataStore.setState({ cloud: { ...c, isEditor: false, role: null, access: null } })
+    return
+  }
+  const { role } = answer
+  if (role) accessYes = ++accessTick
+  else if (asked < accessYes) return
+  keepRole(userId, role)
+  useDataStore.setState({ cloud: { ...c, isEditor: canWrite(role), role, access: role ? null : answer.access } })
+  checkAlbumEditor(userId, role)
 }
 /** 可編輯相簿 (2026-12-05): a player or coach an admin ticked in 帳號管理 also adds and changes albums */
 function checkAlbumEditor(userId: string, role: Role | null) {
@@ -46,6 +92,10 @@ function checkAlbumEditor(userId: string, role: Role | null) {
 /** loadCloud's reads: the number of the latest one started, and of the latest whose answer was shown */
 let cloudReadSeq = 0
 let cloudAppliedSeq = 0
+/** How many reads have started: one with a higher number (`cloud.read`) holds what the cloud had after this moment. */
+export const readsStarted = (): number => cloudReadSeq
+/** the day the data on the screen were taken in (loadCloud): a tab left open overnight takes them in again, so its 今天 moves on */
+let shownOn = localDate()
 
 const DATA_KEY = 'bafin.dataset.v1'
 const DEMO_KEY = 'bafin.demo'
@@ -79,7 +129,7 @@ interface DataState {
    *  or more ('' with one season): the filters' default period, what 重設 goes back to (hooks/useSeasonDefault) */
   seasonFrom: string
   params: StatParams
-  cloud: { configured: boolean; status: CloudStatus; error: string | null; user: User | null; lastSync: string | null; pushing: boolean; /** signed in AND on the editors allowlist (true while unknown) */ isEditor: boolean
+  cloud: { configured: boolean; status: CloudStatus; error: string | null; user: User | null; lastSync: string | null; /** which read is on the screen (its number, see readsStarted) */ read?: number; pushing: boolean; /** signed in AND on the editors allowlist (true while unknown) */ isEditor: boolean
     /** why a signed-in account cannot write yet (need_code: enter the 邀請碼…); null when it can, or unknown */
     access?: EditorAccess | null
     /** 身分 of the signed-in account: 球員 reads everything, 紀錄員 also writes, 管理者 also manages the accounts;
@@ -116,6 +166,10 @@ interface DataState {
   /** photo album links (see data/albums.ts) */
   albums: AlbumLink[]
   albumsSupported: boolean
+  /** the first read of the albums is over (whatever came of it): until then 相簿 cannot say a game has no photos */
+  albumsRead: boolean
+  /** the last read failed: an empty list then says nothing about the albums (2026-12-23) */
+  albumsFailed: boolean
   loadAlbums: () => Promise<void>
   saveAlbum: (a: AlbumLink) => Promise<void>
   deleteAlbum: (id: string) => Promise<void>
@@ -136,8 +190,9 @@ interface DataState {
 interface Persisted { base: Dataset; importedAt: string | null }
 
 const persisted = readJSON<Persisted>(DATA_KEY)
-// BaFiN's site starts from its recorded games; any other team starts empty (VITE_TEAM_SEED=0).
-const STARTER = TEAM.seed ? SEED_DATASET : EMPTY_DATASET
+// With a database the site starts empty and waits for it (2026-12-22: the two built-in games used to be shown first, as
+// if they were the season). Without one, BaFiN's site starts from its recorded games; any other team empty (VITE_TEAM_SEED=0).
+const STARTER = TEAM.seed && !cloudConfigured ? SEED_DATASET : EMPTY_DATASET
 const initialBase = persisted?.base ?? STARTER
 const storedDemo = readJSON<boolean>(DEMO_KEY)
 // First visit with only the seed game and no cloud: show the demo overlay so the dashboard is explorable.
@@ -344,7 +399,12 @@ export const useDataStore = create<DataState>((set, get) => ({
       // the 2026-10-14 columns: read off the rows just loaded, so the notes go away right after the admin runs the SQL
       const recordFields: RecordFields = { endTime: !missing.includes(END_TIME_COLUMN), oppPitcher: !missing.includes(OPP_HAND_COLUMN), oppRunner: !missing.includes(PITCHING_RUNNER), oppErrors: !missing.includes(BATTING_ERRORS), oppRbi: !missing.includes(PITCHING_RBI), oppBats: !missing.includes(OPP_BATS_COLUMN), priorPitchers: !missing.includes(PRIOR_PITCHERS_COLUMN) , speeds: !missing.includes(SPEEDS_COLUMN) }
       const was = get().recordFields
-      set({ base: ds, source: 'cloud', importedAt: lastSync, cloud: { ...get().cloud, status: 'ready', error: null, lastSync },
+      // the same rows as on the screen (every coming back to the site reads them again): keep the object the pages were
+      // worked out from, or every number is worked out and drawn again (0.4 s on a slow phone, twice that at 45 games)
+      const today = localDate(), shown = get().base
+      const base = shownOn === today && JSON.stringify(ds) === JSON.stringify(shown) ? shown : ds
+      shownOn = today
+      set({ base, source: 'cloud', importedAt: lastSync, cloud: { ...get().cloud, status: 'ready', error: null, lastSync, read: mine },
         ...(was.endTime !== recordFields.endTime || was.oppPitcher !== recordFields.oppPitcher || was.oppRunner !== recordFields.oppRunner || was.oppErrors !== recordFields.oppErrors || was.oppRbi !== recordFields.oppRbi || was.oppBats !== recordFields.oppBats || was.priorPitchers !== recordFields.priorPitchers || was.speeds !== recordFields.speeds ? { recordFields } : {}) })
     } catch (e) {
       // only the newest read speaks for the connection: an older one failing late changes nothing (a newer answer is
@@ -354,54 +414,57 @@ export const useDataStore = create<DataState>((set, get) => ({
     }
   },
   setCloudUser: (user) => {
+    const c0 = get().cloud
     if (user?.is_anonymous) {
       // a 快速登入 account counts as signed in only once the database says it is a live quick session: while the
       // password is being checked, after a wrong one, or once it expired, the site shows the sign-in form
-      const c0 = get().cloud
       if (c0.user?.id !== user.id) set({ cloud: { ...c0, user: null, isEditor: false, role: null, access: null } })
+      const enter = () => set({ cloud: { ...get().cloud, user, isEditor: true, role: 'recorder', access: null } })
       void claimEditor().then((a) => {
-        const c = get().cloud
-        if (a === 'ok') set({ cloud: { ...c, user, isEditor: true, role: 'recorder', access: null } })
+        accessFailed = false
+        if (a === 'ok') { keepRole(user.id, 'recorder'); enter() }
         // (an answer from before the password was accepted never takes it back)
-        else if (c.user?.id === user.id && !c.isEditor) set({ cloud: { ...c, user: null, isEditor: false, role: null, access: null } })
-      }, () => undefined)
+        else if (get().cloud.user?.id !== user.id) keepRole(user.id, null)
+      }, () => { accessFailed = true; if (keptRole(user.id) && !get().cloud.user) enter() })
       return
     }
-    set({ cloud: { ...get().cloud, user, isEditor: false, role: user ? undefined : null, access: null, albumEditor: false } })
-    if (!user) return
+    // the same account again (the screen came back, the session was renewed) keeps what is known of it
+    if (user && c0.user?.id === user.id && c0.role !== undefined) set({ cloud: { ...c0, user } })
+    else { const role = user ? keptRole(user.id) : null; set({ cloud: { ...c0, user, isEditor: canWrite(role), role, access: null, albumEditor: false } }) }
+    if (!user) { if (c0.user) forgetRole(); return }
     // the account must be the one bound to its listed email (a database without the security migration: email check)
-    // a check started before a 邀請碼 was used may answer after it: never take write access back from the same account
-    const settle = (role: Role | null, access: EditorAccess | null) => {
-      const c = get().cloud, isEditor = canWrite(role)
-      if (c.user?.id === user.id && !(c.isEditor && !isEditor)) { set({ cloud: { ...c, isEditor, role, access: role ? null : access } }); checkAlbumEditor(user.id, role) }
-    }
-    void claimEditor()
-      .then(async (a) => (a === null ? settle((await fetchIsEditor(user.email)) ? 'admin' : null, 'not_listed') : settle(a === 'ok' ? await roleOfBound() : null, a)))
-      .catch(() => settle(null, null))
+    const asked = ++accessTick
+    void askAccess(user).then((r) => settleAccess(user.id, asked, r), () => settleAccess(user.id, asked, null))
   },
   recheckAccess: async () => {
     const user = get().cloud.user ?? (await currentUser())
     if (!user) return
-    const a = await claimEditor()
-    if (a === null) return
-    if (user.is_anonymous) { if (a === 'ok') set({ cloud: { ...get().cloud, user, isEditor: true, role: 'recorder', access: null } }); return }
-    const role = a === 'ok' ? await roleOfBound() : null
-    if (get().cloud.user?.id === user.id) { set({ cloud: { ...get().cloud, isEditor: canWrite(role), role, access: a === 'ok' ? null : a } }); checkAlbumEditor(user.id, role) }
+    if (user.is_anonymous) {
+      const a = await claimEditor()
+      accessFailed = false
+      if (a === 'ok') { keepRole(user.id, 'recorder'); set({ cloud: { ...get().cloud, user, isEditor: true, role: 'recorder', access: null } }) }
+      return
+    }
+    const asked = ++accessTick
+    settleAccess(user.id, asked, await askAccess(user))
   },
   claimWithCode: async (code) => {
     const user = get().cloud.user
     if (!user) return 'not_signed_in'
+    const asked = ++accessTick
     const a = await claimEditor(code)
     if (a === null) return 'ok'
-    const role = a === 'ok' ? await roleOfBound() : null
-    if (get().cloud.user?.id === user.id) { set({ cloud: { ...get().cloud, isEditor: canWrite(role), role, access: a === 'ok' ? null : a } }); checkAlbumEditor(user.id, role) }
+    settleAccess(user.id, asked, { role: a === 'ok' ? await roleOfBound() : null, access: a })
     return a
   },
   albums: cloudConfigured ? [] : readLocalAlbums(),
   albumsSupported: true,
+  albumsRead: !cloudConfigured,
+  albumsFailed: false,
   loadAlbums: async () => {
     if (!cloudConfigured) { set({ albums: readLocalAlbums() }); return }
-    try { const list = await loadCloudAlbums(); if (list === null) set({ albumsSupported: false }); else set({ albums: list, albumsSupported: true }) } catch { /* offline: keep what we have */ }
+    try { const list = await loadCloudAlbums(); if (list === null) set({ albumsSupported: false }); else set({ albums: list, albumsSupported: true }); set({ albumsFailed: false }) } catch { set((s) => ({ albumsFailed: s.albumsFailed || !s.albumsRead })) /* offline: keep what we have (read once, an empty list is known to be empty) */ }
+    if (!get().albumsRead) set({ albumsRead: true })
   },
   saveAlbum: async (a) => {
     const { cloud } = get()
@@ -477,11 +540,15 @@ if (cloudConfigured && typeof window !== 'undefined') {
   if (typeof window !== 'undefined') {
     let last = Date.now()
     const back = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - last < 15_000) return
-      last = Date.now(); const s = useDataStore.getState(); void s.loadCloud(); void s.loadAlbums(); void s.loadRegistrations()
+      const s = useDataStore.getState()
+      // (a read that failed is tried again at once: a first visit has nothing on the screen until one works)
+      if (document.visibilityState !== 'visible' || (Date.now() - last < 15_000 && s.cloud.status !== 'error')) return
+      last = Date.now(); void s.loadCloud(); void s.loadAlbums(); void s.loadRegistrations()
     }
     document.addEventListener('visibilitychange', back)
     window.addEventListener('online', back)
+    // (and an account whose check got no answer is asked about again)
+    window.addEventListener('online', () => { if (accessFailed) void useDataStore.getState().recheckAccess().catch(() => undefined) })
     window.addEventListener('focus', back)
   }
 }

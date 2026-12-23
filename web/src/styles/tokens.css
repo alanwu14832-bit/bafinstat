@@ -32,6 +32,9 @@
   /* 隊內百分位 (PR): red = better than the team's middle, blue = worse, grey = PR 50 (lib/fmt prMix) */
   --pr-hot: #d0383d;
   --pr-mid: #a9a9b0;
+  /* figures on those colours (lib/fmt prInk): this theme's middle is pale and its ends deep, the dark theme's the other way round */
+  --pr-ink-mid: #000;
+  --pr-ink-end: #fff;
   --pr-cold: #3a6fb8;
 
   /* sequential scale (spray charts): the team colour, from faint to full */
@@ -111,6 +114,9 @@
   --font-features: "calt", "liga";
 }
 
+/* 淺色 picked on a device in dark mode: `only` keeps a browser that darkens light pages by itself (Safari 27) out of it */
+:root[data-theme='light'] { color-scheme: only light; }
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #000000;
@@ -139,6 +145,8 @@
     --series-8: #d65c5c;
     --pr-hot: #e8615f;
     --pr-mid: #5f5f66;
+    --pr-ink-mid: #fff;
+    --pr-ink-end: #000;
     --pr-cold: #5d93dc;
 
     --seq-100: color-mix(in srgb, var(--accent) 14%, var(--surface));
@@ -199,6 +207,8 @@
   --series-8: #d65c5c;
   --pr-hot: #e8615f;
   --pr-mid: #5f5f66;
+  --pr-ink-mid: #fff;
+  --pr-ink-end: #000;
   --pr-cold: #5d93dc;
 
   --seq-100: color-mix(in srgb, var(--accent) 14%, var(--surface));

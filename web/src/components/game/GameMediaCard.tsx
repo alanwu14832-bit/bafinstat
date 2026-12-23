@@ -62,6 +62,7 @@ function LinkForm({ kind, gameId, existing, onDone }: { kind: Kind; gameId: stri
 export function GameMediaCard({ gameId, canEdit }: { gameId: string; canEdit: boolean }) {
   const albums = useDataStore((s) => s.albums)
   const supported = useDataStore((s) => s.albumsSupported)
+  const unread = useDataStore((s) => s.albumsFailed) && !albums.length
   const { photos, videos } = gameMedia(albums, gameId)
   const [form, setForm] = useState<{ kind: Kind; existing?: AlbumLink } | null>(null)
   if (!photos.length && !videos.length && !canEdit) return null
@@ -96,7 +97,7 @@ export function GameMediaCard({ gameId, canEdit }: { gameId: string; canEdit: bo
           {videos.map((a) => row(a, 'video'))}
           {photos.map((a) => row(a, 'photo'))}
         </ul>
-      ) : <p className="text-[13px] text-muted">這場還沒有影片或相簿連結。</p>}
+      ) : <p className="text-[13px] text-muted">{unread ? '相簿讀不出來，可能是網路不穩。' : '這場還沒有影片或相簿連結。'}</p>}
     </Card>
   )
 }

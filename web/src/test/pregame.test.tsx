@@ -2,7 +2,7 @@
  * 賽前近況 (2026-12-01): what the page works out for a game (data/pregame.ts) and who may open it — 教練、紀錄員、管理者
  * on the sites that keep it closed (the tests run with VITE_TEAM_OPEN_PREGAME=0); 系隊 opens it to everyone.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
@@ -117,6 +117,23 @@ describe('賽前近況: what the page works out', () => {
     expect(rows[0].cells.some((c) => c.date === '2026-10-01')).toBe(false)
     expect(rows[0].available).toBe(true)
   })
+  it('投手可用度: a pitcher whose last outing is 15 to 30 days ago is on the card too', () => {
+    // (甲 last threw on 11/01; the timeline draws 14 days, the rest table looks back 30)
+    useDataStore.setState({ base: { ...ds, games: [G1, G2, G3, { ...NEXT, id: 'G20261121-01', date: '2026-11-21' }] } })
+    render(<MemoryRouter><PregamePage /></MemoryRouter>)
+    expect(screen.getByText('近 14 天沒有投手出賽。')).toBeInTheDocument()
+    expect(screen.getByText(/^最近沒出賽、也可以投：/)).toHaveTextContent('最近沒出賽、也可以投：甲')
+  })
+  it('a new season before its first game: 本季 is still the last one', () => {
+    const jan = g('G20270103-01', '2027-01-03', '資管', { status: 'scheduled' })
+    const r = pregameReport({ ...ds, games: [G1, G2, G3, jan] }, jan)
+    expect(r.form.find((f) => f.name === '乙')!.season.pa).toBe(14)
+    expect(r.teamOps).not.toBeNull()
+    // (once it has one, its own)
+    const played = g('G20270102-01', '2027-01-02', '會計')
+    const own = pregameReport({ ...ds, games: [G1, G2, G3, played, jan], batting: [...ds.batting, bat(played.id, '乙', '一安')] }, jan)
+    expect(own.form.find((f) => f.name === '乙')!.season.pa).toBe(1)
+  })
   it('the page opens on the next scheduled game', () => {
     expect(defaultPregameGame(ds, '2026-12-01')?.id).toBe(NEXT.id)
   })
@@ -129,7 +146,9 @@ const as = (role: Role | null, signedIn = true) => {
 }
 
 describe('賽前近況: who may open it', () => {
-  afterEach(() => { cleanup(); useDataStore.setState({ cloud: { ...useDataStore.getState().cloud, configured: false } }) })
+  // (a day before NEXT: once its day has passed the page opens on 今天的狀況 instead, 2026-12-22)
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 1, 10, 0)) })
+  afterEach(() => { vi.useRealTimers(); cleanup(); useDataStore.setState({ cloud: { ...useDataStore.getState().cloud, configured: false } }) })
   it('教練以上: a coach, a recorder and an admin; not a player or a visitor; open lets everyone in', () => {
     const a = (role: Role | null) => accessOf({ configured: true, user: role ? {} : null, role, authReady: true }, false)
     expect(canCoach(a('coach'), false)).toBe(true)
