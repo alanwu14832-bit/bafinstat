@@ -10,7 +10,7 @@ import { createRequire } from 'node:module'
 const { chromium } = await import('playwright').catch(() => createRequire(`${process.cwd()}/`)('playwright'))
 import { answerAsks } from './answer.mjs'
 import { session, startCloud, startHost } from './offline-net.mjs'
-const [dir, S = '.'] = process.argv.slice(2)
+const [dir, S] = process.argv.slice(2)   // (S: a folder for the pictures; none given, none taken)
 const NAMES = ['王一', '林二', '陳三', '張四', '李五', '黃六', '吳七', '劉八', '蔡九', '楊十', '許甲', '鄭乙'], POS = ['SS', 'C', '1B', '2B', '3B', 'LF', 'CF', 'RF', 'P']
 const date = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10), id = (n) => `G${date.replace(/-/g, '')}-0${n}`
 const host = await startHost(dir, 4320)
@@ -47,7 +47,7 @@ const cut = async (ctx) => { host.down(); cloud.down(); await ctx.setOffline(tru
 const back = async (ctx) => { host.up = true; cloud.up = true; await ctx.setOffline(false) }
 const ready = (p, on = 'visible') => p.getByText('這台裝置沒有網路也打得開').waitFor({ state: on, timeout: 25_000 }).then(() => true, () => false)
 const sideways = (p) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-const picture = (p, name) => p.screenshot({ path: `${S}/offline-${name}.png` })
+const picture = async (p, name) => { if (S) await p.screenshot({ path: `${S}/offline-${name}.png` }) }
 
 // ---------------------------------------------------------------- the recording screen
 const PITCH = { B: '壞球', CS: '好球・未揮', SS: '揮空', IP: '擊進場內' }
