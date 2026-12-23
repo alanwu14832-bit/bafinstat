@@ -19,6 +19,8 @@ export function readerDate(iso: string): string {
 }
 /** The same without the weekday: '2026/12/13'. */
 export const slashDate = (iso: string) => iso.slice(0, 10).replace(/-/g, '/')
+/** '12/23' */
+export const md = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}`
 
 /** Local clock time 'HH:MM' of a Date or an ISO timestamp. */
 export function hhmm(d: Date | string): string {

@@ -45,4 +45,18 @@ describe('復原 after 送出', () => {
     expect(screen.queryByRole('button', { name: /^送出/ })).toBeNull()
     expect(ball()).toBeEnabled()
   })
+
+  it('and after a third out: back in that half-inning, with the strikeout filled in', async () => {
+    const two = { ...newGame(game, lineup, '甲'), outs: 2 }
+    start(two)
+    for (let i = 0; i < 3; i++) { fireEvent.click(screen.getByRole('button', { name: /^揮空/ })); await wait(10) }
+    fireEvent.click(screen.getByRole('button', { name: /^送出/ }))
+    await wait(30)
+    expect(readDraft(PRACTICE_KEY)).toMatchObject({ half: 'bottom', outs: 0 })
+    fireEvent.click(screen.getByRole('button', { name: '復原上一步' })); await wait(30)
+    expect(readDraft(PRACTICE_KEY)).toMatchObject({ half: 'top', outs: 2 })
+    fireEvent.click(screen.getByRole('button', { name: /^送出/ })); await wait(30)
+    expect(readDraft(PRACTICE_KEY)!.batting.map((p) => p.result)).toEqual(['三振'])
+    expect(readDraft(PRACTICE_KEY)).toMatchObject({ half: 'bottom', outs: 0 })
+  })
 })

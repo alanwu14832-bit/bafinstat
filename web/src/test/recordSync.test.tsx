@@ -535,8 +535,23 @@ describe('two games of one day under one number', () => {
 
   it('a game from the 賽程 is no other game: it keeps its number', async () => {
     cloud.games[ID] = { game: { ...game, opponent: '政治大學', status: 'scheduled' } as Game, batting: [], pitching: [] }
-    await open(played(2, T0))
+    await open({ ...played(2, T0), planned: true })
     expect(readDraft()?.game.id).toBe(ID)
+    expect(now().pitching).toHaveLength(2)
+  })
+
+  it('an entry put on the 賽程 since, against someone else: it stays, and this game gets the next number', async () => {
+    cloud.games[ID] = { game: { ...game, opponent: '東吳', status: 'scheduled' } as Game, batting: [], pitching: [] }
+    await open({ ...played(2, T0), planned: false })
+    expect(now()).toMatchObject({ game: { opponent: '東吳', status: 'scheduled' }, pitching: [] })
+    expect(now('G20261222-02').pitching).toHaveLength(2)
+    expect(screen.getByText(/已經是另一場（vs 東吳）/)).toBeInTheDocument()
+  })
+
+  it('a progress from before games carried that mark may have been started from the entry: it keeps its number', async () => {
+    cloud.games[ID] = { game: { ...game, opponent: '政治大學', status: 'scheduled' } as Game, batting: [], pitching: [] }
+    await open(played(2, T0))
+    expect(Object.keys(cloud.games)).toEqual([ID])
     expect(now().pitching).toHaveLength(2)
   })
 })

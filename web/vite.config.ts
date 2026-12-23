@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { accentCss, assetUrl, resolveTeam, type TeamConfig } from './src/config/teamDefaults'
 import { contentSecurityPolicy } from './src/config/security'
 import { escapeHtml, socialMeta } from './src/config/social'
+import { offlineCopy } from './offline/build'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -96,7 +97,7 @@ function appFirst(html: string, supabaseUrl: string | undefined): string {
 
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
-  plugins: [react(), tailwindcss(), teamSite()],
+  plugins: [react(), tailwindcss(), teamSite(), offlineCopy()],
   build: {
     chunkSizeWarningLimit: 1500,
   },

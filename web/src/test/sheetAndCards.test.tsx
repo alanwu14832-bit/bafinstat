@@ -43,6 +43,27 @@ describe('a sheet pulled down by its content', () => {
   })
 })
 
+describe('a sheet opened again while it is still closing', () => {
+  // (結束比賽 → 再想想 → 結束比賽 within a quarter of a second: the end of the closing took it away, and since it counted as
+  // open no further tap brought it back)
+  const wait = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r, ms) }))
+  it.each([['a dialog', false, true], ['a sheet from the bottom', false, false], ['less motion', true, false]])('stays: %s', async (_, still, wide) => {
+    media((q) => (/reduced-motion/.test(q) ? still : /min-width/.test(q) ? wide : false))
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(500)
+    const sheet = (open: boolean) => <Sheet open={open} onClose={() => {}} ariaLabel="結束比賽"><p>時間</p></Sheet>
+    const { rerender } = render(sheet(true))
+    await wait(400)
+    rerender(sheet(false)); await wait(40)
+    rerender(sheet(true)); await wait(700)
+    const dialog = screen.getByRole('dialog', { name: '結束比賽' }), panel = dialog.querySelector<HTMLElement>('div')!
+    expect(panel.style.opacity === '' || Number(panel.style.opacity) > 0.99).toBe(true)
+    expect(panel.style.transform).toMatch(/^(none|)$/)
+    // (and it still closes)
+    rerender(sheet(false)); await wait(700)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
 describe('the editor beside its small picture', () => {
   function Desk() {
     const box = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null)

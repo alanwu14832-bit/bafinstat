@@ -11,6 +11,7 @@ import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useMediaQuer
 import { cx } from '../../lib/format'
 import { Sheet } from '../ui/Sheet'
 import { FontToggle, ThemeToggle } from './ThemeToggle'
+import { useGameWaits } from './WaitingLine'
 
 // the collapse shortcut is Ctrl+B on Windows / Linux and ⌘B on Apple devices (AppShell accepts both)
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
@@ -34,6 +35,7 @@ function NavList({ collapsed, reduced }: NavListProps) {
   // 球員 pages show to everyone (with a lock until signed in); 紀錄員 and 管理者 pages only to those who may open them, and
   // so do the 教練以上 ones (賽前近況)
   const coach = canCoach(access)
+  const waits = useGameWaits()
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (i.level ?? 0) <= Math.max(level, 1) && (!i.coach || coach)) })).filter((g) => g.items.length)
   return (
     <div className="flex flex-col gap-5 px-3">
@@ -51,7 +53,7 @@ function NavList({ collapsed, reduced }: NavListProps) {
                   to={to}
                   end={to === '/'}
                   title={collapsed ? label : undefined}
-                  aria-label={label}
+                  aria-label={to === '/record' && waits ? `${label}（有比賽還沒上傳）` : label}
                   className={({ isActive }) =>
                     cx(
                       'press relative flex items-center h-9 rounded-[var(--radius-sm)] pl-[13px] pr-3 overflow-hidden whitespace-nowrap',
@@ -70,6 +72,7 @@ function NavList({ collapsed, reduced }: NavListProps) {
                         />
                       )}
                       <Icon className="relative size-[18px] shrink-0" strokeWidth={isActive ? 2.1 : 1.8} />
+                      {to === '/record' && waits && <span aria-hidden data-waits-dot className="absolute left-[25px] top-[7px] size-2.5 rounded-full bg-[var(--warning)] ring-2 ring-[var(--bg)]" />}
                       <motion.span
                         className="relative ml-3"
                         initial={false}

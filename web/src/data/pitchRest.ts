@@ -8,7 +8,7 @@
  * counted; plate appearances without pitches (old imports) are flagged instead of guessed.
  */
 import { TEAM } from '../config/team'
-import { addDays, weekday } from '../lib/dates'
+import { addDays, md, weekday } from '../lib/dates'
 import { playedGames } from './filters'
 import { isMirror, storedId, withMirrors } from './intrasquad'
 import { seasonOfDate } from './seasons'
@@ -139,7 +139,7 @@ export interface RestStatus {
 }
 
 /** 'MM/DD' */
-export const md = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}`
+export { md }
 /** 'MM/DD（星期）', padded like md so a sentence never mixes 10/9 and 10/09: '10/09（五）' */
 export const mdWeek = (iso: string) => `${md(iso)}（${weekday(iso)}）`
 

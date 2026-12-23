@@ -9,6 +9,9 @@ import { useSeasonDefault } from '../../hooks/useSeasonDefault'
 import { useNewPageTop } from '../../hooks/useNewPageTop'
 import { openGameId, usePageViews } from '../../lib/pageViews'
 import { useRouteTitle } from '../../lib/pageTitle'
+import { useKeepCopy } from '../../lib/offline'
+import { useSendWaiting } from '../../hooks/useSendWaiting'
+import { WaitingLine } from './WaitingLine'
 import { pageName } from './nav'
 import { useUiStore } from '../../store/ui'
 import { useLocation } from 'react-router-dom'
@@ -37,6 +40,9 @@ export function AppShell({ children, filters }: AppShellProps) {
   usePageViews(pathname, openGameId(pathname, search))
   useRouteTitle(pageName(pathname))
   const cloud = useDataStore((s) => s.cloud)
+  // 離線版: whoever may record has the site on this device too
+  useKeepCopy(cloud.configured && !!cloud.user && cloud.isEditor)
+  useSendWaiting()
   const hasCache = useDataStore((s) => s.base.games.length > 0)
   const stale = cloud.configured && cloud.status === 'error' && hasCache
   // 球員快看 open: a wide screen leaves the right edge to its panel (components/ui/PlayerPeek)
@@ -100,6 +106,7 @@ export function AppShell({ children, filters }: AppShellProps) {
               </div>
             </div>
           )}
+          <WaitingLine />
           <div className="max-w-[var(--content-max)] mx-auto px-4 pt-6 pb-[calc(24px+var(--bottom-nav)+env(safe-area-inset-bottom))] md:px-10 md:pt-10 md:pb-[calc(40px+var(--bottom-nav)+env(safe-area-inset-bottom))] print:max-w-none print:p-0"><PageTransition id={pathname}>{children}</PageTransition></div>
         </main>
       </div>

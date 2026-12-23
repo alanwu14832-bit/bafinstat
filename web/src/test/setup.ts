@@ -4,8 +4,11 @@ import { afterEach } from 'vitest'
 // 修改資料 keeps unsaved changes on the device (components/ui/editDraft.ts): one test's must not greet the next one
 afterEach(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('bafin.gameEdit.')) localStorage.removeItem(k) } catch { /* no storage */ } })
 
+// (a test of a build step or a worker runs without a page: `@vitest-environment node`)
+const page = typeof window !== 'undefined'
+
 // jsdom lacks matchMedia and ResizeObserver; provide minimal stubs for components that use them.
-if (!window.matchMedia) {
+if (page && !window.matchMedia) {
   window.matchMedia = (query: string): MediaQueryList => ({
     matches: false,
     media: query,
@@ -17,7 +20,7 @@ if (!window.matchMedia) {
     dispatchEvent: () => false,
   })
 }
-if (!window.ResizeObserver) {
+if (page && !window.ResizeObserver) {
   window.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -26,7 +29,7 @@ if (!window.ResizeObserver) {
 }
 
 // jsdom has no IntersectionObserver; whileInView reveals treat everything as visible.
-if (!window.IntersectionObserver) {
+if (page && !window.IntersectionObserver) {
   window.IntersectionObserver = class {
     cb: IntersectionObserverCallback
     constructor(cb: IntersectionObserverCallback) { this.cb = cb }

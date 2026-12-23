@@ -85,6 +85,9 @@ export interface RecordState {
   updatedAt?: string
   /** the tag of the device that wrote this copy to the cloud (record/oneDevice) */
   device?: string
+  /** started from the schedule's entry: that entry is this game, whatever was put right in it since (record/askCloud).
+   *  false: typed in by hand; none: a progress from before 2026-12-23, nobody knows */
+  planned?: boolean
   // 當日登錄名單. All optional: drafts started before these existed (this device, record_drafts, the public Live page)
   // lack them, so every reader goes through startersOf / appeared / … below, which fall back to the rows.
   /** the lineup as the game started (substitute() overwrites `lineup` in place) */
@@ -1459,15 +1462,10 @@ export function toGameEdit(s: RecordState, extra: Partial<Game> = {}): GameEdit 
   return { game: { ...s.game, innings: s.finished ? played : s.game.innings ?? played, ...roster, ...extra }, batting: s.batting, pitching: s.pitching, fielding: [] }
 }
 
-/** G+YYYYMMDD-NN, NN = next free sequence for that date. */
-export function nextGameId(date: string, existing: string[]): string {
-  const prefix = `G${date.replace(/-/g, '')}-`
-  let n = 1
-  while (existing.includes(`${prefix}${String(n).padStart(2, '0')}`)) n++
-  return `${prefix}${String(n).padStart(2, '0')}`
-}
+export { nextGameId } from '../data/gameIds'
 /** The game under another number (another game of the day has this one already): the game and every row of it. */
 export function renumbered(s: RecordState, id: string): RecordState {
   const own = <T extends { gameId: string }>(rows: T[]): T[] => rows.map((r) => ({ ...r, gameId: id }))
-  return { ...s, game: { ...s.game, id }, batting: own(s.batting), pitching: own(s.pitching) }
+  // (the schedule's entry it was started from is the other game's now)
+  return { ...s, planned: false, game: { ...s.game, id }, batting: own(s.batting), pitching: own(s.pitching) }
 }

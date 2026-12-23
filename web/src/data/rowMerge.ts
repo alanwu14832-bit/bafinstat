@@ -34,14 +34,18 @@ const at = (r: object, k: string) => (r as Record<string, unknown>)[k]
 export const samePA = (a: object, b: object) => ['inning', 'order', 'oppOrder'].every((k) => same(at(a, k), at(b, k)))
 /** what happened in a plate appearance, without its place in the batting order (that moves along when one is put in) */
 const playOf = (r: object) => canon(['inning', 'batter', 'pitcher', 'oppBatter', 'pitches', 'result', 'loc'].map((k) => at(r, k)))
+/** How many of two lists go together, in order (their longest common subsequence). */
+export function inOrder(a: string[], b: string[]): number {
+  let best = new Array<number>(b.length + 1).fill(0)
+  for (const x of a) { const last = best; best = [0]; b.forEach((y, k) => best.push(x === y ? last[k] + 1 : Math.max(last[k + 1], best[k]))) }
+  return best[b.length]
+}
 /** Is row i the same plate appearance in both lists? Not once one was put in, taken out or moved: then some shift fits
- *  the plays better than row by row does (a longest common subsequence against the matches in place). */
+ *  the plays better than row by row does. */
 export function inStep(base: object[], other: object[]): boolean {
   if (base.length !== other.length && base.some((b, i) => i < other.length && !samePA(b, other[i]))) return false
   const a = base.map(playOf), b = other.map(playOf)
-  let best = new Array<number>(b.length + 1).fill(0)
-  for (const x of a) { const last = best; best = [0]; b.forEach((y, k) => best.push(x === y ? last[k] + 1 : Math.max(last[k + 1], best[k]))) }
-  return best[b.length] <= a.filter((x, k) => x === b[k]).length
+  return inOrder(a, b) <= a.filter((x, k) => x === b[k]).length
 }
 
 /** Where each row of `was` stands in `other` (−1: taken out). Rows are matched by what happened in them (then by place in

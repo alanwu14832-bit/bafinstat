@@ -86,7 +86,16 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
 
   // open → mount and spring in; close → spring out then unmount
   useEffect(() => {
-    if (open) { closing.current = false; setMounted(true) }
+    if (open) {
+      // (opened again on its way out: it comes back. The end of the closing used to take it away, and as it counted as open
+      // nothing brought it back)
+      if (closing.current) {
+        stop()
+        if (centered || reduced) { anim.current = animate(alpha, 1, { duration: 0.12 }); animate(scale, 1, reduced ? { duration: 0 } : SETTLE_SPRING) }
+        else anim.current = animate(pos, 0, SETTLE_SPRING)
+      }
+      closing.current = false; setMounted(true)
+    }
     else if (mounted) runClose()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
