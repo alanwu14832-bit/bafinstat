@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   basesLine, batterLabel, boardInning, buildFeed, countText, halfSummary, halfTitle, itemText, latestItem, liveSourceOf, oppPinchHitSub, oppPinchRunSub, oppPitcherToday,
-  oppPitchSub, oppStintRows, paSentence, pitcherToday, pitchList, pitchTokens, playPhrase, playsSentence, resultText, subText, upList, zhInning,
+  oppPitchSub, oppStintRows, paSentence, pitcherToday, pitchList, pitchTokens, playPhrase, playsSentence, resultText, shortResult, subText, upList, zhInning,
   type FeedHalf, type FeedItem, type FeedSource,
 } from './broadcast'
 import { PA_RESULTS, PLAY_EVENT_LABELS, isPA, withOppPrMark, type BattingPA, type Game, type PitchingPA } from './types'
@@ -54,6 +54,8 @@ describe('formats', () => {
     expect(upList([{ us: false, order: 8, name: '' }, { us: false, order: 9, name: '' }])).toBe('第 8、9 棒')
     expect(upList([{ us: false, order: 4, name: '' }, { us: false, order: 5, name: '' }, { us: false, order: 6, name: '' }], { opp: true })).toBe('對方第 4、5、6 棒')
     expect(upList([{ us: false, order: 4, name: '陳' }, { us: false, order: 5, name: '' }])).toBe('4 陳・第 5 棒')
+    // (known by their numbers only: 「7 67 號」 did not say which is the place in the order)
+    expect(upList([{ us: false, order: 7, name: '67' }, { us: false, order: 8, name: '2' }])).toBe('7 棒 67 號・8 棒 2 號')
   })
 })
 
@@ -651,5 +653,24 @@ describe('an opponent the recorder wrote by the number on his back', () => {
     expect(itemText(said)).toContain('74 號 ')
     expect(itemText(said)).toContain('35 號回本壘得分')
     expect(said.words).toMatchObject({ who: '74 號', back: '35 號回本壘' })
+  })
+})
+
+describe('the short words (2026-12-24)', () => {
+  it('a hit to an infielder says 方向: a single to third is not 「三壘安打」, nor one to second a double', () => {
+    const w = (result: string, loc: number, traj?: string) => shortResult(B({ result: result as BattingPA['result'], loc, traj: traj as BattingPA['traj'] }), 'us')
+    expect([w('一安', 5), w('一安', 4), w('一安', 3), w('二安', 5), w('三安', 4), w('一安', 5, 'B')]).toEqual(['三壘方向安打', '二壘方向安打', '一壘方向安打', '三壘方向二壘安打', '二壘方向三壘安打', '三壘方向觸擊安打'])
+    // (the outfield, the gaps and a ball that was caught are as they were)
+    expect([w('一安', 7), w('三安', 8), w('一安', 56), w('二安', 78), w('內滾', 5, 'G'), w('全壘打', 9)]).toEqual(['左外野安打', '中外野三壘安打', '三游間安打', '左中間二壘安打', '三壘滾地球出局', '右外野全壘打'])
+  })
+  it('whoever scored is named, the batter too when nobody else did; a home run by itself says it already', () => {
+    const said = (batting: BattingPA[]) => pas(buildFeed({ homeAway: '客', opponent: '模擬隊', batting, pitching: [] })).at(-1)!
+    // (he walked and came home while the next batter's plate appearance was never finished)
+    const walk = said([B({ batter: '甲', order: 1, result: '保送', pitches: ['B', 'B', 'B', 'B'], run: 1, code: 'R', outsBefore: 0, basesBefore: '無' }), B({ batter: '乙', order: 2, result: '未完成打席', pitches: ['F', 'B'], outsBefore: 0, basesBefore: '無' })])
+    expect(walk).toMatchObject({ runs: 1, words: { who: '甲', what: '保送', back: '甲回本壘' } })
+    expect(itemText(walk)).toBe('甲 四壞球上壘；打者回本壘得分。')
+    expect(said([B({ batter: '乙', result: '全壘打', loc: 7, run: 1, rbi: 1, code: 'R', outsBefore: 0, basesBefore: '無' })])).toMatchObject({ runs: 1, words: { back: '' } })
+    const both = said([B({ batter: '甲', order: 1, run: 1, code: 'R', outsBefore: 0, basesBefore: '無' }), B({ batter: '乙', order: 2, result: '全壘打', loc: 7, run: 1, rbi: 2, code: 'R', outsBefore: 0, basesBefore: '1' })])
+    expect(both.words.back).toBe('甲、乙回本壘')
   })
 })

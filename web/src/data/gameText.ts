@@ -17,11 +17,13 @@ export const WHERE: Record<number, string> = {
   56: '三游間', 46: '二游間', 34: '一二壘間', 78: '左中間', 89: '右中間',
 }
 
+/** A name as the text says it: a recorder often writes an opponent by the number on his back, and 「35回本壘」 reads as a count. */
+export const spoken = (name: string): string => (/^\d{1,3}$/.test(name) ? `${name} 號` : name)
+/** Where a hit went. An infielder's place says 「方向」: 「三壘安打」 for a single to third reads as a triple (三安), 「二壘安打」 as a double. */
+export const hitWhere = (loc?: number): string => { const W = (loc && WHERE[loc]) || ''; return loc && loc >= 1 && loc <= 6 ? `${W}方向` : W }
 /** A result in plain words; `pitches` decides how a strikeout ended (揮棒落空 / 看好球). */
 export function resultPhrase(result: string, loc?: number, traj?: string, pitches?: string[]): string {
-  const W = (loc && WHERE[loc]) || ''
-  // a hit to an infielder says 「方向」: 「三壘安打」 for a single to third reads as a triple (三安), 「二壘安打」 as a double
-  const H = loc && loc >= 1 && loc <= 6 ? `${W}方向` : W
+  const W = (loc && WHERE[loc]) || '', H = hitWhere(loc)
   switch (result) {
     case '一安': return H ? `${H}安打` : '一壘安打'
     case '內安': return `${W}內野安打`

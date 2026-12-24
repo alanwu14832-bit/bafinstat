@@ -7,16 +7,19 @@ import { spoken } from '../../data/broadcast'
 import { kmhText, speedClass } from '../../data/speeds'
 import { cx } from '../../lib/format'
 import { Portrait } from '../ui/Portrait'
+import { EdgeFade } from '../ui/ScrollFade'
 
 /**
  * 本打席 (2026-12-24, the approved art direction): who is at the plate, his season so far, every pitch with the count after it, who
  * throws and who is next. On a phone a strip right under the board; from 600 px a card. While they bat it is about our pitcher.
  * His photo stands at the right on a pale ground; without one, his number.
+ *
+ * The photo card lies over all of it, in a box of its own: on a phone that box reaches up over the board's foot (`lift`).
  */
 const BAR: Record<AtBatMark['tone'], string> = { ball: '#2f9e5f', strike: '#d99a2b', play: 'var(--ink)', run: 'var(--ours)' }
 const TONE: Record<GridTone, string> = { hit: 'text-accent-text', out: 'text-ink-2', on: 'text-ink', other: 'text-ink-2' }
 
-export function AtBat({ a, photo, number, note, card, due, over, tall, children }: {
+export function AtBat({ a, photo, number, note, card, due, over, tall, lift = 0, children }: {
   a: AtBatData | null; photo?: PlayerPhoto; number?: string
   /** 「再投 5 球就要多休一天」 for the coaches */
   note?: ReactNode
@@ -26,14 +29,16 @@ export function AtBat({ a, photo, number, note, card, due, over, tall, children 
   over?: string
   /** the photo card is up: the strip keeps the height it needs when there is nobody at bat any more */
   tall?: boolean
+  /** how far the photo card reaches up over the board, in px (boardSize cardRoom) */
+  lift?: number
   /** the photo card, over everything here */
   children?: ReactNode
 }) {
   return (
-    <section aria-label="本打席" className="live-atbat @container/ab relative overflow-hidden bg-surface text-ink">
+    <section aria-label="本打席" className="live-atbat @container/ab relative bg-surface text-ink">
       {a ? (
         <>
-          <div className="relative h-[184px] @min-[600px]/ab:h-[236px]">
+          <div className="relative min-h-[184px] @min-[600px]/ab:min-h-[236px] overflow-hidden rounded-t-[inherit]">
             <div aria-hidden className="absolute inset-y-0 right-0 w-[58%] @min-[600px]/ab:w-[53%] overflow-hidden"><Portrait ground="card" batting={!a.pitching} photo={photo} number={number} at={0.56} tall={1.62} top={0.05} wash="none" width={420} numberSize={1.06} /></div>
             <div className="relative pt-4 @min-[600px]/ab:pt-6 pl-[var(--row-in)] whitespace-nowrap">
               <div className="flex items-baseline gap-2 @min-[600px]/ab:gap-3 text-[28px] @min-[600px]/ab:text-[40px] leading-[1.28] font-bold"><h2 className="font-display text-[length:inherit] leading-[inherit] font-bold">{a.name || (a.pitching ? '投手' : '打者')}</h2>{number && <span className="figure leading-none text-ink-2">{number}</span>}</div>
@@ -61,7 +66,7 @@ export function AtBat({ a, photo, number, note, card, due, over, tall, children 
         </>
       ) : <p className={cx('px-[var(--row-in)] py-6 text-[14px] text-ink-2', tall && 'min-h-[276px] @min-[600px]/ab:min-h-[336px]')}>{over ?? '還沒開打'}</p>}
       {(card || due) && a && <HalfLine card={card} due={due} />}
-      {children}
+      <div className="absolute inset-x-0 bottom-0 z-[2] overflow-hidden rounded-[inherit] pointer-events-none" style={{ top: -lift }}>{children}</div>
     </section>
   )
 }
@@ -69,12 +74,14 @@ export function AtBat({ a, photo, number, note, card, due, over, tall, children 
 const Fastest = ({ kmh, className }: { kmh: number | null; className?: string }) => (kmh === null ? null : <span className={cx('ml-3', className)}>最快 <b className={cx('font-semibold', speedClass(kmh) || 'text-ink')}>{kmhText(kmh)}</b></span>)
 const Pair = ({ label, className, children }: { label: string; className?: string; children: ReactNode }) => <div className={className}>{label}<span className="ml-2 font-medium text-ink">{children}</span></div>
 
-/** Every pitch: its word, the count after it, its speed. More than fit: the row scrolls and keeps to the newest. */
+/** Every pitch: its word, the count after it, its speed. More than fit: the row scrolls, keeps to the newest, and fades where it goes on. */
 function Marks({ a }: { a: AtBatData }) {
-  const box = useRef<HTMLDivElement>(null), n = a.marks.length
-  useLayoutEffect(() => { const el = box.current; if (el) el.scrollLeft = el.scrollWidth }, [n, a.name])
+  const box = useRef<HTMLDivElement>(null), n = a.marks.length, [past, setPast] = useState({ left: false, right: false })
+  const look = () => { const el = box.current; if (!el) return; const left = el.scrollLeft > 4, right = el.scrollWidth - el.clientWidth - el.scrollLeft > 4; setPast((p) => (p.left === left && p.right === right ? p : { left, right })) }
+  useLayoutEffect(() => { const el = box.current; if (el) el.scrollLeft = el.scrollWidth; look() }, [n, a.name])
   return (
-    <div ref={box} role="table" aria-label={`本打席 ${a.pitches} 球`} className={cx('min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]', a.speeds ? 'min-h-[66px]' : 'min-h-[47px]')}>
+    <div className="relative min-w-0 flex-1">
+    <div ref={box} role="table" aria-label={`本打席 ${a.pitches} 球`} onScroll={look} className={cx('min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none]', a.speeds ? 'min-h-[66px]' : 'min-h-[47px]')}>
       {n ? (
         <div role="row" className="flex gap-1.5 w-max">
           {a.marks.map((m) => (
@@ -87,6 +94,8 @@ function Marks({ a }: { a: AtBatData }) {
           ))}
         </div>
       ) : <div role="row"><span role="cell" className="text-[14px] leading-[1.4] text-ink-2">還沒投球</span></div>}
+    </div>
+    <EdgeFade side="left" show={past.left} /><EdgeFade show={past.right} />
     </div>
   )
 }

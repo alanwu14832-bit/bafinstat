@@ -45,7 +45,8 @@ export function usePlays(view: BoardView, still: boolean, away = false): Plays {
   // (the light colour cools by itself; a board nobody looks at does not go on playing)
   useEffect(() => { if (on.lit === null) return; const id = window.setTimeout(() => setOn((o) => ({ ...o, lit: null })), STILL_LIT); return () => window.clearTimeout(id) }, [on.lit, on.shown])
   useEffect(() => { const leave = () => { if (hidden() && current.current) jump() }; document.addEventListener('visibilitychange', leave); return () => document.removeEventListener('visibilitychange', leave) }, [jump])
-  useEffect(() => { if (away && current.current) jump() }, [away, jump])
+  // (…nor one whose reader turns 減少動態 on in the middle of a play)
+  useEffect(() => { if ((away || still) && current.current) jump() }, [away, still, jump])
   const done = useCallback((p: Playing) => { if (current.current === p) next() }, [next])
   return { ...on, done }
 }

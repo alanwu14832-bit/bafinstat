@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildFeed, liveSourceOf } from './broadcast'
 import { boardOf, heroOf, playsBetween, viewOf, type BoardView, type PlayScene } from './boardPlay'
-import { score, weBatTop, type RecordState } from '../record/model'
+import { addPitch, commitPA, courtesyRunner, defaultPlan, newGame, runnerEvent, score, weBatTop, type RecordState } from '../record/model'
 import { halfPlayed } from '../record/upNext'
 import { NAMES, playGameWith } from '../test/simGame'
 
@@ -79,6 +79,18 @@ describe('the board follows the recorder', () => {
     expect(playsBetween(at(20), { ...at(24), s: { ...all[24], game: { ...all[24].game, id: 'other' } } })).toEqual([])
     const same = at(30)
     expect(playsBetween(same, at(30))).toEqual([])
+  })
+})
+
+describe('a 臨時代跑', () => {
+  // (written on the runner alone, not on the row: his disc turned into the batter's number while he ran, and back)
+  it('wears his own number all the way', () => {
+    const pa = (s: RecordState, r: string) => { const x = addPitch(s, 'IP'); return commitPA(x, defaultPlan(x, r)) }
+    const men = NAMES.slice(0, 9), game = newGame({ id: 'G20261224-09', date: '2026-12-24', tournament: '友誼賽', opponent: '對手', homeAway: '客', innings: 7 }, men.map((name) => ({ name, pos: 'DH' })), men[8])
+    const s = courtesyRunner(pa(game, '一安'), 0, men[6]), his = num(men[6])
+    expect(view(s).board.runners.map((r) => r.n)).toEqual([his])
+    const single = playsBetween(view(s), view(pa(s, '一安')))[0], steal = playsBetween(view(s), view(runnerEvent(s, 0, 'us', 'sb')))[0]
+    expect([single.run.find((r) => r.from === 1)!.n, steal.run[0].n]).toEqual([his, his])
   })
 })
 

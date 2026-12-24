@@ -65,6 +65,16 @@ describe('a play that has just been recorded', () => {
   })
 })
 
+describe('減少動態 turned on in the middle of a play', () => {
+  it('shows how it ended at once, and none of the ones waiting', () => {
+    const h = mount(view(s1)), v = view(s3)
+    h.rerender({ v, still: false, away: false })
+    act(() => { vi.advanceTimersByTime(200) }); expect(h.result.current.playing).not.toBeNull()
+    h.rerender({ v, still: true, away: false })
+    expect(h.result.current.playing).toBeNull(); expect(h.result.current.shown).toBe(v)
+  })
+})
+
 describe('nothing is played', () => {
   it('for another pitch: it is on the board at once', () => {
     const h = mount(view(s1)), v = view(pitch(s1, ['B']))

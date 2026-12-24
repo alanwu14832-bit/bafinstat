@@ -511,9 +511,9 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
       {!editing && <FinalBoard g={current} ds={ds} stage={stage} label={`${scoreText} ${word}`} head={boardHead} link={live ? { to: '/live', text: '看即時比分' } : undefined} onAway={setAway} />}
       {!editing && (
         <div ref={bar} data-game-views className="glass print:hidden sticky [@media(max-height:480px)]:static section-row top-14 z-20 border-b border-border">
-          <div className={cx('flex items-center gap-2', !narrow && check && 'pr-[var(--row-x)]')}>
+          <div className="flex items-center gap-2">
             <Tabs look="chips" aria-label="檢視" value={tab} onChange={(t) => { setTab(t); setTarget(undefined); setFilter('all') }} items={tabs} className="flex-1 min-w-0 px-[var(--row-x)]" />
-            {!narrow && check}
+            {!narrow && check && <div className="shrink-0 pr-[var(--row-x)]">{check}</div>}
           </div>
         </div>
       )}

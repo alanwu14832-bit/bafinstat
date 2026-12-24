@@ -68,7 +68,7 @@ describe('即時比分 board (batch 12)', () => {
     expect(a.marks).toEqual(['第 1 球 壞球 1-0', '第 2 球 好球 1-1'])
     expect(a.text).not.toMatch(/未測|公里/)
     // the game, once, on the board's top line; no 進行中 badge or description above it
-    expect(b.el.textContent).toContain('系際盃　10/20　台大棒球場')
+    expect(b.el.textContent).toContain('10/20　系際盃　台大棒球場')
     // bug 3: 攻守交換後 only at two outs
     expect(a.due).toBeNull()
   })

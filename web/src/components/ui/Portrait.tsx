@@ -14,23 +14,24 @@ import { cx } from '../../lib/format'
  * `wide`: his height is never more than this share of the box's width (a tall narrow box would cut him at the side); his feet stay put.
  * `ground`: 'board' = the dark of the scoreboard; 'card' = the pale ground of a white card, all of it coming in from the left, so the
  * words beside it stay clear. `batting`: the photo of him at bat, when his front photo is that one (`photo.bat`). `alone`: only him,
- * nothing of his photo behind him (a front photo keeps a little of what stood there: a sign, a fence).
+ * nothing of his photo behind him (a front photo keeps a little of what stood there: a sign, a fence). `far`: his ground darker and out
+ * of focus, where he is drawn so large that the fence and the signs behind him would be as well.
  */
-export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide, wash = 'bottom', ground = 'board', numberSize = 1, numberWide = 1, width = 600, eager, batting, alone, className, children }: {
+export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide, wash = 'bottom', ground = 'board', numberSize = 1, numberWide = 1, width = 600, eager, batting, alone, far, className, children }: {
   photo?: PlayerPhoto; number?: string; at?: number; tall?: number; top?: number; wide?: number; wash?: 'left' | 'bottom' | 'both' | 'none'; ground?: 'board' | 'card'
   /** the number's height against the box's, where there is no photo (a narrow box: as large as its digits fit across) */
   numberSize?: number
   /** …and how far across it may come (1 = all it can), where a figure stands beside it */
   numberWide?: number
   /** how wide the photo is drawn, in CSS px (lib/photoSrc asks for a copy of about that size) */
-  width?: number; eager?: boolean; batting?: boolean; alone?: boolean; className?: string; children?: ReactNode
+  width?: number; eager?: boolean; batting?: boolean; alone?: boolean; far?: boolean; className?: string; children?: ReactNode
 }) {
   const [gone, setGone] = useState<string | null>(null)
   const bat = batting && photo?.fg ? photo.bat : undefined, src = bat ? photo!.fg : photo?.bg ?? photo?.fg, shown = !!src && gone !== src
   const pale = ground === 'card'
   return (
     <div aria-hidden data-portrait={shown ? 'photo' : number ? 'number' : 'none'} className={cx('pointer-events-none absolute inset-0 overflow-hidden [container-type:size]', pale ? cx('bg-[linear-gradient(90deg,transparent,var(--photo-pale)_58%)]', shown && '[mask-image:linear-gradient(90deg,transparent_4%,#000_44%)]') : 'bg-[var(--board)]', className)}>
-      {shown ? <Picture key={src} photo={photo!} who={bat ?? (photo!.bg ? photo!.look.who : undefined)} full={src!} at={at} tall={tall} top={top} wide={wide} width={width} eager={eager} pale={pale} alone={alone} onGone={() => setGone(src!)} />
+      {shown ? <Picture key={src} photo={photo!} who={bat ?? (photo!.bg ? photo!.look.who : undefined)} full={src!} at={at} tall={tall} top={top} wide={wide} width={width} eager={eager} pale={pale} alone={alone} far={far} onGone={() => setGone(src!)} />
         : number ? <span className={cx('figure absolute right-[calc(3cqw+0.05em)] top-[6cqh] font-bold leading-[0.72] tracking-[-0.05em]', pale ? 'text-[var(--photo-number)]' : 'text-[var(--board-number)]')} style={{ fontSize: `min(${Math.round(numberSize * 121)}cqh, ${Math.round((184 * numberWide) / Math.max(2, number.length))}cqw)` }}>{number}</span> : null}
       {shown && !pale && wash !== 'none' && <div className={cx('absolute inset-0', WASH[wash])} />}
       {children}
@@ -56,7 +57,7 @@ export function placeWho(who: PhotoWho, at: number, tall: number, top: number, w
 /** The photo's own sides, fading into the board: a standing photo is narrow in a wide box, so its sides need more room to go. */
 const edge = (r: number) => { const e = r >= 1.2 ? 14 : r >= 0.9 ? 22 : 30; return `linear-gradient(to right, transparent, rgb(0 0 0 / 0.55) ${e / 2}%, #000 ${e}%, #000 ${100 - e}%, rgb(0 0 0 / 0.55) ${100 - e / 2}%, transparent)` }
 
-function Picture({ photo, who, full, at, tall, top, wide, width, eager, pale, alone, onGone }: { photo: PlayerPhoto; who?: PhotoWho; full: string; at: number; tall: number; top: number; wide?: number; width: number; eager?: boolean; pale: boolean; alone?: boolean; onGone: () => void }) {
+function Picture({ photo, who, full, at, tall, top, wide, width, eager, pale, alone, far, onGone }: { photo: PlayerPhoto; who?: PhotoWho; full: string; at: number; tall: number; top: number; wide?: number; width: number; eager?: boolean; pale: boolean; alone?: boolean; far?: boolean; onGone: () => void }) {
   const [here, setHere] = useState(false), [plain, setPlain] = useState(false)
   const { bg } = photo.look
   const src = plain ? full : photoSrc(full, pixels(width))
@@ -74,7 +75,7 @@ function Picture({ photo, who, full, at, tall, top, wide, width, eager, pale, al
       <div className={cx('absolute', fade)} style={place}>
         {/* the ground: the same photo, dark (on a card: bleached), its own edges fading into the board */}
         {!alone && <div className={cx('absolute inset-0', !pale && '[mask-image:linear-gradient(to_bottom,transparent,#000_7%,#000_93%,transparent)]')}>
-          <img {...on} className={cx('absolute inset-0 size-full max-w-none', pale ? 'photo-pale' : '[filter:brightness(0.36)_saturate(0.7)]')} style={{ maskImage: edge(who.r), WebkitMaskImage: edge(who.r) }} />
+          <img {...on} className={cx('absolute inset-0 size-full max-w-none', pale ? 'photo-pale' : far ? '[filter:brightness(0.24)_saturate(0.6)_blur(5px)]' : '[filter:brightness(0.36)_saturate(0.7)]')} style={{ maskImage: edge(who.r), WebkitMaskImage: edge(who.r) }} />
         </div>}
         <img {...on} className="absolute inset-0 size-full max-w-none" style={{ maskImage: mask, WebkitMaskImage: mask, maskSize: '100% 100%', WebkitMaskSize: '100% 100%', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }} />
       </div>

@@ -100,7 +100,7 @@ export function TopBar({ children: given }: TopBarProps) {
   return (
     <header className="glass print:hidden sticky top-0 z-30 border-b border-border">
       {/* a little wider than the page content: the one-row filters need ~1,100px next to the toggles */}
-      <div className="max-w-[calc(var(--content-max)+240px)] mx-auto px-5 md:px-[34px] lg:px-10 h-14 flex items-center gap-3">
+      <div className="max-w-[calc(var(--content-max)+32px)] mx-auto px-5 md:px-[34px] lg:px-10 h-14 flex items-center gap-3">
         {/* the app shell (a phone, a touch tablet) has the menu under 更多 in the bottom tabs (BottomNav); the ☰ stays where there are none */}
         <button type="button" aria-label="開啟選單" onClick={() => setMobileNavOpen(true)}
           className={cx('tap-44 size-9 -ml-2 items-center justify-center rounded-[var(--radius-sm)] text-ink-2 hover:bg-surface-2 cursor-pointer shrink-0', tabs ? 'hidden mid:inline-flex' : 'inline-flex side:hidden')}>

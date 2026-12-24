@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { BoxScore } from '../components/game/BoxScore'
 import { AtBat, Duo } from '../components/live/AtBat'
+import { cardRoom, WALL_FROM, type BoardSize } from '../components/live/boardSize'
 import { dayText, BoardWaiting, IdleBoard } from '../components/live/IdleBoard'
 import { PhotoCard } from '../components/live/PhotoCard'
 import { PlayedBoard } from '../components/live/PlayedBoard'
@@ -90,6 +91,7 @@ export function LivePage() {
     void Promise.resolve(useDataStore.getState().loadCloud()).finally(() => { if (settle.current === mine) setSince(null) })
   }, [ids])
   const waiting = !loaded || at === 'waiting' || settling || (ids.size > 0 && !error)
+  const wall = useBigScreen(!!live)
   // the list itself could not be read: whether a game is on is not known (2026-12-23: it said 「目前沒有進行中的比賽」, and
   // a game being recorded stood there as FINAL). Read again by itself every 5 s
   const unread = !!error && (!known || ids.size > 0)
@@ -103,7 +105,31 @@ export function LivePage() {
     )
   }
 
-  return <LiveBoard live={live} error={error} />
+  // (`key`: another game taking the list over is another board, not the next play of this one)
+  return <LiveBoard key={live.state.game.id} live={live} error={error} wall={wall} />
+}
+
+/** 大螢幕: the board alone, filling the screen (and the real full screen where the browser allows it). It stays open while the list goes over
+ *  to another game, and closes once nothing is being played. */
+interface BigScreen { big: boolean; open: () => void; close: () => void }
+function useBigScreen(any: boolean): BigScreen {
+  const [on, setOn] = useState(false), big = on && any
+  const open = useCallback(() => { setOn(true); void document.documentElement.requestFullscreen?.().catch(() => undefined) }, [])
+  const close = useCallback(() => { setOn(false); if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined) }, [])
+  useEffect(() => { if (on && !any) close() }, [on, any, close])
+  useEffect(() => {
+    if (!big) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOn(false)
+      // (離開大螢幕 is the only thing to press there: Tab walked on to the page behind the board)
+      if (e.key === 'Tab') { e.preventDefault(); document.querySelector<HTMLElement>('[data-close-wall]')?.focus() }
+    }
+    const onFs = () => { if (!document.fullscreenElement) setOn(false) }
+    window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFs)
+    // (the button that opened it gets the focus back, once the page is drawn again)
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('fullscreenchange', onFs); window.setTimeout(() => document.querySelector<HTMLElement>('[data-open-wall] button')?.focus({ preventScroll: true })) }
+  }, [big])
+  return { big, open, close }
 }
 
 /** Under our pitcher, for 教練以上: 「再投 5 球就要多休一天」 near the next rest tier or the daily limit (2026-12-22: only the recorder saw
@@ -153,6 +179,25 @@ function Pitchers({ s, inPlay, opp }: { s: RecordState; inPlay: boolean; opp: st
       </div>
     </Card>
   )
+}
+
+/** The state of a plate appearance before its last pitch: what the page knows until the board has told how it ended. */
+const beforeLast = (s: RecordState): RecordState => ({ ...s, pitches: s.pitches.slice(0, -1), speeds: s.speeds?.slice(0, Math.max(0, s.pitches.length - 1)), plays: s.plays?.filter((e) => e.at < s.pitches.length) })
+
+/** The photo card's room on this screen, worked out as it rises (`key`) and kept while it stands: Safari's own bars come and go as the
+ *  page is scrolled, and the card would jump with them. */
+function useCardRoom(board: RefObject<HTMLElement | null>, s: BoardSize, big: boolean, key: string | undefined): { lift: number; seen: number } {
+  const [room, setRoom] = useState({ lift: 0, seen: 0 })
+  useLayoutEffect(() => {
+    const el = board.current
+    if (!key || !el) return
+    const tabs = big ? 0 : document.querySelector<HTMLElement>('[data-bottom-nav]')?.offsetHeight ?? 0
+    // (where the board's foot is with the page at its top: where the reader watches it)
+    const foot = el.getBoundingClientRect().bottom + (big ? 0 : window.scrollY)
+    setRoom(cardRoom(s, window.innerHeight - tabs - foot))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, s.w, s.layout, big, board])
+  return room
 }
 
 /** The pinned score (phones, tablets): the board has scrolled away; a tap goes back to it. */
@@ -206,7 +251,7 @@ function WallDuo({ up, number, k }: { up: AtBatData; number?: string; k: number 
  * last play —, 本打席 hanging from it, then 文字轉播｜Box Score, 得分經過 and 今日投手. What has just happened is played on the board first
  * (hooks/usePlays); everything under it follows once it has been shown. 大螢幕 is the board alone, as large as the screen.
  */
-function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: string; by?: string | null }; error: string | null }) {
+function LiveBoard({ live, error, wall: { big, open: openBig, close: closeBig } }: { live: { state: RecordState; updatedAt: string; by?: string | null }; error: string | null; wall: BigScreen }) {
   const s = live.state, still = usePrefersReducedMotion()
   const base = useDataStore((st) => st.base), params = useDataStore((st) => st.params)
   const weTop = s.game.homeAway === '客', reg = s.game.innings ?? TEAM.innings
@@ -235,7 +280,6 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [live.updatedAt, s.updatedAt, s.batting.length, s.pitching.length, s.pitches.length, s.plays?.length, s.subs?.length, s.inning, s.half, s.outs, priorHr, numbers, reg])
 
-  const [big, setBig] = useState(false)
   // the score stays on a slim bar once the board has scrolled away under the top bar; nobody sees a play then, so none is played
   const boardRef = useRef<HTMLDivElement>(null)
   const [pinned, setPinned] = useState(false)
@@ -248,18 +292,19 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   }, [big])
   const plays = usePlays(view, still, pinned)
   const { shown, playing } = plays
-  const risen = useMoment(playing, playing?.plan.card ?? null)
+  const risen = useMoment(playing, playing?.plan.card ?? null), told = useMoment(playing, playing?.plan.what ?? null)
   const hero = playing ? (risen ? playing.scene.hero : null) : heroOf(shown)
 
-  // everything under the board stands on the moment it shows
-  const now = shown.s, inPlay = halfPlayed(now, score(now), reg)
+  // everything under the board stands on the moment it shows (a walk-off ends the game in the middle of a half: nobody bats after it)
+  const now = shown.s, inPlay = !shown.board.over && halfPlayed(now, score(now), reg)
+  // (how a plate appearance ended stands under its last pitch once the board has said it, that pitch as well)
   const up = useMemo(() => {
     const end = playing?.scene.ended, then = end ? stateAt(view.s, playing!.scene.key) : null
-    if (then) return atBatOf(then, ctx, { end: end!.what, names: { opp: theirName } })
+    if (then) return told ? atBatOf(then, ctx, { end: end!.what, names: { opp: theirName } }) : atBatOf(beforeLast(then), ctx, { names: { opp: theirName } })
     const item = shown.feed.at(-1)?.items.at(-1)
     return inPlay ? atBatOf(shown.s, ctx, { texts: item?.kind === 'live' ? item.plays : [], names: { opp: theirName } }) : null
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, playing?.scene, ctx, inPlay, theirName])
+  }, [shown, playing?.scene, told, ctx, inPlay, theirName])
   const halfCard = useMemo(() => (inPlay && !intra ? currentHalfCard(now, ctx) : null), [ctx, inPlay, intra, halfCardKey(now)]) // eslint-disable-line react-hooks/exhaustive-deps
   const due = dueUp(now, score(now), reg), dueText = now.outs === 2 && due.length ? upList(due, { opp: !due[0].us }) : ''
   const access = useAccess()
@@ -284,43 +329,35 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   // the field it read 「LIVE」 the same after eleven minutes, or an hour). 保留比賽: put off to another day, so nobody is at bat and nobody's
   // connection is lost (2026-12-23)
   const quiet = useMinutesSince(live.updatedAt), held = !!s.suspended, old = !overNow && !held && quiet >= QUIET_MIN
-  const where = [s.game.tournament, dayText(s.game.date).replace(/（.*/, ''), s.game.venue].filter(Boolean).join('　')
+  // (the day first: a phone cuts the line at its end, and 「…四強賽 11/3…」 read as another day)
+  const where = [dayText(s.game.date).replace(/（.*/, ''), s.game.tournament, s.game.venue].filter(Boolean).join('　')
   const right = error ? '重新連線中…' : held ? '改天繼續' : old ? `${agoText(quiet)}更新` : `${hhmm(live.updatedAt)} 更新`
 
-  // 大螢幕: the board alone, filling the screen (and the real full screen where the browser allows it)
-  const openBig = useCallback(() => { setBig(true); void document.documentElement.requestFullscreen?.().catch(() => undefined) }, [])
-  const closeBig = useCallback(() => { setBig(false); if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined) }, [])
-  useEffect(() => {
-    if (!big) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setBig(false) }
-    const onFs = () => { if (!document.fullscreenElement) setBig(false) }
-    window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFs)
-    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('fullscreenchange', onFs) }
-  }, [big])
-
   const size = useBoardSize(boardRef, big), bases = up?.bases ?? '無人'
+  const room = useCardRoom(boardRef, size, big, hero?.key)
   const head = (end?: ReactNode) => <BoardHead held={held} old={old} quiet={overNow} where={where} right={right} end={end} />
   const aloud = <div className="sr-only" aria-live="polite">{said}</div>
   const photoOf = (name?: string) => (name ? photos.get(name) : undefined), numberOf = (name?: string) => (name ? numbers.get(name) || undefined : undefined)
   const card = (wall?: { k: number; h: number }) => (
     <AnimatePresence initial={false}>
-      {hero && <PhotoCard key={hero.key} hero={hero} photo={photoOf(hero.name)} number={numberOf(hero.name)} still={still} wall={wall} back={(playing?.scene.to ?? shown.board).last.back} />}
+      {hero && <PhotoCard key={hero.key} hero={hero} photo={photoOf(hero.name)} number={numberOf(hero.name)} still={still} wall={wall} seen={room.seen} back={wall || room.lift ? (playing?.scene.to ?? shown.board).last.back : undefined} />}
     </AnimatePresence>
   )
   const boxScore = box && <BoxScore box={box} />
+  // (大螢幕 on a screen large enough for it: the card is the board's own, over its lower half)
+  const wall = big && size.wall >= WALL_FROM ? { k: size.wall, h: size.ls + size.line } : null
   const atBat = (
-    <AtBat a={up} photo={photoOf(up?.name)} number={numberOf(up?.name)} over={inPlay ? undefined : '比賽結束，等待紀錄員確認'} card={halfCard} due={dueText} tall={!!hero}
+    <AtBat a={up} photo={photoOf(up?.name)} number={numberOf(up?.name)} over={inPlay ? undefined : '比賽結束，等待紀錄員確認'} card={halfCard} due={dueText} tall={!!hero} lift={wall ? 0 : room.lift}
       note={!big && up?.pitching && up.name && canCoach(access) ? <RestWarn name={up.name} pc={Number(up.figures[2]?.value ?? 0)} game={now.game} /> : undefined}>{card()}</AtBat>
   )
 
   if (big) {
-    const wall = size.layout === 'stack' && size.w >= 600 && size.top > 400 ? { k: size.head / 60, h: size.ls + size.line } : null
     return (
       <div role="dialog" aria-modal="true" aria-label="即時比分大螢幕" data-bleed data-board-wall style={{ ['--wall-in' as string]: `${size.headP}px` }} className="fixed inset-0 z-[80] overflow-y-auto [scrollbar-width:none] bg-[var(--board)]">
         {aloud}
         <div ref={boardRef} className={wall ? 'h-full' : undefined}>
           <PlayedBoard plays={plays} alone={!!hero && !wall} s={size} teams={teams} bases={bases} style={{ minHeight: wall ? '100%' : undefined }}
-            head={head(<button type="button" autoFocus onClick={closeBig} title="離開大螢幕（Esc）" className="shrink-0 h-9 px-3 -mr-2 inline-flex items-center gap-1.5 rounded-[6px] font-bold cursor-pointer" style={{ color: 'var(--board-ink)', border: '1px solid rgb(243 239 231 / 0.3)' }}><Minimize2 className="size-4" />離開大螢幕</button>)}
+            head={head(<button type="button" autoFocus data-close-wall onClick={closeBig} title="離開大螢幕（Esc）" className="tap-44 shrink-0 h-9 px-3 inline-flex items-center gap-1.5 rounded-[6px] font-bold cursor-pointer" style={{ color: 'var(--board-ink)', border: '1px solid rgb(243 239 231 / 0.3)' }}><Minimize2 className="size-4" />離開大螢幕</button>)}
             side={wall && up ? <WallDuo up={up} number={numberOf(up.name)} k={wall.k} /> : undefined}>
             {wall && <div className="absolute inset-x-0 bottom-0 pointer-events-none" style={{ height: wall.h }}>{card(wall)}</div>}
           </PlayedBoard>
@@ -336,7 +373,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   return (
     <>
       <h1 className="sr-only">即時比分</h1>
-      <BarActions><PushButton bar /><BarButton icon={<Maximize2 />} label="大螢幕" onClick={openBig} /></BarActions>
+      <BarActions><PushButton bar /><span data-open-wall className="contents"><BarButton icon={<Maximize2 />} label="大螢幕" onClick={openBig} /></span></BarActions>
       <div ref={boardRef} data-bleed className="scroll-mt-14">{aloud}<PlayedBoard plays={plays} alone={!!hero} s={size} teams={teams} bases={bases} head={head()} /></div>
       {pinned && <PinnedScore view={shown} teams={teams} old={held ? '保留中' : old ? agoText(quiet) : ''} label={`比分 ${tells}`} onClick={() => boardRef.current?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })} />}
       <div className="@container/live">
@@ -347,7 +384,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
               : <Card still label="Box Score" bodyClassName="!px-0 !pt-3 md:!pt-4 !pb-0"><div className="px-[var(--card-x)] flex">{tabs}</div>{boxScore}</Card>}
           </div>
           <ScoringPlays feed={shown.feed} weTop={weTop} className="[grid-area:runs] self-start" />
-          <Pitchers s={now} inPlay={inPlay} opp={theirName} />
+          <Pitchers s={now} inPlay={inPlay && !held} opp={theirName} />
         </div>
       </div>
       {meta && <p className="px-[var(--card-x)] text-[14px] text-ink-2">{meta}</p>}

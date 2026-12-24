@@ -20,7 +20,7 @@ export interface LineNow { cells: CellNow[]; r: PlateNow; h: PlateNow; e: string
 export interface ManNow { key: string; n: string; x: number; y: number; o: number }
 export interface Frame {
   inning: number; half: Half2; over: boolean
-  /** the side at bat (its lamp); null once it is over */
+  /** the side at bat (its lamp); null once it is over, or put off to another day */
   batting: Half2 | null
   score: [PlateNow, PlateNow]
   /** the light behind our plate as a run is hung, 0–1 */
@@ -81,7 +81,8 @@ export function plan(p: PlayScene): Plan {
   const last = hung.length ? Math.max(hung.at(-1)!.t - 40, homes.at(-1) ?? 0) : 0
   const ball = p.hr ? 720 : 430, tags = run.filter((r) => r.out).map((r) => r.arrive + TAG).sort((a, b) => a - b)
   // the outs: the runners as they are tagged, the batter's own as the ball is caught (a third strike at once)
-  const made = Math.max(0, (p.change || p.final ? 3 : p.to.outs) - p.from.outs), own = p.k ? 120 : p.ball ? ball : 300
+  // (a walk-off ends the game with the outs it had: only a half that is over had three)
+  const made = Math.max(0, (p.change ? 3 : p.to.outs) - p.from.outs), own = p.k ? 120 : p.ball ? ball : 300
   const outs = [...tags, ...Array.from({ length: Math.max(0, made - tags.length) }, () => (tags.length ? Math.max(own, tags.at(-1)! + 180) : own))].slice(0, made).sort((a, b) => a - b)
   const settled = Math.max(last, p.ball ? ball : 0, outs.at(-1) ?? 0, ...run.map((r) => r.arrive))
   const turn = p.change && !p.final ? Math.max(900, settled + 640) : null, fin = p.final ? settled + 520 : null
@@ -117,7 +118,7 @@ export function rest(b: BoardState, opts: { alone?: boolean; lit?: Half2 | null 
   })
   const won = b.over ? plaqueOf(b) : null
   return {
-    inning: b.inning, half: b.half, over: b.over, batting: b.over ? null : b.half,
+    inning: b.inning, half: b.half, over: b.over, batting: b.over || b.held ? null : b.half,
     score: [0, 1].map((i) => still0(text(b.sides[i].runs), opts.lit === i ? 1 : 0, b.over ? loses(b, i) : 0)) as [PlateNow, PlateNow], glow: [0, 0],
     line: [line(b.sides[0], 0), line(b.sides[1], 1)],
     lamps: b.over ? null : { s: Math.min(2, b.strikes), b: Math.min(3, b.balls), o: Math.min(2, b.outs) },

@@ -8,7 +8,7 @@
  * score still changes, the runners just stand where they are now.
  */
 import { HIT_BASE_COUNT, isNoBatter, isPA, isPlaced, oppBatterName, type BattingPA, type PitchingPA, type PlayEvent } from './types'
-import { WHERE } from './gameText'
+import { hitWhere } from './gameText'
 import { oppErrorCount, ourErrorCount } from './errors'
 import { tookThird } from './strikeouts'
 import { latestItem, liveRow, liveSourceOf, wordsOf, type FeedHalf, type FeedItem, type FeedSide, type PlayWords } from './broadcast'
@@ -38,6 +38,8 @@ export interface BoardState {
   /** the last play was our pitcher's strikeout: his of today, the newest last (true = the batter took the third strike) */
   ks: boolean[]
   over: boolean
+  /** 保留比賽: put off to another day, so nobody is at bat now */
+  held?: boolean
 }
 
 /** Everything about one moment of a game being recorded. */
@@ -86,7 +88,7 @@ export function boardOf(s: RecordState, feed: FeedHalf[], opts: BoardOpts): Boar
     sides: top ? [ours, theirs] : [theirs, ours], us: top ? 0 : 1,
     outs: s.outs, balls: c.balls, strikes: c.strikes,
     runners: over ? [] : s.runners.map((r) => ({ key: key(r.side, r.row), n: tagOf(s, r.side, rowsOf(s, r.side)[r.row], r.name, opts.num), base: r.base })),
-    ...lastOf(s, latestItem(feed)), over,
+    ...lastOf(s, latestItem(feed)), over, ...(s.suspended ? { held: true } : {}),
   }
 }
 export const viewOf = (s: RecordState, feed: FeedHalf[], opts: BoardOpts): BoardView => ({ s, feed, opts, board: boardOf(s, feed, opts) })
@@ -123,7 +125,7 @@ export function heroOf({ s, feed, board }: BoardView): HeroCard | null {
   const half = halfOf(s, it.side), rbi = row.rbi ?? 0, hr = row.result === '全壘打'
   const walkoff = board.over && half === 1 && it.runs > 0 && board.sides[1].runs > board.sides[0].runs && row.result in WALKOFF
   if (!hr && !walkoff) return null
-  const where = (row.loc && WHERE[row.loc]) || '', behind = walkoff ? wasBehind(feed, half) : 0
+  const where = hitWhere(row.loc), behind = walkoff ? wasBehind(feed, half) : 0
   return {
     key: it.key, name: it.side === 'us' ? (row as BattingPA).batter : oppBatterName((row as PitchingPA).oppBatter),
     big: walkoff ? '再見' : HR_NAME[Math.min(4, Math.max(1, rbi || it.runs))], small: hr ? '全壘打' : WALKOFF[row.result],
@@ -161,6 +163,13 @@ const BEND: Record<string, number> = { F: 15, P: 11, L: 6, G: 2, B: 1 }
 const ballOf = (r: Row): PlayScene['ball'] => {
   const at = r.loc ? (r.result === '全壘打' ? OVER[r.loc] : undefined) ?? LAND[r.loc] : undefined
   return at ? { x: at[0], y: at[1], arc: r.result === '全壘打' ? 20 : BEND[r.traj ?? ''] ?? 8 } : null
+}
+/** Who runs for this row, by name (ours): the man the recording page has on the base — a 臨時代跑 is written on him alone, not on the row —,
+ *  else the row's own runner, else its batter. */
+const manOn = (rows: Row[], side: FeedSide, row: number, ...states: RecordState[]): string => {
+  if (side !== 'us') return ''
+  const r = rows[row] as BattingPA
+  return states.flatMap((s) => s.runners).find((x) => x.side === side && x.row === row)?.name || r.runner || r.batter
 }
 const outSpot = (e: PlayEvent | undefined): Spot | undefined => (e?.outAt === undefined ? undefined : e.outAt === 'home' ? 4 : e.outAt)
 
@@ -225,7 +234,7 @@ export function playsBetween(a: BoardView, b: BoardView): PlayScene[] {
     const rows = rowsOf(B, f.side), r = rows[f.i], half = halfOf(B, f.side), step = stepOf(B, f.side, f.i), newest = n === fresh.length - 1
     // (the sides had changed with nothing to show for it)
     if (from.half !== half || from.inning !== r.inning) from = turned({ ...from, outs: 0, balls: 0, strikes: 0, runners: [] }, r.inning, half)
-    const tag = (row: number) => tagOf(B, f.side, rows[row], f.side === 'us' ? (rows[row] as BattingPA).runner || (rows[row] as BattingPA).batter : '', b.opts.num)
+    const tag = (row: number) => tagOf(B, f.side, rows[row], manOn(rows, f.side, row, A, B), b.opts.num)
     // (where they stood on the board a moment ago; the 突破僵局 runners put on since then are the row's own)
     const already = n === 0 && offense(A) === f.side && A.inning === r.inning && !rows.slice(rowsOf(A, f.side).length, f.i).some(isPlaced)
     const start = already ? A.runners.filter((x) => x.side === f.side).map((x) => ({ row: x.row, base: x.base })) : step?.before ?? []
@@ -260,7 +269,7 @@ export const endWord = (r: { result: string }): string => END[r.result] ?? '出�
 function runnersOnly(a: BoardView, b: BoardView): PlayScene | null {
   const A = a.s, B = b.s, side = offense(A), at = A.inning * 2 + halfNo(A.half), change = B.inning * 2 + halfNo(B.half) !== at
   const rows = rowsOf(B, side), on = A.runners.filter((x) => x.side === side).map((x) => ({ row: x.row, from: x.base as Spot, now: x.base as Spot, out: false, done: false }))
-  const tag = (row: number) => tagOf(B, side, rows[row], side === 'us' ? (rows[row] as BattingPA).runner || (rows[row] as BattingPA).batter : '', b.opts.num)
+  const tag = (row: number) => tagOf(B, side, rows[row], manOn(rows, side, row, A, B), b.opts.num)
   if (!change) {
     const had = A.plays ?? [], has = B.plays ?? []
     if (has.length <= had.length || !had.every((e, i) => same(e, has[i]))) return null

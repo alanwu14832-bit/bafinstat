@@ -7,9 +7,9 @@
  * depend on whether the latest save has reached this viewer.
  *
  * A half-inning's card is picked from fixed rules over what had happened when the half began (earlier games and
- * today's rows from the halves before it), so plate appearances inside the half never change it, every viewer sees
- * the same card, and the same card (id) never shows twice in one game. Texts use counts only: nothing is written by
- * a language model, and thin samples pick nothing.
+ * today's rows from the halves before it), so plate appearances inside the half never change which it is, every viewer sees
+ * the same card, and the same card (id) never shows twice in one game. It is taken down once the half has overtaken its
+ * figures (cardHolds). Texts use counts only: nothing is written by a language model, and thin samples pick nothing.
  */
 import { battingLines, finishedSummaries, ipDisplay, isHitResult, outsCredited, pitchingLines, summarizeGame, type BattingLine, type GameSummary, type PitchingLine } from './stats'
 import { currentStreak, hitsByGame, hitStreak, qualifiedBatters, qualifiedPitchers, type Story } from './stories'
@@ -286,9 +286,18 @@ export function halfCards(s: RecordState, ctx: LiveContext): Array<HalfCard | nu
   })
 }
 
-/** The card of the half being played. */
-export const currentHalfCard = (s: RecordState, ctx: LiveContext): HalfCard | null => halfCards(s, ctx).at(-1) ?? null
+/** Whether a half's card still says what is true. Its figures are the ones the half began with, and it stands right under the live ones
+ *  (2026-12-24: 「已連續解決 6 名打者」 stayed there after a triple): a batter's until he has batted in this half, our pitcher's until the
+ *  half's first out or plate appearance; the team's say the season before today and stand all half. */
+export function cardHolds(s: RecordState, c: HalfCard): boolean {
+  if (!c.subject) return true
+  const usUp = (s.half === 'top') === weBatTop(s)
+  return usUp ? !s.batting.some((r) => r.inning === s.inning && r.batter === c.subject && isPA(r)) : s.outs === 0 && !s.pitching.some((r) => r.inning === s.inning && isPA(r))
+}
+
+/** The card of the half being played, while it holds. */
+export const currentHalfCard = (s: RecordState, ctx: LiveContext): HalfCard | null => { const c = halfCards(s, ctx).at(-1) ?? null; return c && cardHolds(s, c) ? c : null }
 
 /** A string that changes exactly when the current card may change (a memo key: the polled state is a new object every 5 s). */
 export const halfCardKey = (s: RecordState): string =>
-  `${s.inning}${s.half}|${s.batting.length}|${s.pitching.length}|${s.slot}|${s.pitcher}|${s.lineup.map((l) => l.name).join(',')}`
+  `${s.inning}${s.half}|${s.outs}|${s.batting.length}|${s.pitching.length}|${s.slot}|${s.pitcher}|${s.lineup.map((l) => l.name).join(',')}`

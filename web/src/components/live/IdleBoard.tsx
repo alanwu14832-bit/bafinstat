@@ -53,6 +53,8 @@ export function decidedBy(g: GameSummary, ds: Dataset): PlayWords {
   return { who: best.name, what: `${best.ab} 打數 ${best.h} 安`, back: [best.hr && `${best.hr} 支全壘打`, best.rbi && `${best.rbi} 分打點`, best.r && `${best.r} 分得分`].filter(Boolean).join('　') }
 }
 
+/** How wide 「看這場的成績」 is. */
+const LINK = 132
 /** Where a game stands: over, being recorded, or not known yet (the list of games in progress is on its way: no result until it is in). */
 export type GameStage = 'over' | 'live' | 'unsure'
 /** No result yet: nobody has lost, no 勝. */
@@ -76,7 +78,7 @@ export function FinalBoard({ g, ds, head, link, stage = 'over', label, onAway }:
   return (
     <section ref={box} data-bleed aria-label={label ?? `最近一場 ${resultText(g.result)} ${g.runsUs}:${g.runsOpp}`}>
       <ScoreBoard s={s} f={f} teams={away ? [us, them] : [them, us]} finished head={head} bases={word ?? '終場'} word={word} last=""
-        side={link && <Link to={link.to} className="absolute inset-y-0 my-auto h-11 px-4 inline-flex items-center gap-1 rounded-[6px] text-[14px] font-bold whitespace-nowrap" style={{ right: s.lp, background: 'var(--board-ink)', color: 'var(--board)' }}>{link.text}<ChevronRight aria-hidden className="size-4 -mr-1" /></Link>} sideWidth={link ? 172 : undefined} />
+        side={link && <Link to={link.to} className="absolute inset-y-0 my-auto h-11 px-4 inline-flex items-center gap-1 rounded-[6px] text-[14px] font-bold whitespace-nowrap" style={{ right: s.pr, background: 'var(--board-ink)', color: 'var(--board)' }}>{link.text}<ChevronRight aria-hidden className="size-4 -mr-1" /></Link>} sideWidth={link ? LINK + s.pr + 8 : undefined} />
     </section>
   )
 }
@@ -86,8 +88,8 @@ export function BoardWaiting() {
   const box = useRef<HTMLDivElement>(null), s = useBoardSize(box), slot = 'absolute rounded-[6px] bg-[var(--board-plate)] animate-pulse motion-reduce:animate-none'
   return (
     <div ref={box} data-bleed data-board aria-busy="true" aria-label="載入中" className="relative overflow-hidden bg-[var(--board)]" style={{ height: boardHeight(s) }}>
-      {(['left', 'right'] as const).map((side) => <span key={side} className={slot} style={{ top: s.head + s.py, [side]: side === 'right' && s.layout === 'side' ? s.w - s.faceW + s.px : s.px, width: s.pw, height: s.ph }} />)}
-      <span className={slot} style={s.layout === 'side' ? { left: s.faceW + s.lsP, right: s.lsP, top: s.head + s.lsT + s.lh, height: s.ch * 2 } : { left: s.lsP, right: s.lsP, top: s.head + s.top + s.lsT + s.lh, height: s.ch * 2 }} />
+      {(['left', 'right'] as const).map((side) => <span key={side} className={slot} style={{ top: s.head + s.py, [side]: s.layout !== 'side' ? s.px : side === 'right' ? s.w - s.inset - s.faceW + s.px : s.inset + s.px, width: s.pw, height: s.ph }} />)}
+      <span className={slot} style={s.layout === 'side' ? { left: s.inset + s.faceW + s.lsP, right: s.pr, top: s.head + s.lsT + s.lh, height: s.ch * 2 } : { left: s.lsP, right: s.lsP, top: s.head + s.top + s.lsT + s.lh, height: s.ch * 2 }} />
     </div>
   )
 }

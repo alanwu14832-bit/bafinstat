@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildFeed, liveSourceOf } from '../data/broadcast'
 import { playsBetween, viewOf, type BoardState, type BoardView, type PlayScene } from '../data/boardPlay'
-import { score, type RecordState } from '../record/model'
+import { addPitch, commitPA, defaultPlan, newGame, score, type RecordState } from '../record/model'
 import { halfPlayed } from '../record/upNext'
 import { NAMES, playGameWith } from '../test/simGame'
 import { frame, plan, rest, type Frame } from './scoreMotion'
@@ -81,6 +81,20 @@ describe('a play on the board', () => {
   })
 })
 
+describe('a walk-off', () => {
+  // (2026-12-24: the lamps counted to three as if the side were being retired by the winning hit)
+  it('ends the game with the outs it had: no lamp comes on that nobody was put out for', () => {
+    const pa = (s: RecordState, r: string) => { const x = addPitch(s, 'IP'); return commitPA(x, defaultPlan(x, r)) }
+    const men = NAMES.slice(0, 9), last = (outs: number): RecordState => ({ ...newGame({ id: 'G20261224-09', date: '2026-12-24', tournament: '友誼賽', opponent: '對手', homeAway: '主', innings: 7 }, men.map((name) => ({ name, pos: 'DH' })), men[8]), inning: 7, half: 'bottom', outs })
+    const offs = [...all.filter((p) => p.final && !p.change), ...[0, 1, 2].flatMap((outs) => { const third = pa(last(outs), '三安'); return [...playsBetween(view(last(outs)), view(pa(last(outs), '全壘打'))), ...playsBetween(view(third), view(pa(third, '一安')))] })]
+    expect(offs.length).toBeGreaterThan(6)
+    for (const p of offs) {
+      const pl = plan(p), seen = new Set(Array.from({ length: Math.ceil(pl.fin! / 20) }, (_, i) => frame(p, i * 20 + 1, pl).lamps?.o))
+      expect(Math.max(...[...seen].map(Number)), p.key).toBe(Math.min(2, p.to.outs))
+    }
+  })
+})
+
 describe('減少動態 (reduced motion)', () => {
   it('shows how it ended at once: nobody runs, the new score in the light colour for three seconds', () => {
     for (const p of all) {
@@ -103,6 +117,11 @@ describe('the board standing still', () => {
     expect([won.score.map((x) => x.dim), won.plaque?.text, won.lamps, won.batting]).toEqual([[1, 0], '勝', null, null])
     expect(rest({ ...base, over: true, us: 0 }).plaque).toBeNull()
     expect(rest({ ...base, over: true, sides: [base.sides[0], { ...base.sides[1], runs: 4 }] }).plaque?.text).toBe('和')
+  })
+  it('put off to another day (保留比賽) nobody is at bat; the count and the runners stay for the day it goes on', () => {
+    const live = all.find((p) => p.to.runners.length && !p.to.over)!.to, f = rest({ ...live, held: true })
+    expect(rest(live).batting).toBe(live.half)
+    expect([f.batting, f.over, f.men.length, f.lamps?.o]).toEqual([null, false, live.runners.length, Math.min(2, live.outs)])
   })
   it('an inning nobody has reached is an empty slot, the one being played is lit', () => {
     const f = rest({ ...base, inning: 3, sides: [{ ...base.sides[0], line: [1, 0, 0, null, null, null, null] }, { ...base.sides[1], line: [0, 5, 1, null, null, null, null] }] })
