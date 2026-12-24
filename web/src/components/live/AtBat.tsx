@@ -3,6 +3,7 @@ import type { AtBat as AtBatData, AtBatMark } from '../../data/atBat'
 import type { PlayerPhoto } from '../../data/playerPhotos'
 import type { GridTone } from '../../data/gameText'
 import type { HalfCard } from '../../data/liveFacts'
+import { spoken } from '../../data/broadcast'
 import { kmhText, speedClass } from '../../data/speeds'
 import { cx } from '../../lib/format'
 import { Portrait } from '../ui/Portrait'
@@ -36,7 +37,7 @@ export function AtBat({ a, photo, number, note, card, due, over, tall, children 
             <div aria-hidden className="absolute inset-y-0 right-0 w-[58%] @min-[600px]/ab:w-[53%] overflow-hidden"><Portrait ground="card" batting={!a.pitching} photo={photo} number={number} at={0.56} tall={1.62} top={0.05} wash="none" width={420} numberSize={1.06} /></div>
             <div className="relative pt-4 @min-[600px]/ab:pt-6 pl-[var(--row-in)] whitespace-nowrap">
               <div className="flex items-baseline gap-2 @min-[600px]/ab:gap-3 text-[28px] @min-[600px]/ab:text-[40px] leading-[1.28] font-bold"><h2 className="font-display text-[length:inherit] leading-[inherit] font-bold">{a.name || (a.pitching ? '投手' : '打者')}</h2>{number && <span className="figure leading-none text-ink-2">{number}</span>}</div>
-              <div className="text-[14px] leading-[1.5] text-ink-2 flex flex-col @min-[600px]/ab:flex-row @min-[600px]/ab:gap-3"><span>{a.role}</span><span>{a.today}{a.results.length > 0 && <span aria-hidden className="hidden @min-[600px]/ab:inline ml-3">{a.results.map((r, i) => <span key={i} title={r.title} className={cx('mr-2 font-medium', TONE[r.tone])}>{r.text}</span>)}</span>}</span></div>
+              <div className="text-[14px] leading-[1.5] text-ink-2 flex flex-col @min-[600px]/ab:flex-row @min-[600px]/ab:gap-3"><span>{a.role}{a.pitching && <Fastest kmh={a.fastest} className="@min-[600px]/ab:hidden" />}</span><span>{a.today}{a.pitching && <Fastest kmh={a.fastest} className="max-[599px]:hidden" />}{a.results.length > 0 && <span aria-hidden className="hidden @min-[600px]/ab:inline ml-3">{a.results.map((r, i) => <span key={i} title={r.title} className={cx('mr-2 font-medium', TONE[r.tone])}>{r.text}</span>)}</span>}</span></div>
               {a.figures.length > 0 && (
                 <dl className="m-0 flex gap-4 @min-[600px]/ab:gap-7 mt-3.5 @min-[600px]/ab:mt-[22px]">
                   {a.figures.map((x) => <div key={x.label} className="flex flex-col-reverse"><dt className="text-[14px] leading-[1.4] font-medium text-ink-2">{x.label}</dt><dd className="m-0 figure text-[28px] @min-[600px]/ab:text-[40px] leading-[1.05] font-bold tabular-nums">{x.value}</dd></div>)}
@@ -49,8 +50,8 @@ export function AtBat({ a, photo, number, note, card, due, over, tall, children 
             <Marks a={a} />
             <div className="mt-1.5 @min-[600px]/ab:mt-0 pb-3.5 @min-[600px]/ab:pb-6 min-w-0 shrink-0 @min-[600px]/ab:max-w-[56%] text-[14px] leading-[1.6] @min-[600px]/ab:leading-[1.7] text-ink-2 @min-[600px]/ab:text-right">
               <div className="flex @min-[600px]/ab:flex-col justify-between gap-x-4 min-w-0">
-                <Pair label={a.other.label} className="min-w-0 truncate">{a.other.who}<span className="ml-3">{a.other.facts}</span>{(a.other.fastest ?? a.fastest) !== null && <span className="ml-3 text-ink-2 max-[599px]:hidden">最快 <b className={cx('font-semibold', speedClass((a.other.fastest ?? a.fastest)!) || 'text-ink')}>{kmhText((a.other.fastest ?? a.fastest)!)}</b></span>}</Pair>
-                {a.next.length > 0 && <Pair label="下一棒" className="shrink-0">{a.next.map((b, i) => <span key={b.order} className={cx(i > 0 && 'hidden @min-[600px]/ab:inline')}>{i > 0 && '、'}{b.name || `${b.order} 棒`}</span>)}</Pair>}
+                <Pair label={a.other.label} className="min-w-0 truncate">{a.other.who}<span className="ml-3">{a.other.facts}</span><Fastest kmh={a.other.fastest} className="text-ink-2 max-[599px]:hidden" /></Pair>
+                {a.next.length > 0 && <Pair label="下一棒" className="shrink-0">{a.next.map((b, i) => <span key={b.order} className={cx(i > 0 && 'hidden @min-[600px]/ab:inline')}>{i > 0 && '、'}{spoken(b.name) || `${b.order} 棒`}</span>)}</Pair>}
               </div>
               {a.bases !== '無人' && <Pair label="壘上" className="truncate">{a.bases.split('・').join('　')}</Pair>}
               {note}
@@ -64,6 +65,8 @@ export function AtBat({ a, photo, number, note, card, due, over, tall, children 
     </section>
   )
 }
+/** a pitcher's fastest today, beside the pitcher it belongs to */
+const Fastest = ({ kmh, className }: { kmh: number | null; className?: string }) => (kmh === null ? null : <span className={cx('ml-3', className)}>最快 <b className={cx('font-semibold', speedClass(kmh) || 'text-ink')}>{kmhText(kmh)}</b></span>)
 const Pair = ({ label, className, children }: { label: string; className?: string; children: ReactNode }) => <div className={className}>{label}<span className="ml-2 font-medium text-ink">{children}</span></div>
 
 /** Every pitch: its word, the count after it, its speed. More than fit: the row scrolls and keeps to the newest. */

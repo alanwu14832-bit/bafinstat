@@ -54,11 +54,12 @@ const rowsOf = (s: RecordState, side: FeedSide): Row[] => (side === 'us' ? s.bat
 const key = (side: FeedSide, row: number) => `${side}:${row}`
 const isHit = (r: Row) => r.result in HIT_BASE_COUNT
 
-/** What a runner's disc says. A player without a number: the first character of his name. */
+/** What a runner's disc says: his number — an opponent the recorder wrote by it too —, else an opponent's place in the order. One of ours
+ *  without a number: the first character of his name. */
 function tagOf(s: RecordState, side: FeedSide, row: Row | undefined, name: string, num: BoardOpts['num']): string {
   if (side === 'us') return num(name) ?? name.slice(0, 1)
   const p = row as PitchingPA | undefined, theirs = p?.runner || oppBatterName(p?.oppBatter)
-  return (s.intra && theirs ? num(theirs) : undefined) ?? (p?.oppOrder ? String(p.oppOrder) : '')
+  return (s.intra && theirs ? num(theirs) : undefined) ?? (/^\d{1,3}$/.test(theirs) ? theirs : p?.oppOrder ? String(p.oppOrder) : '')
 }
 
 /** The last play in the board's words; our pitcher's strikeout is his (「楊家賢 三振 8 棒」) and brings his 三振牌. */

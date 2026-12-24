@@ -835,5 +835,5 @@ export function basesLine(runners: Array<{ base: number; name: string }>): strin
 export function upList(list: Array<{ us: boolean; order: number; name: string; avg?: string }>, opts: { opp?: boolean } = {}): string {
   if (!list.length) return ''
   if (list.every((b) => !b.us && !b.name)) return `${opts.opp ? '對方' : ''}第 ${list.map((b) => b.order).join('、')} 棒`
-  return list.map((b) => (b.name ? `${b.order} ${b.name}${b.avg ? ` ${b.avg}` : ''}` : `第 ${b.order} 棒`)).join('・')
+  return list.map((b) => (b.name ? `${b.order} ${spoken(b.name)}${b.avg ? ` ${b.avg}` : ''}` : `第 ${b.order} 棒`)).join('・')
 }

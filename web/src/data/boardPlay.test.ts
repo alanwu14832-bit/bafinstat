@@ -91,6 +91,13 @@ describe('what the board says', () => {
       if (!b.over) expect(b.runners.map((r) => r.base).sort()).toEqual(s.runners.map((r) => r.base).sort())
     }
   })
+  it('an opponent the recorder wrote by his number wears it on the bases; one with a name, or none, his place in the order', () => {
+    const s = steps(3).find((x) => x.runners.length > 1 && x.runners.every((r) => r.side === 'opp'))!
+    const [a, b] = s.runners, wrote = (n: string | undefined, m: string | undefined) => boardOf({ ...s, pitching: s.pitching.map((p, i) => (i === a.row ? { ...p, oppBatter: n } : i === b.row ? { ...p, oppBatter: m } : p)) }, [], { num, regulation: 7 }).runners.slice(0, 2).map((r) => r.n)
+    const order = [a, b].map((r) => String(s.pitching[r.row].oppOrder))
+    expect(wrote('14', '88')).toEqual(['14', '88'])
+    expect(wrote('陳某', undefined)).toEqual(order)
+  })
   it('our strikeout is the pitcher’s: his name, whom he struck out, how many today, and the cards', () => {
     const found: Array<ReturnType<typeof view>> = []
     for (const s of steps(3)) { const v = view(s); if (v.board.ks.length > 1) found.push(v) }

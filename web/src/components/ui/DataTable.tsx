@@ -145,7 +145,7 @@ export function DataTable<Row extends object>({
   const toggleSort = (key: keyof Row & string) =>
     setSort((s) => (s && s.key === key ? (s.dir === 'desc' ? { key, dir: 'asc' } : null) : { key, dir: 'desc' }))
 
-  const cellPad = cx(snug ? 'px-2' : 'px-3', dense ? 'py-1.5' : 'py-2.5', tight && 'max-md:px-2')
+  const cellPad = cx(snug ? 'px-2' : 'px-3', dense ? 'py-1.5' : 'py-2.5', tight && 'max-md:px-1.5')
   const first = tight ? 'pl-[var(--table-x)] max-md:pl-3' : 'pl-[var(--table-x)]', last = tight ? 'pr-[var(--table-x)] max-md:pr-3' : 'pr-[var(--table-x)]'
   const pin = (i: number) => (i === 0 ? 'sticky left-0 z-[1] bg-inherit' : '')
 
