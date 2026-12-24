@@ -59,11 +59,11 @@ describe('長時間軸：charts across seasons', () => {
   })
   it('ErrorsByGameCard: a month a column (errors a game), its card narrows the filter', () => {
     const months: string[][] = []
-    render(<MemoryRouter><ErrorsByGameCard usName="我隊" onMonth={(f, t) => months.push([f, t])} games={[
+    render(<MemoryRouter><ErrorsByGameCard onMonth={(f, t) => months.push([f, t])} games={[
       { id: 'a', date: OLD, opponent: '資管', result: 'W', us: 3, unearned: 2 }, { id: 'b', date: '2024-10-20', opponent: '會計', result: 'L', us: 1, unearned: 0 },
       { id: 'c', date: NEW, opponent: '經濟', result: 'W', us: 0, unearned: 0 }] as never} /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: '2024 年 10 月：2 場，失誤 4（每場 2.0），非自責分 2' }))
-    fireEvent.click(screen.getByRole('button', { name: '只看這個月 ›' }))
+    fireEvent.click(screen.getByRole('button', { name: '只看這個月' }))
     expect(months).toEqual([['2024-10-01', '2024-10-31']])
   })
 })

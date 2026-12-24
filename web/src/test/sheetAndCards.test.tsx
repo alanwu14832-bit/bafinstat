@@ -109,11 +109,12 @@ describe('卡片 with a fourth number', () => {
 })
 
 describe('守備 with 隊內賽 counted', () => {
-  it('the 失誤 tile is the errors of every game the table counts', async () => {
+  it('the 失誤 of the opening is the errors of every game the table counts', async () => {
     const played = SEED_DATASET.games.filter((g) => !g.status)
     const intra = played[0]
     const base = { ...SEED_DATASET, games: SEED_DATASET.games.map((g) => (g.id === intra.id ? { ...g, dayRoster: { ...(g.dayRoster ?? { starters: [], bench: [], reentry: false }), intra: { team: '紅隊', opp: { starters: [], bench: [], reentry: false } } } } : g)) } as never
-    const tile = () => Number([...document.querySelector('a[href*="sort=e#"]')!.parentElement!.querySelectorAll('.sr-only')].map((e) => e.textContent ?? '').find((t) => /^\d+$/.test(t)))
+    // (2026-12-24: the tiles are gone, the figure stands in the page's opening and leads to 每個守位)
+    const tile = () => Number(screen.getByRole('link', { name: /^\d+\s*失誤$/ }).textContent!.replace(/\D/g, ''))
     const errors = (mode: 'exclude' | 'include' | 'only') => { const v = intraView(withMirrors(base), mode); return v.games.filter((g) => !g.status).reduce((a, g) => a + summarizeGame(v, g).errorsUs, 0) }
     expect(errors('only')).toBeGreaterThan(0)
     for (const mode of ['exclude', 'include', 'only'] as const) {
