@@ -34,7 +34,7 @@ export function useBoardSize(ref: RefObject<HTMLElement | null>, big = false): B
 }
 
 const SOFT = 'color-mix(in srgb, var(--board-ink) 66%, transparent)', RULE = '1px solid color-mix(in srgb, var(--board-ink) 12%, transparent)'
-const FIG = 'var(--font-figure)', TIGHT = '"Barlow Condensed", var(--font-figure)', SERIF = 'var(--font-serif)'
+const FIG = 'var(--font-figure)', TIGHT = '"Barlow Condensed", var(--font-figure)', SERIF = 'var(--font-display)'
 const inkOf = (lit: number, dim: number) => (dim > 0 ? `color-mix(in srgb, var(--board-dim) ${Math.round(dim * 100)}%, var(--board-ink))` : lit >= 1 ? 'var(--board-lit)' : lit <= 0 ? 'var(--board-ink)' : `color-mix(in srgb, var(--board-lit) ${Math.round(lit * 100)}%, var(--board-ink))`)
 /** Every frame makes its picture anew; what has not changed in it is not drawn again. */
 const alike = (a: unknown, b: unknown): boolean => Object.is(a, b) || (typeof a === 'object' && typeof b === 'object' && !!a && !!b && !Array.isArray(a) === !Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => alike((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])))

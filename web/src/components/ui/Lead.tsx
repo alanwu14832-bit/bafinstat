@@ -19,7 +19,7 @@ function stitches(w: number, h: number, cx0: number, cy: number, r: number, gap:
 export const Seams = memo(function Seams({ w = 1192, h = 300, half = 185, r = 760, gap = 19, opacity = 0.24, className }: { w?: number; h?: number; half?: number; r?: number; gap?: number; opacity?: number; className?: string }) {
   const at = [w / 2 - half - r, w / 2 + half + r]
   return (
-    <svg aria-hidden viewBox={`0 0 ${w} ${h}`} width={w} height={h} fill="none" stroke={`rgba(243,239,231,${opacity})`} strokeLinecap="round" className={cx('pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-none', className)}>
+    <svg aria-hidden viewBox={`0 0 ${w} ${h}`} width={w} height={h} fill="none" stroke={`color-mix(in srgb, var(--board-ink) ${Math.round(opacity * 100)}%, transparent)`} strokeLinecap="round" className={cx('pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-none', className)}>
       {at.map((x) => <g key={x}><circle cx={x} cy={h / 2} r={r} strokeWidth="1.4" /><path d={stitches(w, h, x, h / 2, r, gap)} strokeWidth="1.8" /></g>)}
     </svg>
   )

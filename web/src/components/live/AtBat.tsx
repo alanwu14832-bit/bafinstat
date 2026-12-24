@@ -111,7 +111,7 @@ export function Duo({ rows, k }: { rows: Array<{ name: string; number?: string; 
     <span className="absolute inset-y-0 flex items-center" style={{ right: px(72) }}>
       {rows.map((r, i) => (
         <span key={i} className="block min-w-0" style={{ width: px(330), paddingLeft: px(24), borderLeft: '1px solid color-mix(in srgb, var(--board-ink) 20%, transparent)' }}>
-          <span className="flex items-baseline whitespace-nowrap" style={{ gap: px(12) }}><span className="truncate" style={{ font: `700 ${who}px/1.25 var(--font-serif)` }}>{r.name}</span>{r.number && <span className="figure font-bold" style={{ fontSize: who, lineHeight: 1, color: soft }}>{r.number}</span>}</span>
+          <span className="flex items-baseline whitespace-nowrap" style={{ gap: px(12) }}><span className="truncate" style={{ font: `700 ${who}px/1.25 var(--font-display)` }}>{r.name}</span>{r.number && <span className="figure font-bold" style={{ fontSize: who, lineHeight: 1, color: soft }}>{r.number}</span>}</span>
           <span className="block truncate" style={{ fontSize: Math.max(12, px(28)), lineHeight: 1.35, color: soft }}>{r.line}</span>
         </span>
       ))}
