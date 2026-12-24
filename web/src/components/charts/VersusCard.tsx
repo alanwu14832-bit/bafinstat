@@ -1,27 +1,32 @@
 import { Card } from '../ui/Card'
 
-export interface VersusRow { label: string; us: number | null; opp: number | null; format: (v: number) => string; /** lower is better for us (失分, 被打擊率…) */ low?: boolean }
+export interface VersusRow { label: string; us: number | null; opp: number | null; format: (v: number) => string }
 
-/** 我隊和對手 (數據呈現改版 A): the same number for both sides, one pair of bars a row on a shared scale, the better side in bold. */
-export function VersusCard({ title = '我隊和對手', subtitle, rows, usName, oppName = '對手', id, className }: { title?: string; subtitle?: string; rows: VersusRow[]; usName: string; oppName?: string; id?: string; className?: string }) {
+const FIGURE = 'figure font-bold text-[28px] leading-none'
+const BAR = 'flex min-w-0 [&>i]:block [&>i]:h-2.5 @lg:[&>i]:h-[18px]'
+
+/**
+ * 我隊和對手 (2026-12-24, the art direction): the same number for both sides, ours on the left in our colour, theirs on the right in the
+ * opponents' grey; the two bars run out from the middle on one scale, the longer one being the larger number. A narrow card (a phone,
+ * two cards side by side on an iPad) puts the figures over the bars.
+ */
+export function VersusCard({ title = '我隊和對手', subtitle, rows, usName = '我隊', oppName = '對手', id, className }: { title?: string; subtitle?: string; rows: VersusRow[]; usName?: string; oppName?: string; id?: string; className?: string }) {
   const shown = rows.filter((r) => r.us !== null && r.opp !== null)
   if (shown.length === 0) return null
   return (
-    <Card id={id} title={title} subtitle={subtitle ?? '每一列兩邊用同一把尺；粗體是比較好的那一邊（失分、被打擊率這類越低越好）'} className={className} bodyClassName="flex flex-col justify-center"
-      action={<span className="text-[12px] text-ink-2 inline-flex gap-3"><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-[3px] inline-block" style={{ background: 'var(--accent)' }} />{usName}</span><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-[3px] inline-block" style={{ background: 'var(--series-2)' }} />{oppName}</span></span>}>
-      <div className="figure-body" role="list" aria-label={title}>
+    <Card id={id} title={title} subtitle={subtitle} className={className} bodyClassName="@container">
+      <div aria-hidden className="flex justify-between gap-4 font-bold text-[14px] leading-[1.4] mb-1.5"><span>{usName}</span><span className="text-ink-2 truncate">{oppName}</span></div>
+      <div role="list" aria-label={title}>
         {shown.map((r) => {
-          const us = r.us as number, opp = r.opp as number
-          const max = Math.max(us, opp, 1e-9) * 1.08
-          const usBetter = r.low ? us < opp : us > opp, oppBetter = r.low ? opp < us : opp > us
+          const us = r.us as number, opp = r.opp as number, max = Math.max(us, opp, 1e-9)
           return (
-            <div key={r.label} role="listitem" aria-label={`${r.label}：${usName} ${r.format(us)}，${oppName} ${r.format(opp)}`} className="grid grid-cols-[2.6rem_minmax(0,1fr)_4.75rem_minmax(0,1fr)_2.6rem] sm:grid-cols-[3rem_minmax(0,1fr)_6.5rem_minmax(0,1fr)_3rem] items-center gap-x-2 h-10 border-t border-border first:border-t-0">
-              {/* (the number has a column of its own: beside its bar in one row, the longer bar was squeezed and .483 looked like .341) */}
-              <span className={`text-right text-[14px] ${usBetter ? 'font-bold text-ink' : 'text-ink-2'}`}>{r.format(us)}</span>
-              <span className="flex justify-end"><span className="h-4 rounded-l-[4px]" data-bar="us" style={{ width: `${(us / max) * 100}%`, background: 'var(--accent)' }} /></span>
-              <span className="text-center text-[13px] text-ink" >{r.label}</span>
-              <span className="flex"><span className="h-4 rounded-r-[4px]" data-bar="opp" style={{ width: `${(opp / max) * 100}%`, background: 'var(--series-2)' }} /></span>
-              <span className={`text-[14px] ${oppBetter ? 'font-bold text-ink' : 'text-ink-2'}`}>{r.format(opp)}</span>
+            <div key={r.label} role="listitem" aria-label={`${r.label}：${usName} ${r.format(us)}，${oppName} ${r.format(opp)}`}
+              className="grid items-center border-t border-border-strong gap-x-1 gap-y-[5px] pt-2 pb-[11px] grid-cols-[minmax(0,1fr)_auto_auto_minmax(0,1fr)] [grid-template-areas:'a_l_l_b'_'c_c_d_d'] @lg:h-14 @lg:py-0 @lg:gap-x-2 @lg:grid-cols-[70px_minmax(0,1fr)_62px_minmax(0,1fr)_70px] @lg:[grid-template-areas:'a_c_l_d_b']">
+              <span className={`[grid-area:a] ${FIGURE}`}>{r.format(us)}</span>
+              <span className="[grid-area:l] text-center font-medium text-[14px] leading-[1.4] whitespace-nowrap">{r.label}</span>
+              <span className={`[grid-area:b] text-right text-ink-2 ${FIGURE}`}>{r.format(opp)}</span>
+              <span className={`[grid-area:c] justify-end ${BAR}`}><i data-bar="us" style={{ width: `${((us / max) * 100).toFixed(1)}%`, background: 'var(--ours)' }} /></span>
+              <span className={`[grid-area:d] ${BAR}`}><i data-bar="opp" style={{ width: `${((opp / max) * 100).toFixed(1)}%`, background: 'var(--theirs-soft)' }} /></span>
             </div>
           )
         })}

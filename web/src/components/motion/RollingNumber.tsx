@@ -14,7 +14,7 @@ if (typeof window !== 'undefined') window.setTimeout(() => { firstLoad = false }
  * digits roll, everything else (".", "-", "/", "%", "—") stays put. Positions are matched from the right, so
  * ".298" to ".314" rolls three wheels and "9-5-2" to "10-5-2" keeps the "-5-2" still.
  */
-export function RollingNumber({ text, className, onView }: { text: string; className?: string; /** wait at zeros until the figure scrolls into view, then roll up to it once (a number further down a long page) */ onView?: boolean }) {
+export function RollingNumber({ text, className, onView, fit }: { text: string; className?: string; /** wait at zeros until the figure scrolls into view, then roll up to it once (a number further down a long page) */ onView?: boolean; /** each wheel only as wide as the digit on it (a very large figure: no gaps beside a 1) */ fit?: boolean }) {
   const reduced = usePrefersReducedMotion()
   const box = useRef<HTMLSpanElement>(null)
   const [seen, setSeen] = useState(!onView)
@@ -36,14 +36,14 @@ export function RollingNumber({ text, className, onView }: { text: string; class
         {chars.map((c, i) => {
           const fromEnd = n - 1 - i
           if (!/\d/.test(c)) return <span key={`s${fromEnd}${c}`} className="inline-block h-[1em] leading-none">{c}</span>
-          return <Wheel key={`d${fromEnd}`} digit={waiting ? 0 : Number(c)} delay={fromEnd * 24} reduced={reduced} />
+          return <Wheel key={`d${fromEnd}`} digit={waiting ? 0 : Number(c)} delay={fromEnd * 24} reduced={reduced} fit={fit} />
         })}
       </span>
     </span>
   )
 }
 
-function Wheel({ digit, delay, reduced }: { digit: number; delay: number; reduced: boolean }) {
+function Wheel({ digit, delay, reduced, fit }: { digit: number; delay: number; reduced: boolean; fit?: boolean }) {
   const [shown, setShown] = useState(() => (firstLoad && !reduced ? 0 : digit))
   useEffect(() => {
     if (shown === digit) return
@@ -52,8 +52,10 @@ function Wheel({ digit, delay, reduced }: { digit: number; delay: number; reduce
   }, [digit, shown])
   return (
     <span className="relative inline-block h-[1em] overflow-hidden leading-none">
+      {/* (on paper the digit itself: the strip is ten figures tall, and a page's end would cut it apart) */}
+      {fit && <span className="invisible print:visible">{digit}</span>}
       <span
-        className="flex flex-col"
+        className={cx('flex flex-col', fit && 'absolute inset-x-0 top-0 items-center print:hidden')}
         style={{
           transform: `translateY(${-shown * 10}%)`,
           transition: reduced ? 'none' : `transform 460ms var(--ease-out) ${delay}ms`,
