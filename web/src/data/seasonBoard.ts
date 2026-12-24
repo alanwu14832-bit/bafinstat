@@ -3,7 +3,10 @@
  * before them summed into one column (更早 N 場), and the total at the end. The sums count finished games only, as the record over
  * them does: a game being recorded keeps its column with the score so far and is in no sum.
  */
+import { isIntra } from './intrasquad'
+import { scheduledGames } from './schedule'
 import { finishedSummaries, type GameSummary } from './stats'
+import type { Filters, Game } from './types'
 
 /** What a group of games adds up to. */
 export interface Tally { games: number; w: number; l: number; t: number; us: number; opp: number }
@@ -22,6 +25,18 @@ export function seasonColumns(summaries: GameSummary[], room = 7): { earlier: Ta
   const cut = summaries.length > room + 1 ? summaries.length - room : 0
   const earlier = tally(summaries.slice(0, cut))
   return { earlier: earlier.games ? earlier : null, games: summaries.slice(cut), total: tally(summaries) }
+}
+
+/**
+ * The next game on the schedule, from `today` on: the board's empty place. The page's filters hold for it as for the games beside it
+ * (data/filters `filterGames`): a board of the games against one team, or of last season, does not end with somebody else's date. A
+ * game still to be played has no result, so a 勝敗 filter leaves none; a 隊內賽 is never on the board.
+ */
+export function nextGame(games: Game[], f: Filters, today: string): Game | undefined {
+  if (f.result.length) return undefined
+  const one = (picked: string[], v: string) => !picked.length || picked.includes(v)
+  return scheduledGames(games).find((g) => g.date >= today && !isIntra(g) && one(f.tournament, g.tournament) && one(f.opponent, g.opponent)
+    && (!f.from || g.date >= f.from) && (!f.to || g.date <= f.to) && (f.homeAway === 'all' || g.homeAway === f.homeAway))
 }
 
 export interface InningTotal { inning: number; us: number; opp: number; /** games that got that far */ games: number }

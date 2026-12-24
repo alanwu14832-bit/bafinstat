@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { useDataStore } from '../store/data'
 import { SEED_DATASET } from '../data/seed'
+import { summarizeGame } from '../data/stats'
 import { Card } from '../components/ui/Card'
 import { SectionNav } from '../components/layout/SectionNav'
 import { StoryRow } from '../components/ui/SeasonHero'
@@ -97,11 +98,15 @@ describe('2026-11-26: 球員卡 and 總覽 below the opening', () => {
     // the wheels are decoration (aria-hidden); the value itself is always in the page
     expect(container.querySelector('.sr-only')?.textContent).toBe('.314')
   })
-  it('總覽 has its three stretches after the opening, each with a line of real numbers', () => {
+  // 2026-12-24: the three stretches with their summary lines (打擊摘要, 投球與守備摘要, 球季走勢) are gone: 總覽 is the opening, the four
+  // people and the cards, and what the lines counted is on 打擊, 投球 and 守備. As before: real numbers, in an order that holds.
+  it('總覽 goes on after the opening in one order, with real numbers', async () => {
     localStorage.clear(); useDataStore.setState({ base: SEED_DATASET, demo: false, cloud: { ...useDataStore.getState().cloud, role: 'admin' } as never }); useDataStore.getState().resetFilters()
     render(<MemoryRouter><OverviewPage /></MemoryRouter>)
-    for (const name of ['打擊摘要', '投球與守備摘要', '球季走勢']) expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
-    expect(screen.getByText(/^\d+ 分・\d+ 支安打・\d+ 次保送$/)).toBeInTheDocument()
-    expect(screen.getByText(/^\d+ 失分・\d+ 次三振・\d+ 次失誤$/)).toBeInTheDocument()
+    await screen.findByRole('heading', { level: 2, name: 'OPS / OBP 走勢' })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['本季看點', '我隊和對手', '各局得分合計', '打席最多的十個人', '投最多局的五個人', '累計得失分差', 'OPS / OBP 走勢'])
+    const ss = SEED_DATASET.games.map((g) => summarizeGame(SEED_DATASET, g)), us = ss.reduce((a, g) => a + g.runsUs, 0), opp = ss.reduce((a, g) => a + g.runsOpp, 0)
+    expect(screen.getByText(new RegExp(`^總分 ${us} 比 ${opp}，每場 `))).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: '球季概況' })).getByText(`${us > opp ? '+' : '−'}${Math.abs(us - opp)}`)).toBeInTheDocument()
   })
 })

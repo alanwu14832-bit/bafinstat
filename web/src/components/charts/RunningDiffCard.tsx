@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { motion, useInView } from 'framer-motion'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
-import { across, halfOf, leans, runningDiff, saidPoints, type DiffGame } from '../../data/runningDiff'
-import { mdw } from '../../lib/dates'
+import { across, halfOf, leans, namedSeasons, nameWidth, runningDiff, saidPoints, type DiffGame } from '../../data/runningDiff'
+import { mdw, monthDay } from '../../lib/dates'
 import { signed } from '../../lib/fmt'
 import { cx } from '../../lib/format'
 import { Card } from '../ui/Card'
 
-const md = (iso: string) => { const [, m, d] = iso.slice(0, 10).split('-').map(Number); return `${m}/${d}` }
 const pct = (v: number) => `${(v * 100).toFixed(3)}%`
 
 /**
@@ -25,7 +24,7 @@ export function RunningDiffCard({ games, onPick, title = '累計得失分差', i
   if (n < 2) return null
   const hi = Math.max(0, ...pts.map((p) => p.v)), lo = Math.min(0, ...pts.map((p) => p.v)), range = Math.max(1, hi - lo)
   const y = (v: number) => (hi - v) / range, x = (i: number) => across(i, n)
-  const texts = pts.map((p) => signed(p.v, 0)), lean = leans(pts, texts), said = saidPoints(texts, lean)
+  const texts = pts.map((p) => signed(p.v, 0)), lean = leans(pts, texts), said = saidPoints(pts, texts, lean), named = namedSeasons(pts)
   // a dot a game while they stand apart; over a long run only the ones that say something
   const dots = n <= 30
   const step = 1 / (n - 1 + 0.85)
@@ -44,25 +43,29 @@ export function RunningDiffCard({ games, onPick, title = '累計得失分差', i
     setAt(i); list.current?.querySelectorAll('button')[i]?.focus()
   }
   // the plot's own room: the last figure over the highest point, the dates under the line (and under a figure that hangs below it)
-  const room = { '--t': '40px', '--b': lo < 0 ? '48px' : '30px' } as CSSProperties
+  // (across seasons their names stand over everything)
+  const names = named.size > 0, room = { '--t': names ? '58px' : '40px', '--b': lo < 0 ? '48px' : '30px' } as CSSProperties
   const level = (v: number) => `calc(var(--t) + ${y(v).toFixed(5)} * (100% - var(--t) - var(--b)))`
   return (
     <Card id={id} title={title} className={className} bodyClassName="@container">
       {/* the box that is watched is not the one that is wiped in: a box clipped away counts as out of view, and would stay so */}
-      <div ref={plot} className={cx('relative figure', lo < 0 ? 'h-[196px] @md:h-[216px]' : 'h-[164px] @md:h-[180px]')} style={room}>
+      <div ref={plot} className={cx('relative figure', lo < 0 ? 'h-[196px] @md:h-[216px]' : 'h-[164px] @md:h-[180px]', names && 'mt-1 h-[214px]! @md:h-[234px]!')} style={room}>
       <motion.div data-wipe={reduced ? undefined : seen ? 'in' : 'out'} initial={false} animate={reduced ? undefined : { clipPath: seen ? 'inset(-8px -8px -8px -8px)' : 'inset(-8px 100% -8px -8px)' }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} className="absolute inset-0 print:[clip-path:none]!">
         <span aria-hidden className="absolute inset-x-0 border-t border-border-strong" style={{ top: level(0) }} />
         {lo < 0 && <span aria-hidden className={cx('absolute left-0 text-[14px] font-medium leading-none text-ink-2', pts[0].v < 0 ? '-translate-y-full pb-1' : 'pt-1')} style={{ top: level(0) }}>0</span>}
         {pts.map((p, i) => p.season && (
-          <span key={p.season} aria-hidden className={cx('absolute top-0 bottom-[18px] text-[14px] font-medium leading-none text-ink-2 whitespace-nowrap pl-1.5', i > 0 && 'border-l border-dashed border-axis')} style={{ left: pct(x(i) - 0.5 * step) }}>{p.season}</span>
+          <span key={p.season} aria-hidden>
+            {i > 0 && <span data-divider className="absolute top-0 bottom-[18px] border-l border-dashed border-[var(--axis)]" style={{ left: pct(x(i) - 0.5 * step) }} />}
+            {named.has(i) && <span data-season className="absolute top-0 pb-1 bg-surface text-[14px] font-medium leading-none text-ink-2 whitespace-nowrap" style={{ left: i ? `min(${pct(x(i) - 0.5 * step)} + 6px, 100% - ${nameWidth(p.season)}px)` : 0 }}>{p.season}</span>}
+          </span>
         ))}
         <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-x-0 w-full overflow-visible" style={{ top: 'var(--t)', height: 'calc(100% - var(--t) - var(--b))' }}>
           <path d={path} fill="none" stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </svg>
         <ul ref={list} aria-label={`${title}，一點一場`} onKeyDown={walk} className="absolute inset-0 m-0 p-0 list-none">
           {pts.map((p, i) => {
-            const now = i === n - 1, figure = said.has(i) || p.last, dot = dots || figure
-            const name = `${mdw(p.game.date)}對${p.game.opponent} ${p.game.us} 比 ${p.game.opp}，累計 ${texts[i]}`
+            const now = i === n - 1, figure = said.has(i), dot = dots || figure
+            const name = `${names ? `${p.game.date.slice(0, 4)}/` : ''}${mdw(p.game.date)}對${p.game.opponent} ${p.game.us} 比 ${p.game.opp}，累計 ${texts[i]}`
             // a low point's figure hangs under it, clear of the line on both sides
             const under = p.v < (i ? pts[i - 1].v : 0) && (now || p.last || pts[i + 1].v >= p.v)
             return (
@@ -71,9 +74,9 @@ export function RunningDiffCard({ games, onPick, title = '累計得失分差', i
                   className="group absolute inset-y-0 -translate-x-1/2 p-0 bg-transparent rounded-[6px] cursor-pointer hover:z-[1] focus-visible:z-[1]" style={{ left: pct(x(i)), width: pct(step) }}>
                   <span aria-hidden data-dot={now ? 'now' : undefined} className={cx('absolute left-1/2 -translate-1/2 rounded-full transition-[scale] motion-reduce:transition-none', now ? 'size-3.5 bg-[var(--ours)]' : 'size-[9px] bg-ink group-hover:scale-125', !dot && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')} style={{ top: level(p.v) }} />
                   <span aria-hidden data-figure={figure ? 'said' : 'asked'} className={cx('absolute -translate-x-1/2 whitespace-nowrap font-bold leading-none text-ink [text-shadow:0_0_3px_var(--surface),0_0_3px_var(--surface),0_0_3px_var(--surface)]',
-                    now ? 'text-[28px]' : 'text-[17px]', !figure && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')}
-                    style={{ top: under ? `calc(${level(p.v)} + 9px)` : `calc(${level(p.v)} - ${now ? 39 : 26}px)`, ...inside(i, halfOf(texts[i], now), under ? 0 : lean[i]) }}>{texts[i]}</span>
-                  <span aria-hidden className={cx('absolute -translate-x-1/2 bottom-0 whitespace-nowrap font-semibold text-[14px] leading-none text-ink-2', !figure && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')} style={inside(i, md(p.game.date).length * 3.4)}>{md(p.game.date)}</span>
+                    now ? cx('text-[28px]', names && 'bg-surface') : 'text-[17px]', !figure && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')}
+                    style={{ top: under ? `calc(${level(p.v)} + 9px)` : `calc(${level(p.v)} - ${now ? 39 : 26}px)`, ...inside(i, halfOf(texts[i], now), under && !p.last ? 0 : lean[i]) }}>{texts[i]}</span>
+                  <span aria-hidden className={cx('absolute -translate-x-1/2 bottom-0 whitespace-nowrap font-semibold text-[14px] leading-none text-ink-2', !figure && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')} style={inside(i, monthDay(p.game.date).length * 3.4)}>{monthDay(p.game.date)}</span>
                 </button>
               </li>
             )

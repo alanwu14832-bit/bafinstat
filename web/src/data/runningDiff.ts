@@ -29,30 +29,51 @@ export const halfOf = (text: string, last = false) => (text.length * (last ? 13.
 
 /**
  * How far a point's figure leans off the line, px: left where the line climbs away from the point to the right, right where it came
- * down to it from the left, 0 where it stands clear (a peak; a valley's figure hangs under the point).
+ * down to it from the left, 0 where it stands clear (a peak; a valley's figure hangs under the point). Where a season ended it stands
+ * wholly to the left: the next season's divider is right behind the point.
  */
 export function leans(pts: DiffPoint[], texts: string[]): number[] {
   const n = pts.length, hi = Math.max(0, ...pts.map((p) => p.v)), range = Math.max(1, hi - Math.min(0, ...pts.map((p) => p.v)))
   const step = WIDTH / (n - 1 + BEFORE + AFTER), climbs = (from: DiffPoint, to?: DiffPoint) => !!to && ((to.v - from.v) / range) * HEIGHT > 0.45 * step
   return pts.map((p, i) => {
     if (i === n - 1) return 0
-    const next = !p.last && climbs(p, pts[i + 1]), before = !p.first && climbs(p, pts[i - 1])
-    return next === before ? 0 : (next ? -1 : 1) * Math.max(0, halfOf(texts[i]) - 3)
+    if (p.last) return -halfOf(texts[i])
+    const next = climbs(p, pts[i + 1]), before = !p.first && climbs(p, pts[i - 1])
+    return next === before ? 0 : (next ? -1 : 1) * halfOf(texts[i])
   })
 }
 
 /**
  * Which points say their figure and their date: the last of all, then as many of the others as stand clear of each other, worked out
- * for the plot of a phone. `texts` are the figures as written, `lean` how far each stands off its point.
+ * for the plot of a phone. Across seasons only where each of them ended is worth a figure: what is said stands apart then, and means
+ * something. `texts` are the figures as written, `lean` how far each stands off its point.
  */
-export function saidPoints(texts: string[], lean: number[] = [], width = WIDTH): Set<number> {
-  const n = texts.length, said = new Set<number>()
+export function saidPoints(pts: DiffPoint[], texts: string[], lean: number[] = [], width = WIDTH): Set<number> {
+  const n = pts.length, said = new Set<number>(), multi = pts.some((p) => p.season)
   let left = Infinity
   for (let i = n - 1; i >= 0; i--) {
+    if (multi && !pts[i].last) continue
     // (a date takes 34 px and stands right under its point)
     const last = i === n - 1, half = halfOf(texts[i], last), off = lean[i] ?? 0
     const room = Math.max(17, half), x = Math.max(room, Math.min(across(i, n) * width, width - room)), from = Math.min(x - 17, x + off - half), to = Math.max(x + 17, x + off + half)
     if (to + 5 <= left || last) { said.add(i); left = from }
   }
   return said
+}
+
+/** how wide a season's name is as written, px (「2026 年」, 「2025–26」) */
+export const nameWidth = (season: string) => Math.ceil([...season].reduce((a, c) => a + (c < '\u2e80' ? 7.2 : 14), 0))
+/**
+ * The seasons whose name has room over their part of the line, the newest first; the others keep their divider. The newest is always
+ * named: with a game or two in it, its name ends at the card's edge.
+ */
+export function namedSeasons(pts: DiffPoint[], width = WIDTH): Set<number> {
+  const n = pts.length, named = new Set<number>()
+  let left = width + 10
+  for (let i = n - 1; i >= 0; i--) {
+    if (!pts[i].season) continue
+    const wide = nameWidth(pts[i].season), from = Math.min(across(i - 0.5, n) * width + 6, width - wide)
+    if (from + wide + 10 <= left) { named.add(i); left = from }
+  }
+  return named
 }

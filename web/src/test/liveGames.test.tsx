@@ -145,16 +145,19 @@ describe('比賽進行中 where 勝／敗 would be', () => {
   it('the overview: the record, the run differential and the runs beside it count the finished games only', () => {
     writeDraft(recording())
     render(<MemoryRouter><Probe /></MemoryRouter>)
-    const ss = [summarizeGame(ds, DONE), summarizeGame(ds, LIVE)]
-    render(<MemoryRouter><SeasonHero summary={teamSummary(ss)} summaries={ss} stories={[]} title="系隊" /></MemoryRouter>)
+    // (the same 1:0 win once more: 2026-12-24 the runs are the last column of the opening's 整季計分牌, there from two finished games on)
+    const again = game('G20261007-01', '2026-10-07'), both = { ...ds, games: [DONE, again, LIVE], batting: [...ds.batting, ...ds.batting.filter((r) => r.gameId === DONE.id).map((r) => ({ ...r, gameId: again.id }))], pitching: [...ds.pitching, ...ds.pitching.filter((r) => r.gameId === DONE.id).map((r) => ({ ...r, gameId: again.id }))] }
+    const ss = both.games.map((g) => summarizeGame(both, g))
+    render(<MemoryRouter><SeasonHero summary={teamSummary(ss)} summaries={ss} title="系隊" /></MemoryRouter>)
     const hero = screen.getByRole('region', { name: '球季概況' })
-    expect(within(hero).getByLabelText('戰績 1 勝 0 敗')).toBeTruthy()
-    // 1:0 win only (the live 2:1 is left out): +1, 1 / 0
-    expect(within(hero).getByText('+1')).toBeTruthy()
-    expect(within(hero).getByText('得分／失分').nextElementSibling!.textContent).toBe('1/0')
-    // the 近 N 場 chip of the live game: 進行中 in the small box, the full words in its label
-    const chip = within(hero).getByRole('link', { name: `${LIVE.date} vs 對手 比賽進行中，目前 2：1` })
-    expect(chip.textContent).toBe('進行中2:1')
-    expect(chip.className).toContain('w-11')
+    expect(within(hero).getByLabelText('戰績 2 勝 0 敗')).toBeTruthy()
+    // two 1:0 wins only (the live 2:1 is left out): +2, 2 : 0
+    expect(within(hero).getByText('+2')).toBeTruthy()
+    expect(within(hero).getByText('總分 2 比 0，每場 1.0 比 0.0')).toBeTruthy()
+    expect(within(hero).getByText('比賽進行中，戰績先不算')).toBeTruthy()
+    // the live game's column (it was a small box of 近 5 場): 進行中 under its score, the full words in its label
+    const column = within(hero).getByRole('link', { name: '10/13（二）對對手，比賽進行中，目前 2 比 1' })
+    expect(column.textContent).toContain('進行中')
+    expect([...column.querySelectorAll('.plate')].map((x) => x.textContent)).toEqual(['2', '1'])
   })
 })

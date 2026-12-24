@@ -17,7 +17,7 @@ import { PeopleTiles } from '../components/ui/PeopleTiles'
 import { useStats } from '../hooks/useStats'
 import { finishedSummaries, teamBatting } from '../data/stats'
 import { seasonPeople } from '../data/people'
-import { inningTotals, tally } from '../data/seasonBoard'
+import { inningTotals, nextGame, tally } from '../data/seasonBoard'
 import { f3 } from '../lib/fmt'
 import { TEAM_NAME } from '../data/seed'
 import { useDataStore } from '../store/data'
@@ -27,9 +27,8 @@ import { useArrival } from '../hooks/useArrival'
 import { useAccess } from '../hooks/useAccess'
 import { MembersTeaser } from '../components/layout/Gate'
 import { cx } from '../lib/format'
-import { localDate } from '../lib/dates'
+import { localDate, monthDay } from '../lib/dates'
 import { GameCard, gameStar } from '../components/ui/GameCard'
-import { scheduledGames } from '../data/schedule'
 import { TEAM } from '../config/team'
 import { teamSeasons } from '../data/history'
 import { seasonNote } from '../data/seasons'
@@ -63,7 +62,7 @@ function Overview() {
   const setFilters = useDataStore((st) => st.setFilters)
   // 一般人 see the season and the recent games; the full numbers are for the team's accounts (球員 and up)
   const { level } = useAccess()
-  const next = useMemo(() => { const today = localDate(); return scheduledGames(s.dataset.games).find((g) => g.date >= today) }, [s.dataset.games])
+  const next = useMemo(() => nextGame(s.dataset.games, filters, localDate()), [s.dataset.games, filters])
   const people = useMemo(() => seasonPeople({ dataset: s.dataset, summaries, batting: s.batting, pitching: s.pitching, params }), [s.dataset, summaries, s.batting, s.pitching, params])
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])
   // everything about runs counts the finished games, like the record and the board
@@ -87,9 +86,11 @@ function Overview() {
   const opsTrend = useMemo(() => summaries.map((_, i) => {
     const window = summaries.slice(Math.max(0, i - win + 1), i + 1).map((g) => g.game.id)
     const t = teamBatting(s.dataset, s.batting.filter((p) => window.includes(p.gameId)))
-    return { id: summaries[i].game.id, name: pointDate(summaries[i].game.date, multi), ops: Number((t.ops ?? 0).toFixed(3)), obp: Number((t.obp ?? 0).toFixed(3)) }
+    return { id: summaries[i].game.id, name: multi ? pointDate(summaries[i].game.date, true) : monthDay(summaries[i].game.date), ops: Number((t.ops ?? 0).toFixed(3)), obp: Number((t.obp ?? 0).toFixed(3)) }
   }), [summaries, s.batting, s.dataset, win, multi])
   const opsBreaks = useMemo(() => (multi ? seasonBreaks(summaries.map((g) => ({ date: g.game.date, name: pointDate(g.game.date, true) }))) : undefined), [summaries, multi])
+  // (the seasons' names stand at the top of that chart: room for them over the line)
+  const opsRoom = useMemo<[number, number] | undefined>(() => (multi ? [0, Number((Math.ceil((Math.max(...opsTrend.map((p) => p.ops)) + 0.2) / 0.4) * 0.4).toFixed(1))] : undefined), [multi, opsTrend])
   const diffGames = useMemo(() => done.map((g) => ({ id: g.game.id, date: g.game.date, opponent: g.game.opponent, us: g.runsUs, opp: g.runsOpp, result: g.result })), [done])
   // 逐季戰績: the filtered games, one row per season
   const seasonRows = useMemo(() => (multi ? teamSeasons(summaries, s.batting, s.pitching, s.dataset, params) : []), [multi, summaries, s.batting, s.pitching, s.dataset, params])
@@ -141,10 +142,10 @@ function Overview() {
           <RunningDiffCard games={diffGames} onPick={(g) => openGame({ id: g.id })} className="flex-1" />
         </div>
       </Cols>
-      {summaries.length > 1 && <LineChartCard wipe title="OPS / OBP 走勢" subtitle={summaries.length >= win ? `近 ${win} 場滾動平均${multi ? '（跨季時用 10 場，虛線是換季）' : ''}` : `目前 ${summaries.length} 場，為累計平均（滿 ${win} 場後改為近 ${win} 場滾動）`} onPointClick={openGame} data={opsTrend} breaks={opsBreaks} series={[{ key: 'ops', label: 'OPS', color: 'var(--ours)' }, { key: 'obp', label: 'OBP', color: 'var(--ink)' }]} formatValue={(v) => f3(v)} yWidth={52} />}
+      {summaries.length > 1 && <LineChartCard wipe className="print:break-inside-avoid" title="OPS / OBP 走勢" subtitle={summaries.length >= win ? `近 ${win} 場滾動平均${multi ? '（跨季時用 10 場，虛線是換季）' : ''}` : `目前 ${summaries.length} 場，為累計平均（滿 ${win} 場後改為近 ${win} 場滾動）`} onPointClick={openGame} data={opsTrend} breaks={opsBreaks} series={[{ key: 'ops', label: 'OPS', color: 'var(--ours)' }, { key: 'obp', label: 'OBP', color: 'var(--ink)' }]} formatValue={(v) => f3(v)} yWidth={52} yDomain={opsRoom} />}
       {multi && (
         <>
-          <GameDiffCard games={diffGames} onPick={(g) => openGame({ id: g.id })} onMonth={(from, to) => setFilters({ from, to })} title="逐場得失分" />
+          <GameDiffCard games={diffGames} onPick={(g) => openGame({ id: g.id })} onMonth={(from, to) => setFilters({ from, to })} title="逐場得失分" className="print:break-inside-avoid" />
           <TeamSeasonsTable title="逐季戰績" subtitle={`依上方篩選；勝率 = 勝 ÷（勝＋敗）${seasonNote() ? `；${seasonNote()}` : ''}。點一列把篩選設成那一季`} rows={seasonRows}
             total={{ avg: team.avg, ops: team.ops, era: teamPitch.era }}
             onPick={(r) => { if (r.from) setFilters({ ...DEFAULT_FILTERS, from: r.from, to: r.to }) }}
