@@ -37,7 +37,7 @@ export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide,
 const WASH = {
   bottom: 'bg-[linear-gradient(180deg,transparent_42%,color-mix(in_srgb,var(--board)_72%,transparent)_74%,var(--board)_100%)]',
   left: 'bg-[linear-gradient(90deg,color-mix(in_srgb,var(--board)_88%,transparent)_0%,color-mix(in_srgb,var(--board)_55%,transparent)_38%,transparent_66%)]',
-  both: 'bg-[linear-gradient(90deg,color-mix(in_srgb,var(--board)_80%,transparent)_0%,transparent_58%),linear-gradient(180deg,transparent_48%,color-mix(in_srgb,var(--board)_78%,transparent)_82%,var(--board)_100%)]',
+  both: 'bg-[linear-gradient(90deg,color-mix(in_srgb,var(--board)_94%,transparent)_0%,color-mix(in_srgb,var(--board)_78%,transparent)_30%,transparent_60%),linear-gradient(180deg,transparent_48%,color-mix(in_srgb,var(--board)_78%,transparent)_82%,var(--board)_100%)]',
 }
 
 /** Where the whole photo goes in the box (its own width and height, cqw / cqh) so that he comes out `tall`, stands at `at` and his head
