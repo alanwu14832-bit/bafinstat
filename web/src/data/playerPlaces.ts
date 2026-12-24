@@ -14,7 +14,7 @@ export interface Place { key: string; label: string; value: string; /** 1, 2 or 
 
 /** shared by more than this many others, a place is no news (four men with one triple each) */
 const SHARED_MAX = 2
-/** 守備率: this many chances before it is a number to compare (the same as 守備重點) */
+/** 守備率: this many chances before it is a number to compare */
 const FIELD_TC = 15
 /** 得點圈打擊率: this many at-bats with runners in scoring position */
 const RISP_AB = 5
