@@ -33,8 +33,10 @@ const data = (runs: number, more: Partial<Dataset> = {}): Dataset => ({
 })
 const answer = (d: Dataset) => ({ dataset: d, missing: [] })
 const lost = () => new Error('Failed to fetch')
-/** the board between games (霸龍's has words of its own: 「最近一場・… 3:0 勝」) */
-const ENDED = /FINAL|最近一場/
+/** the board between games: how the last one ended */
+const ENDED = /最近一場/
+/** the score on it (since 2026-12-24 each side's stands on its own plate; the board's name says both) */
+const final = () => screen.getByRole('region', { name: /^最近一場/ }).getAttribute('aria-label')
 const text = () => document.querySelector('main')?.textContent ?? ''
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)) })
 const put = async (fn: () => void) => { await act(async () => { fn() }); await settle() }
@@ -113,7 +115,7 @@ describe('a game that has just ended', () => {
     expect(ctl.reads.length).toBeGreaterThan(reads)
     await put(() => ctl.reads.at(-1)!.resolve(answer(data(3))))
     expect(text()).toMatch(ENDED)
-    expect(text()).toContain('3:0')
+    expect(final()).toContain('3:0')
   })
 
   it('any read started since then will do, not only the one asked for here (it may be the one that gets no answer)', async () => {
@@ -134,7 +136,7 @@ describe('a game that has just ended', () => {
     await put(() => { void store.getState().loadCloud() })
     await put(() => ctl.reads.at(-1)!.resolve(answer(data(3))))
     expect(text()).toMatch(ENDED)
-    expect(text()).toContain('3:0')
+    expect(final()).toContain('3:0')
   })
 })
 

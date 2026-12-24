@@ -90,6 +90,7 @@
   --score-dim: #74747a;
   --board-lit: color-mix(in srgb, var(--accent-board) 80%, var(--board-ink));
   --board-lit-ink: var(--accent-board-ink);
+  --board-number: color-mix(in srgb, var(--board-lit) 24%, var(--board)); /* a player without a photo: his number, faint on the board */
 
   --radius: 18px;
   --radius-sm: 12px;
