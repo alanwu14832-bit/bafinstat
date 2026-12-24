@@ -34,3 +34,11 @@ describe('落點圖：百分比／數字', () => {
     expect(screen.queryByRole('switch')).toBeNull()
   })
 })
+
+describe('the infield with many balls', () => {
+  it('writes 安打 over 球數 where the two would run into the next slice', async () => {
+    const { stackAt } = await import('../components/charts/FieldSlices')
+    expect(['4/11', '15/78', '42/123'].map((t) => stackAt(t.length, false))).toEqual(['no', 'narrow', 'always'])
+    expect(['4/11', '15/78'].map((t) => stackAt(t.length, true))).toEqual(['no', 'always'])
+  })
+})

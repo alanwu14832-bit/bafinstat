@@ -30,7 +30,7 @@ export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide,
   return (
     <div aria-hidden data-portrait={shown ? 'photo' : number ? 'number' : 'none'} className={cx('pointer-events-none absolute inset-0 overflow-hidden [container-type:size]', pale ? cx('bg-[linear-gradient(90deg,transparent,var(--photo-pale)_58%)]', shown && '[mask-image:linear-gradient(90deg,transparent_4%,#000_44%)]') : 'bg-[var(--board)]', className)}>
       {shown ? <Picture key={src} photo={photo!} who={bat ?? (photo!.bg ? photo!.look.who : undefined)} full={src!} at={at} tall={tall} top={top} wide={wide} width={width} eager={eager} pale={pale} onGone={() => setGone(src!)} />
-        : number ? <span className={cx('figure absolute right-[3cqw] top-[6cqh] font-bold leading-[0.72] tracking-[-0.05em]', pale ? 'text-[var(--photo-number)]' : 'text-[var(--board-number)]')} style={{ fontSize: `min(${Math.round(numberSize * 121)}cqh, ${Math.round((184 * numberWide) / Math.max(2, number.length))}cqw)` }}>{number}</span> : null}
+        : number ? <span className={cx('figure absolute right-[calc(3cqw+0.05em)] top-[6cqh] font-bold leading-[0.72] tracking-[-0.05em]', pale ? 'text-[var(--photo-number)]' : 'text-[var(--board-number)]')} style={{ fontSize: `min(${Math.round(numberSize * 121)}cqh, ${Math.round((184 * numberWide) / Math.max(2, number.length))}cqw)` }}>{number}</span> : null}
       {shown && !pale && wash !== 'none' && <div className={cx('absolute inset-0', WASH[wash])} />}
       {children}
     </div>

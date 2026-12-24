@@ -40,6 +40,10 @@ export function pctOf(n: number, total: number): string {
   return p === 0 ? '<1' : String(p)
 }
 
+const INFIELD: FieldZone[] = ['3B', 'SS', '2B', '1B']
+/** The infield's slices are narrow: from this many characters on, 安打 stands over 球數 there, or it runs into the next slice's. */
+export const stackAt = (longest: number, small: boolean): 'always' | 'narrow' | 'no' => (longest > (small ? 4 : 5) ? 'always' : !small && longest === 5 ? 'narrow' : 'no')
+
 /**
  * `zones`: the balls in each slice. `hits` (2026-12-24): the hits among them; each slice then reads 安打／球數 and is coloured by its
  * hits. `pct` (2026-12-04, the user's ask: a switch between 百分比 and 數字) writes each slice's share of the balls instead.
@@ -52,16 +56,17 @@ export function FieldSlices({ zones, hits, label, unit = '球', pct = false, sma
   const text = (z: FieldZone) => (pct ? `${pctOf(zones[z], total)}%` : hits ? `${hits[z]}/${zones[z]}` : String(zones[z]))
   const hover = (z: FieldZone) => (pct ? `${text(z)}（${zones[z]} ${unit}）` : hits ? `${zones[z]} ${unit}，${hits[z]} 安打` : `${zones[z]} ${unit}`)
   const words = FIELD_ZONES.filter((z) => zones[z] > 0).sort((a, b) => by[b] - by[a] || zones[b] - zones[a]).map((z) => `${ZONE_AT[z].name} ${text(z)}`).join('、')
+  const stack = hits && !pct ? stackAt(Math.max(...INFIELD.map((z) => text(z).length)), small) : 'no'
   return (
     <div role="img" aria-label={`${label}：${words || '沒有記到落點'}`} className={cx('@container/field relative w-full aspect-[4/3]', className)}>
       <svg aria-hidden viewBox="0 0 400 300" className="absolute inset-0 size-full block">
         {FIELD_ZONES.map((z) => <path key={z} data-zone={z} d={SHAPES[z].d} fill={paint(depthOf(by[z], max), zones[z] > 0)} stroke="var(--surface)" strokeWidth="3"><title>{`${ZONE_AT[z].name}：${hover(z)}`}</title></path>)}
       </svg>
       {FIELD_ZONES.map((z) => {
-        const { x, y } = SHAPES[z]
+        const { x, y } = SHAPES[z], over = stack !== 'no' && INFIELD.includes(z) && cx('flex flex-col items-center gap-px', stack === 'narrow' && '@sm/field:block')
         return (
           <span key={z} aria-hidden className={cx('pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center figure leading-none whitespace-nowrap', !small && 'gap-[3px] @sm/field:gap-[5px]')} style={{ left: `${x / 4}%`, top: `${y / 3}%`, color: inkAt(depthOf(by[z], max)) }}>
-            <span className={cx('font-bold', small ? 'text-[14px]' : 'text-[20px] @sm/field:text-[28px]')}>
+            <span className={cx('font-bold', small ? 'text-[14px]' : 'text-[20px] @sm/field:text-[28px]', over)}>
               {pct ? pctOf(zones[z], total) : by[z]}
               {(pct || hits) && <span className={cx('font-semibold', small ? 'text-[12px]' : 'text-[14px] @sm/field:text-[17px]')}>{pct ? '%' : `/${zones[z]}`}</span>}
             </span>
