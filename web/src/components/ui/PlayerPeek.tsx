@@ -27,7 +27,12 @@ export const PEEK_DOCKED = '(min-width: 1280px)'
 /** From this width (and below PEEK_DOCKED) the panel lies over the page's right side, not modal: the table stays in reach
  *  (the user's list, item 9; it used to be a dialog in the middle). Below it, a phone: a sheet from the bottom. */
 export const PEEK_SIDE = '(min-width: 640px)'
-const rowOf = (name: string) => document.querySelector<HTMLElement>(`[data-row-key="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(name) : name.replace(/"/g, '\\"')}"]`)
+/** his row: the one just picked where several tables have him (投球: the wall, 投手, 最近四場…), else the first on the screen, else the first */
+const rowOf = (name: string): HTMLElement | null => {
+  const all = [...document.querySelectorAll<HTMLElement>(`[data-row-key="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(name) : name.replace(/"/g, '\\"')}"]`)]
+  const seen = all.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight })
+  return seen.find((el) => el.contains(document.activeElement) || el.matches(':hover')) ?? seen[0] ?? all[0] ?? null
+}
 
 /** the address carries the open summary (?peek=名字): a link opens it, the back button closes it */
 export const PEEK_PARAM = 'peek'
