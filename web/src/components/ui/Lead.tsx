@@ -1,4 +1,6 @@
-import { memo, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
+import { Link } from 'react-router-dom'
+import { monthDay, weekday } from '../../lib/dates'
 import { cx } from '../../lib/format'
 
 /** One seam as a path: the thread is a circle far larger than the band, its stitches in pairs across it. */
@@ -38,4 +40,45 @@ export function Lead({ title, art, className, bodyClassName, children }: { title
       <div className={cx('lead-in', bodyClassName)}>{children}</div>
     </header>
   )
+}
+
+export type LeadBand = 'phone' | 'pad' | 'desk'
+/** Which of its three layouts the opening wears, for what takes numbers and not classes (Portrait): the widths are those of
+ *  @2xl/lead and @5xl/lead. `ref` is a box as wide as the opening; `again` changes when a box that was not drawn has come. */
+export function useLeadBand(ref: RefObject<HTMLElement | null>, again?: unknown): LeadBand {
+  const [band, setBand] = useState<LeadBand>('phone')
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const read = () => setBand(el.clientWidth >= 1024 ? 'desk' : el.clientWidth >= 672 ? 'pad' : 'phone')
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref, again])
+  return band
+}
+
+/** A day as the page's one large figure (賽前近況's game, 相簿's newest album): 「12/25」, the weekday and the time at its side. */
+export function DayFigure({ date, time, className }: { date: string; time?: string; className?: string }) {
+  return (
+    <time dateTime={time ? `${date.slice(0, 10)}T${time}` : date.slice(0, 10)} className={cx('flex items-end gap-x-2.5 @5xl/lead:gap-x-4', className)}>
+      {/* (a figure's own side bearing taken back, so it stands under the words) */}
+      <span className="figure proportional-nums font-bold text-[88px] @5xl/lead:text-[136px] leading-[0.86] tracking-[-0.02em]" style={{ marginLeft: monthDay(date).startsWith('1') ? '-0.05em' : '-0.03em' }}>{monthDay(date)}</span>
+      <span className="flex flex-col leading-none pb-[2px] @5xl/lead:pb-[5px]">
+        <span className="font-display font-bold text-[20px] @5xl/lead:text-[28px] leading-[1.3]"><span className="sr-only">星期</span>{weekday(date)}</span>
+        {time && <span className="figure proportional-nums font-bold text-[28px] @5xl/lead:text-[40px] leading-none">{time}</span>}
+      </span>
+    </time>
+  )
+}
+
+/** What there is to press on the dark ground: `quiet` the second one beside it. `to`: a page of the site; `href`: one outside it. */
+export function LeadButton({ to, href, onClick, icon, quiet, title, className, children }: { to?: string; href?: string; onClick?: () => void; icon?: ReactNode; quiet?: boolean; title?: string; className?: string; children: ReactNode }) {
+  const cls = cx('h-11 px-4 inline-flex items-center justify-center gap-1.5 rounded-[6px] text-[14px] font-bold whitespace-nowrap cursor-pointer transition-colors motion-reduce:transition-none [&_svg]:size-4 [&_svg]:shrink-0',
+    quiet ? 'bg-[color-mix(in_srgb,var(--board-ink)_14%,var(--board))] text-[var(--board-ink)] hover:bg-[color-mix(in_srgb,var(--board-ink)_22%,var(--board))]' : 'bg-[var(--board-ink)] text-[var(--board)] hover:bg-[color-mix(in_srgb,var(--board-ink)_88%,var(--board))]', className)
+  if (to) return <Link to={to} title={title} className={cls}>{icon}{children}</Link>
+  if (href) return <a href={href} target="_blank" rel="noreferrer" title={title} className={cls}>{icon}{children}</a>
+  return <button type="button" onClick={onClick} title={title} className={cls}>{icon}{children}</button>
 }

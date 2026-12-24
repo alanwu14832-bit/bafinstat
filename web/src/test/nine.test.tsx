@@ -13,7 +13,8 @@ import { AverageLead, oppSlg } from '../components/ui/AverageLead'
 import { FigureTable, NameCell, RefBar } from '../components/ui/FigureTable'
 import { PaPartsCard } from '../components/charts/PaPartsCard'
 import { FlightCard } from '../components/charts/FlightCard'
-import { DEPTHS, FieldSlices, depthOf, inkAt } from '../components/charts/FieldSlices'
+import { DEPTHS, DEPTHS_THEIRS, FieldSlices, depthOf, inkAt } from '../components/charts/FieldSlices'
+import { DayFigure, LeadButton } from '../components/ui/Lead'
 import { RankGrid } from '../components/charts/RankGrid'
 import { flightCounts, type BattingLine, type PitchingLine } from '../data/stats'
 import { FIELD_ZONES, type FieldZone } from '../data/pregame'
@@ -36,9 +37,9 @@ describe('nine type sizes', () => {
     expect(run('1.25rem')).toBe('1.25rem')
     expect(run('200px')).toBe('200px')
   })
-  it('the pages of the new art direction, and the ones that follow later', () => {
-    for (const p of ['/', '/live', '/batting', '/pitching', '/games', '/games/G1', '/players']) expect(wearsNine(p)).toBe(true)
-    for (const p of ['/fielding', '/record', '/pregame', '/pitching/rest', '/photos', '/import']) expect(wearsNine(p)).toBe(false)
+  it('the pages of the art direction, and the tools that keep their own sizes', () => {
+    for (const p of ['/', '/live', '/batting', '/pitching', '/fielding', '/games', '/games/G1', '/players', '/pregame', '/recordbook', '/photos']) expect(wearsNine(p)).toBe(true)
+    for (const p of ['/record', '/lineup', '/pitching/rest', '/accounts', '/import', '/guide']) expect(wearsNine(p)).toBe(false)
   })
 })
 
@@ -104,7 +105,33 @@ describe('the pieces', () => {
         const on = paint.map((v, i) => Math.round(v * depth + surface[i] * (1 - depth)))
         expect(ratio(on, rgb(value(inkAt(depth).slice(4, -1)))), `${theme} ${depth}`).toBeGreaterThanOrEqual(4.5)
       }
+      // the opponents' field: greys toward the page's ink
+      const ink = rgb(value('--ink'))
+      for (const depth of DEPTHS_THEIRS) {
+        const on = ink.map((v, i) => Math.round(v * depth + surface[i] * (1 - depth)))
+        expect(ratio(on, rgb(value(inkAt(depth, 'theirs').slice(4, -1)))), `theirs ${theme} ${depth}`).toBeGreaterThanOrEqual(4.5)
+      }
     }
+  })
+  it('the opponents\' balls are grey, never our colour', () => {
+    const none = Object.fromEntries(FIELD_ZONES.map((z) => [z, 0])) as Record<FieldZone, number>
+    const { container } = render(<FieldSlices label="對方落點" tone="theirs" zones={{ ...none, LF: 4, CF: 1 }} />)
+    const fill = (z: string) => container.querySelector(`[data-zone="${z}"]`)!.getAttribute('fill')
+    expect(fill('LF')).toBe('color-mix(in srgb, var(--ink) 82%, var(--surface))')
+    expect(fill('CF')).toBe('color-mix(in srgb, var(--ink) 26%, var(--surface))')
+    expect(fill('RF')).toBe('var(--surface-2)')
+  })
+  it('a day as the page\'s figure: the short date, the weekday, the time', () => {
+    const { container } = render(<DayFigure date="2026-12-25" time="14:30" />)
+    const t = container.querySelector('time')!
+    expect(t).toHaveAttribute('dateTime', '2026-12-25T14:30')
+    expect(t).toHaveTextContent('12/25星期五14:30')
+  })
+  it('a button on the dark ground: a page of the site, a page outside it, or something to do', () => {
+    render(<MemoryRouter><LeadButton to="/games">比賽</LeadButton><LeadButton href="https://example.com/a">相簿</LeadButton><LeadButton onClick={() => {}}>列印</LeadButton></MemoryRouter>)
+    expect(screen.getByRole('link', { name: '比賽' })).toHaveAttribute('href', '/games')
+    expect(screen.getByRole('link', { name: '相簿' })).toHaveAttribute('rel', 'noreferrer')
+    expect(screen.getByRole('button', { name: '列印' })).toBeInTheDocument()
   })
   it('a bar is in our colour from the team\'s line up, pale below it; for a number where less is better, the other way', () => {
     const fill = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-bar]')?.style.background
