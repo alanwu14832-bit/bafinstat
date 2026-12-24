@@ -14,9 +14,9 @@ export const mostInnings = (rows: PitchingLine[]): PitchingLine | undefined => r
 
 type Band = 'phone' | 'pad' | 'desk'
 /** Where he stands in the band, by its width (Portrait takes numbers, not classes): lit, at the right, his head clear of the top;
- *  a number in his place stays over the row of figures on a phone. */
-const PLACE: Record<Band, { at: number; tall: number; top: number; width: number; numberSize: number }> = {
-  phone: { at: 0.63, tall: 1, top: 0.05, width: 620, numberSize: 0.78 },
+ *  a number in his place stays over the row of figures and beside 防禦率 on a phone. */
+const PLACE: Record<Band, { at: number; tall: number; top: number; width: number; numberSize: number; numberWide?: number }> = {
+  phone: { at: 0.63, tall: 1, top: 0.05, width: 620, numberSize: 0.78, numberWide: 0.66 },
   pad: { at: 0.68, tall: 1.12, top: 0.05, width: 900, numberSize: 1 },
   desk: { at: 0.66, tall: 1.16, top: 0.05, width: 1200, numberSize: 1 },
 }

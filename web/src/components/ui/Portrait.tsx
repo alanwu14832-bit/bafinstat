@@ -15,10 +15,12 @@ import { cx } from '../../lib/format'
  * `ground`: 'board' = the dark of the scoreboard; 'card' = the pale ground of a white card, all of it coming in from the left, so the
  * words beside it stay clear. `batting`: the photo of him at bat, when his front photo is that one (`photo.bat`).
  */
-export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide, wash = 'bottom', ground = 'board', numberSize = 1, width = 600, eager, batting, className, children }: {
+export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide, wash = 'bottom', ground = 'board', numberSize = 1, numberWide = 1, width = 600, eager, batting, className, children }: {
   photo?: PlayerPhoto; number?: string; at?: number; tall?: number; top?: number; wide?: number; wash?: 'left' | 'bottom' | 'both' | 'none'; ground?: 'board' | 'card'
   /** the number's height against the box's, where there is no photo (a narrow box: as large as its digits fit across) */
   numberSize?: number
+  /** …and how far across it may come (1 = all it can), where a figure stands beside it */
+  numberWide?: number
   /** how wide the photo is drawn, in CSS px (lib/photoSrc asks for a copy of about that size) */
   width?: number; eager?: boolean; batting?: boolean; className?: string; children?: ReactNode
 }) {
@@ -28,7 +30,7 @@ export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide,
   return (
     <div aria-hidden data-portrait={shown ? 'photo' : number ? 'number' : 'none'} className={cx('pointer-events-none absolute inset-0 overflow-hidden [container-type:size]', pale ? cx('bg-[linear-gradient(90deg,transparent,var(--photo-pale)_58%)]', shown && '[mask-image:linear-gradient(90deg,transparent_4%,#000_44%)]') : 'bg-[var(--board)]', className)}>
       {shown ? <Picture key={src} photo={photo!} who={bat ?? (photo!.bg ? photo!.look.who : undefined)} full={src!} at={at} tall={tall} top={top} wide={wide} width={width} eager={eager} pale={pale} onGone={() => setGone(src!)} />
-        : number ? <span className={cx('figure absolute right-[3cqw] top-[6cqh] font-bold leading-[0.72] tracking-[-0.05em]', pale ? 'text-[var(--photo-number)]' : 'text-[var(--board-number)]')} style={{ fontSize: `min(${Math.round(numberSize * 121)}cqh, ${Math.round(184 / Math.max(2, number.length))}cqw)` }}>{number}</span> : null}
+        : number ? <span className={cx('figure absolute right-[3cqw] top-[6cqh] font-bold leading-[0.72] tracking-[-0.05em]', pale ? 'text-[var(--photo-number)]' : 'text-[var(--board-number)]')} style={{ fontSize: `min(${Math.round(numberSize * 121)}cqh, ${Math.round((184 * numberWide) / Math.max(2, number.length))}cqw)` }}>{number}</span> : null}
       {shown && !pale && wash !== 'none' && <div className={cx('absolute inset-0', WASH[wash])} />}
       {children}
     </div>

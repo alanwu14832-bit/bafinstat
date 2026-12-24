@@ -5,6 +5,7 @@ import { EmptyState } from './EmptyState'
 import { StatHint } from './StatHint'
 import { hintFor } from '../../data/glossary'
 import { EdgeFade, useMoreRight } from './ScrollFade'
+import { boxHeight } from '../../lib/boxHeight'
 
 export type Align = 'left' | 'center' | 'right'
 
@@ -36,7 +37,8 @@ export interface DataTableProps<Row> {
   footer?: Partial<Record<keyof Row & string, ReactNode>>
   emptyTitle?: string
   emptyDescription?: string
-  /** Max height; header stays sticky inside the scroll container. */
+  /** Max height; header stays sticky inside the scroll container. A number is where the box ends about (lib/boxHeight): all of a
+   *  table that is only a little taller, else the middle of a row. */
   maxHeight?: number | string
   defaultSort?: { key: keyof Row & string; dir: 'asc' | 'desc' }
   dense?: boolean
@@ -79,6 +81,34 @@ export function DataTable<Row extends object>({
   const scroller = useRef<HTMLDivElement>(null)
   const moreRight = useMoreRight(scroller)
 
+  const sorted = useMemo(() => {
+    if (!sort) return rows
+    const { key, dir } = sort
+    // Blanks ("—", e.g. ERA with no innings) stay at the bottom whichever way the column is sorted.
+    const blank = (v: unknown) => v === null || v === undefined || (typeof v === 'number' && Number.isNaN(v))
+    return [...rows].sort((a, b) => {
+      const x = a[key], y = b[key]
+      if (blank(x) || blank(y)) return blank(x) === blank(y) ? 0 : blank(x) ? 1 : -1
+      return compare(x, y) * (dir === 'asc' ? 1 : -1)
+    })
+  }, [rows, sort])
+
+  // The box ends in the middle of a row, or holds the whole table (written on the element, before the row below is brought into view:
+  // that one goes by the box's height).
+  useLayoutEffect(() => {
+    const box = scroller.current, table = box?.querySelector('table')
+    if (!box || !table || typeof maxHeight !== 'number') return
+    const read = () => {
+      const h = boxHeight(maxHeight, table.tHead?.offsetHeight ?? 0, table.tFoot?.offsetHeight ?? 0, [...(table.tBodies[0]?.rows ?? [])].map((r) => r.offsetHeight))
+      box.style.maxHeight = h === undefined ? 'none' : `${h + box.offsetHeight - box.clientHeight}px`
+    }
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read)
+    ro.observe(table)
+    return () => ro.disconnect()
+  }, [maxHeight, sorted])
+
   // On a narrow screen a column such as ERA sits far to the right; bring it next to the pinned name column.
   useLayoutEffect(() => {
     const box = scroller.current
@@ -105,18 +135,6 @@ export function DataTable<Row extends object>({
     }
     requestAnimationFrame(() => row.scrollIntoView({ block: 'center', behavior: 'auto' }))
   }, [highlightKey, scrollToHighlight])
-
-  const sorted = useMemo(() => {
-    if (!sort) return rows
-    const { key, dir } = sort
-    // Blanks ("—", e.g. ERA with no innings) stay at the bottom whichever way the column is sorted.
-    const blank = (v: unknown) => v === null || v === undefined || (typeof v === 'number' && Number.isNaN(v))
-    return [...rows].sort((a, b) => {
-      const x = a[key], y = b[key]
-      if (blank(x) || blank(y)) return blank(x) === blank(y) ? 0 : blank(x) ? 1 : -1
-      return compare(x, y) * (dir === 'asc' ? 1 : -1)
-    })
-  }, [rows, sort])
 
   const orderRef = useRef(onOrder)
   useEffect(() => { orderRef.current = onOrder })
