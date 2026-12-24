@@ -96,7 +96,7 @@ export function RecordsPage() {
       <RecordsCard title={view === 'team' ? '球隊紀錄' : `${viewLabel}${sideLabel}`} subtitle={covers + rulesText(lists)} said={said} lists={lists} mayRead={mayRead}
         corner={<>
           {mayNarrow && <Checkbox label="只看現役" checked={activeOnly} onChange={(v) => set('active', v ? '1' : null)} className="min-h-9 pointer-coarse:min-h-11" />}
-          <Button size="sm" variant="ghost" icon={<Download />} title="把畫面上的紀錄下載成 CSV，可用 Excel 開" onClick={exportCsv}>CSV</Button>
+          <Button size="sm" variant="ghost" className="print:hidden" icon={<Download />} title="把畫面上的紀錄下載成 CSV，可用 Excel 開" onClick={exportCsv}>CSV</Button>
         </>} />
       {view === 'team' && (
         <TeamSeasonsTable title="逐季戰績" subtitle={`所有比賽；勝率 = 勝 ÷（勝＋敗）${note ? `；${note}` : ''}`} rows={seasons} total={total}

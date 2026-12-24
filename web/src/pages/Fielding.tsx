@@ -127,7 +127,7 @@ export function FieldingPage() {
   const rows = withNumbers(s.fielders, s.dataset.roster)
   const sort = linked.sortKey && COLUMNS.some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as keyof FieldingStat, dir: linked.dir } : { key: 'tc' as const, dir: 'desc' as const }
   // 匯出 CSV: the full table of this tab (every column), with what it covers on top
-  const csvButton = <Button size="sm" variant="ghost" icon={<Download />} title="把目前的表格（全部欄位）下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`守備成績.csv`, full, rows, [`${TEAM_NAME} 守備成績`, scopeText(pageFilters, s.games), `標「推定」者有比賽未填守備紀錄，數字由打席紀錄推算`, `來源：${window.location.href}`])}>CSV</Button>
+  const csvButton = <Button size="sm" variant="ghost" className="print:hidden" icon={<Download />} title="把目前的表格（全部欄位）下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`守備成績.csv`, full, rows, [`${TEAM_NAME} 守備成績`, scopeText(pageFilters, s.games), `標「推定」者有比賽未填守備紀錄，數字由打席紀錄推算`, `來源：${window.location.href}`])}>CSV</Button>
   const peekPanel = <PlayerPeek tab="fielding" name={peek.name} order={order} onPick={peek.open} />
   if (!s.summary.games && !s.fielding.length) return <NoGames title="守備">{peekPanel}</NoGames>
   const lead = <FieldingLead title="守備" games={new Set(s.allSummaries.map((g) => storedId(g.game.id))).size} only={pageFilters.position} nine={stood ? nine : null} numbers={numbers} tc={tc} fpct={team.fpct ?? null} errors={teamE} dp={teamDp} sb={totals.sb} cs={totals.cs} catchers={catchers.length > 0} onPick={pick} />

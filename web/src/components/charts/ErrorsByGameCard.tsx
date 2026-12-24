@@ -102,7 +102,7 @@ export function ErrorsByGameCard({ games, onPick, onMonth, id, className }: { ga
         {/* (on a wide card at the right of the figures, over the chart; on a phone under it) */}
         <p data-picked={sel.id} className="m-0 min-w-0 @max-md/errors:mt-2 @max-md/errors:min-h-11 flex items-center gap-x-2.5 @md/errors:col-start-2 @md/errors:row-start-1 @md/errors:flex-col @md/errors:items-end @md/errors:justify-end text-[17px] leading-[1.4] text-ink">
           <span className="min-w-0 max-w-full flex items-baseline gap-x-2.5 font-medium whitespace-nowrap">{sel.name}</span>
-          {sel.open && <button type="button" className="tap-44 @max-md/errors:ml-auto shrink-0 inline-flex items-center gap-0.5 p-0 bg-transparent text-[14px] leading-[1.5] font-semibold text-ink cursor-pointer hover:underline underline-offset-4" onClick={sel.open}>{sel.openLabel}<ChevronRight aria-hidden className="size-4 -mr-1" /></button>}
+          {sel.open && <button type="button" className="tap-44 print:hidden @max-md/errors:ml-auto shrink-0 inline-flex items-center gap-0.5 p-0 bg-transparent text-[14px] leading-[1.5] font-semibold text-ink cursor-pointer hover:underline underline-offset-4" onClick={sel.open}>{sel.openLabel}<ChevronRight aria-hidden className="size-4 -mr-1" /></button>}
         </p>
       </div>
       </div>
