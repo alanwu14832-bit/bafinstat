@@ -35,12 +35,12 @@ export function ScoringPlays({ feed, weTop, story, split, note = '還沒有得�
   return (
     <Card title="得分經過" still className={className} bodyClassName="!pb-3">
       {rows.length ? (
-        <ul className={cx('m-0 p-0 list-none', split && '@min-[760px]/game:columns-2 gap-x-12')}>
+        <ul className={cx('m-0 p-0 list-none', rows.some((r) => r.h.inning >= 10) && '[--mark:39px]', split && '@min-[760px]/game:columns-2 gap-x-12')}>
           {rows.map((r) => (
             <li key={r.key} className="border-t border-border-strong break-inside-avoid">
               {r.it === null ? (
                 <div className="flex items-center gap-3 min-h-[58px] py-[7px]">
-                  <span aria-hidden className="shrink-0 w-8"><HalfMark h={r.h} /></span>
+                  <span aria-hidden className="shrink-0 w-[var(--mark,2rem)]"><HalfMark h={r.h} /></span>
                   <span className="min-w-0 flex-1"><span className="sr-only">{r.h.title} </span><span className="block text-[14px] leading-[1.45] font-medium">{r.h.runs} 分</span><span className="block text-[14px] leading-[1.45] text-ink-2">沒有壘上紀錄</span></span>
                   <ScoreFigure score={r.score} by={r.h.half === 'top' ? 'away' : 'home'} />
                 </div>
