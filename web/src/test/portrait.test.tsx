@@ -8,10 +8,13 @@ import { placeWho, Portrait } from '../components/ui/Portrait'
 import { cleanLook, cleanWho, DEFAULT_LOOK, type PhotoWho } from '../data/playerPhotos'
 import { photoSrc } from '../lib/photoSrc'
 import { standing } from '../lib/cutoutMath'
-import vercel from '../../vercel.json'
 import whos from '../data/photoWho.json'
 
 afterEach(() => cleanup())
+
+/** only a site on Vercel has this file, and with it a resizer for the photos */
+interface VercelJson { images: { sizes: number[]; qualities: number[]; remotePatterns: Array<{ hostname: string; pathname: string }> }; rewrites: Array<{ source: string; destination: string }> }
+const vercel = Object.values(import.meta.glob<VercelJson>('../../vercel.json', { eager: true, import: 'default' }))[0]
 const M = 'data:image/webp;base64,UklGRg=='
 const who: PhotoWho = { r: 1.5, x: 60, y: 10, w: 20, h: 80, c: 70, m: M }
 const imgs = (el: HTMLElement) => [...el.querySelectorAll('img')]
@@ -47,14 +50,15 @@ describe('Portrait', () => {
 
 describe('the small copies', () => {
   it('the next width up, only for a photo on the web, and the photo itself where there is no resizer', () => {
-    const u = 'https://abc.supabase.co/storage/v1/object/public/player-photos/bg/1.jpg', W = vercel.images.sizes
+    const u = 'https://abc.supabase.co/storage/v1/object/public/player-photos/bg/1.jpg', W = [400, 800, 1200]
     expect(photoSrc(u, 500, W)).toBe(`/_vercel/image?url=${encodeURIComponent(u)}&w=800&q=74`)
     expect(photoSrc(u, 5000, W)).toContain(`w=${W[W.length - 1]}`)
     expect(photoSrc('blob:x', 500, W)).toBe('blob:x')
     expect(photoSrc(u, 500)).toBe(u) // (this build has no widths: a test, a Cloudflare site, a saved version)
   })
-  it("Vercel's list lets exactly that through: the quality, the bucket, and the app's own fallback leaves the resizer's address alone", () => {
+  it.runIf(vercel)("Vercel's list lets exactly that through: the quality, the bucket, and the app's own fallback leaves the resizer's address alone", () => {
     expect(vercel.images.qualities).toContain(74)
+    expect(vercel.images.sizes).toContain(800)
     const p = vercel.images.remotePatterns[0], u = new URL('https://abc.supabase.co/storage/v1/object/public/player-photos/bg/1.jpg')
     expect(new RegExp(p.hostname).test(u.hostname) && new RegExp(p.pathname).test(u.pathname)).toBe(true)
     expect(new RegExp(p.hostname).test('abc.supabase.co.evil.com')).toBe(false)
@@ -73,7 +77,7 @@ describe('where he stands in a photo', () => {
     expect('who' in cleanLook({})).toBe(false)
   })
   it('the photos already there all have one (a front photo only where it is him at bat)', () => {
-    for (const [path, w] of Object.entries(whos)) { expect(path).toMatch(/^(bg|fg)\//); expect(cleanWho(w)).toBeDefined() }
+    for (const [path, w] of Object.entries(whos as Record<string, unknown>)) { expect(path).toMatch(/^(bg|fg)\//); expect(cleanWho(w)).toBeDefined() }
   })
   it('the largest one, his box, and the middle of his upper half', () => {
     // a 10 × 10 picture: him 2–4 across and 1–8 down with an arm out to 7 at the top, and someone small at the edge
