@@ -30,8 +30,11 @@ const halfShort = (h: Pick<FeedHalf, 'inning' | 'half'>) => `${h.inning}${h.half
  * `up={false}`) and the game page's 文字轉播 tab (`allOpen`) use it. `storageKey` remembers the filter for this viewer; `head` stands
  * in place of the card's title.
  */
-export function Broadcast({ halves, weTop, allOpen = false, storageKey, innings, quiet = false, up = true, head, className, bodyClassName }: {
-  halves: FeedHalf[]; weTop: boolean; opponent?: string; allOpen?: boolean; storageKey?: string
+export function Broadcast({ halves, weTop, theirs = '對手', allOpen = false, storageKey, innings, quiet = false, up = true, head, className, bodyClassName }: {
+  halves: FeedHalf[]; weTop: boolean
+  /** whose runs a half they batted were (隊內賽: the side's name) */
+  theirs?: string
+  allOpen?: boolean; storageKey?: string
   /** 即時比分: regulation, for the halves still to come */
   innings?: number
   /** nothing new for a while (/live): the light of the plate appearance in progress stops blinking */
@@ -92,7 +95,7 @@ export function Broadcast({ halves, weTop, allOpen = false, storageKey, innings,
                 <span className="sr-only">{h.title}</span>
                 <span aria-hidden className="shrink-0 font-display font-bold text-[20px] leading-[1.3]"><span className="figure text-[17px] text-ink-2 mr-1.5">{h.half === 'top' ? '▲' : '▼'}</span>{h.inning}局{h.half === 'top' ? '上' : '下'}</span>
                 <span className="min-w-0 flex-1 truncate text-[14px] text-ink-2">{h.pitcher}{h.done && h.summary && <span className="hidden @min-[560px]/feed:inline ml-3 tabular-nums">{h.summary}</span>}</span>
-                <span className="shrink-0 text-[14px] font-medium text-ink-2 tabular-nums">{!h.done && !h.runs ? '進行中' : `${h.side === 'opp' ? '對手 ' : ''}${h.runs} 分`}</span>
+                <span className="shrink-0 text-[14px] font-medium text-ink-2 tabular-nums">{!h.done && !h.runs ? '進行中' : `${h.side === 'opp' ? `${theirs} ` : ''}${h.runs} 分`}</span>
                 {end && <ScoreFigure score={end} size="text-[17px]" label={`${h.title.split(' ')[0]}結束`} />}
                 <ChevronDown aria-hidden className={cx('size-4 -mr-1 self-center shrink-0 text-ink-2 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
               </button>

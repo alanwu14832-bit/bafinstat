@@ -64,11 +64,11 @@ export function FinalBoard({ g, ds, head, link }: { g: GameSummary; ds: Dataset;
   )
 }
 
-/** The board's place while the first list of games is on its way: its plates, empty. */
+/** The board's place while the first list of games is on its way: its plates, empty (they breathe; the board itself keeps its black, so nothing flashes when the game stands on it). */
 export function BoardWaiting() {
-  const box = useRef<HTMLDivElement>(null), s = useBoardSize(box), slot = 'absolute rounded-[6px] bg-[var(--board-plate)]'
+  const box = useRef<HTMLDivElement>(null), s = useBoardSize(box), slot = 'absolute rounded-[6px] bg-[var(--board-plate)] animate-pulse motion-reduce:animate-none'
   return (
-    <div ref={box} data-bleed data-board aria-busy="true" aria-label="載入中" className="relative overflow-hidden bg-[var(--board)] animate-pulse motion-reduce:animate-none" style={{ height: boardHeight(s) }}>
+    <div ref={box} data-bleed data-board aria-busy="true" aria-label="載入中" className="relative overflow-hidden bg-[var(--board)]" style={{ height: boardHeight(s) }}>
       {(['left', 'right'] as const).map((side) => <span key={side} className={slot} style={{ top: s.head + s.py, [side]: side === 'right' && s.layout === 'side' ? s.w - s.faceW + s.px : s.px, width: s.pw, height: s.ph }} />)}
       <span className={slot} style={s.layout === 'side' ? { left: s.faceW + s.lsP, right: s.lsP, top: s.head + s.lsT + s.lh, height: s.ch * 2 } : { left: s.lsP, right: s.lsP, top: s.head + s.top + s.lsT + s.lh, height: s.ch * 2 }} />
     </div>

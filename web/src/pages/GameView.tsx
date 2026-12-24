@@ -621,7 +621,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
             )}
             {tab === 'bat' && <Card title={`${intra ? names.us : '我隊'}打擊・逐球紀錄`} subtitle={pbpSubtitle(`每一列是一個打席，依局數分組${openPa ? '；點一列直接修改那個打席' : ''}${winRows.bat.size ? `；WPA ${WPA_DISCLAIMER}` : ''}`)} action={<PitchLegend />} flush>{filterBar}<BattingPlayByPlay pas={pbpBat} flags={flags.bat} visible={visible} wording="phrase" win={winRows.bat} onOpen={openPa && ((i) => openPa('bat', i))} /></Card>}
             {tab === 'pit' && <Card title={`${intra ? names.us : '我隊'}投手・逐球紀錄`} subtitle={pbpSubtitle(`${intra ? names.opp : '對方'}每個打席；換投以分隔線標示${openPa ? '；點一列直接修改那個打席' : ''}${winRows.pit.size ? `；WPA ${WPA_DISCLAIMER}` : ''}`)} action={<PitchLegend />} flush>{filterBar}<PitchingPlayByPlay pas={pbpPit} flags={flags.pit} visible={visible} wording="phrase" win={winRows.pit} onOpen={openPa && ((i) => openPa('pit', i))} /></Card>}
-            {tab === 'feed' && <Broadcast halves={feed} weTop={current.game.homeAway === '客'} opponent={current.game.opponent} allOpen />}
+            {tab === 'feed' && <Broadcast halves={feed} weTop={current.game.homeAway === '客'} theirs={intra ? names.opp : undefined} allOpen />}
             {tab === 'roster' && <DayRosterCard a={{ ...appearances, bench: sortNames(appearances.bench, base.roster, sortMode) }} hasRoster={hasRosterNames(current.game.dayRoster)} reentry={!!current.game.dayRoster?.reentry} onPlayer={openPlayer} />}
             {current.game.note && <p className="text-[12px] text-muted">{current.game.note}</p>}
           </>

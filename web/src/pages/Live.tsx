@@ -158,7 +158,7 @@ function Pitchers({ s, inPlay, opp }: { s: RecordState; inPlay: boolean; opp: st
           { key: 'ip', head: '局數', width: 14, cell: (r) => <Fig lead>{ipDisplay(r.outs)}</Fig> }, { key: 'r', head: '失分', width: 13, cell: (r) => <Fig>{r.r}</Fig> },
           { key: 'k', head: '三振', width: 13, cell: (r) => <Fig>{r.k}</Fig> }, { key: 'pc', head: '用球數', width: 18, cell: (r) => <Fig>{r.pc}</Fig> },
         ]} />
-      ) : <p className="text-[14px] text-ink-2">我隊還沒有投手上場</p>}
+      ) : <p className="pb-3 text-[14px] text-ink-2">我隊還沒有投手上場</p>}
       <div className="flex items-baseline justify-between gap-4 border-t border-border-strong pt-3 mt-0 text-[14px] leading-[1.5]">
         <p className="min-w-0"><span className="text-ink-2">{named ? `${opp} ` : ''}</span><span className="font-medium text-ink">{them}</span>{side === 'us' && inPlay && now}{oppStintRows(s.batting, s.oppPitcher, s.oppPitcherFrom).length > 0 && <span className="block text-ink-2">{theirPitcherToday(s)}</span>}</p>
         <p className="shrink-0 text-right"><span className="figure text-[17px] font-semibold text-ink">{oppPitchCount(s)}</span> 球{max !== null && <span className="block text-ink-2">最快 <b className={cx('font-semibold', speedClass(max) || 'text-ink')}>{kmhText(max)}</b></span>}</p>
@@ -224,10 +224,10 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   const weTop = s.game.homeAway === '客', reg = s.game.innings ?? TEAM.innings
   const { photos } = usePlayerPhotos()
   const numbers = useMemo(() => new Map(base.roster.map((p) => [p.name, p.number] as const)), [base.roster])
-  // 隊內賽: both sides are ours (「我隊」「對方」 read as their names)
+  // 隊內賽: both sides are ours (「我隊」「對方」 read as their names; the team's mark would stand for either, so each has its own)
   const ourName = s.intra?.team ?? TEAM_NAME, theirName = s.game.opponent, intra = !!s.intra
   const teams = useMemo((): readonly [BoardTeam, BoardTeam] => {
-    const us: BoardTeam = { name: ourName, mark: (size) => <TeamLogo size={size} /> }, opp: BoardTeam = { name: theirName, mark: (size) => (intra ? <TeamLogo size={size} /> : <OppMark name={theirName} size={size} />) }
+    const us: BoardTeam = { name: ourName, mark: (size) => (intra ? <OppMark name={ourName} size={size} /> : <TeamLogo size={size} />) }, opp: BoardTeam = { name: theirName, mark: (size) => <OppMark name={theirName} size={size} /> }
     return weTop ? [us, opp] : [opp, us]
   }, [ourName, theirName, intra, weTop])
 
@@ -272,7 +272,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
     return inPlay ? atBatOf(shown.s, ctx, { texts: item?.kind === 'live' ? item.plays : [], names: { opp: theirName } }) : null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, playing?.scene, ctx, inPlay, theirName])
-  const halfCard = useMemo(() => (inPlay ? currentHalfCard(now, ctx) : null), [ctx, inPlay, halfCardKey(now)]) // eslint-disable-line react-hooks/exhaustive-deps
+  const halfCard = useMemo(() => (inPlay && !intra ? currentHalfCard(now, ctx) : null), [ctx, inPlay, intra, halfCardKey(now)]) // eslint-disable-line react-hooks/exhaustive-deps
   const due = dueUp(now, score(now), reg), dueText = now.outs === 2 && due.length ? upList(due, { opp: !due[0].us }) : ''
   const access = useAccess()
 
@@ -355,7 +355,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
         <div className="live-grid">
           {atBat}
           <div className="[grid-area:text] self-start min-w-0">
-            {panel === 'feed' || !boxScore ? <Broadcast head={tabs} up={false} halves={shown.feed} weTop={weTop} storageKey={FEED_FILTER_KEY} innings={reg} quiet={old} />
+            {panel === 'feed' || !boxScore ? <Broadcast head={tabs} up={false} halves={shown.feed} weTop={weTop} storageKey={FEED_FILTER_KEY} innings={reg} quiet={old} theirs={intra ? theirName : undefined} />
               : <Card still label="Box Score" bodyClassName="!px-0 !pt-3 md:!pt-4 !pb-0"><div className="px-[var(--card-x)] flex">{tabs}</div>{boxScore}</Card>}
           </div>
           <Scoring feed={shown.feed} weTop={weTop} />

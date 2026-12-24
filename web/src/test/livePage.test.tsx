@@ -1,6 +1,6 @@
 /** 即時比分: who is up next, the batter's season, the half-inning's fact (its last redesign 2026-12-24). */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { LivePage } from '../pages/Live'
 import { writeDraft } from '../record/draft'
@@ -64,6 +64,24 @@ describe('即時比分: who is up next, 本季, 本半局看點', () => {
     expect([a.batter, a.next, a.due]).toEqual(['5 棒今天第 1 個打席', '6 棒、7 棒', '1 甲・2 乙・3 丙'])
     // (our pitcher's day, no season line of a batter)
     expect(a.figures.map((x) => x[0])).toEqual(['局數', '三振', '用球數'])
+  })
+
+  it('隊內賽: each side has its own mark (the team\'s would stand for either), and no 里程碑 or 連續安打 of a game the season does not count', async () => {
+    const day = Array.from({ length: 4 }, (_, i): Game => ({ ...G1, id: `G2026092${i}-01`, date: `2026-09-2${i}` }))
+    // 丙 has a hit in every game: on an ordinary day the half-inning's fact is his 連續安打
+    const base = { ...BASE, games: day, batting: day.flatMap((g) => ['二安', '一安', '內滾'].map((r) => bat(g.id, '丙', r))) }
+    const lineup = NAMES.map((name) => ({ name, pos: 'DH' }))
+    show({ ...newGame(LIVE, lineup, '壬'), slot: 2 }, base)
+    expect((await atBatEl()).textContent).toContain('連續安打')
+    cleanup(); writeDraft(null)
+    show({ ...newGame({ ...LIVE, opponent: '白隊' }, lineup, '壬', { intra: { team: '藍隊', lineup: NAMES.map((n) => ({ name: `${n}二`, pos: 'DH' })), pitcher: '壬二' } }), slot: 2 }, base)
+    const strip = await atBatEl()
+    await waitFor(() => expect(readAtBat(strip).who).toBe('丙'))
+    expect(strip.textContent).not.toContain('連續安打')
+    const board = document.querySelector('[data-board-layout]')!
+    expect(board.querySelector('img')).toBeNull()
+    expect([...board.querySelectorAll('[data-hung]')].length).toBeGreaterThan(0)
+    expect(board.textContent).toContain('藍'); expect(board.textContent).toContain('白')
   })
 
   it('after the game is over (the draft already on 8▲ until 結束比賽): nobody up next, no card', async () => {
