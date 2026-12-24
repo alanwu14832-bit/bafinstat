@@ -1,81 +1,49 @@
-import { Fragment, useMemo, useState } from 'react'
-import { Camera, ChevronDown, ExternalLink, Pencil, Plus, Trash2, Video, X } from 'lucide-react'
+import { Fragment, useMemo, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { PageHeader } from '../components/layout/PageHeader'
-import { Card } from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
-import { Badge } from '../components/ui/Badge'
-import { EmptyState } from '../components/ui/EmptyState'
 import { NoData, PageLoading, SlowNote } from '../components/layout/PageData'
-import { Field, Input } from '../components/ui/Input'
-import { Select } from '../components/ui/Select'
-import { useDataStore } from '../store/data'
-import { albumDate, albumGroups, albumProvider, albumTitle, ALBUMS_SETUP_NOTE, isValidAlbumUrl, isVideoLink, isVideoUrl, VIDEO_TITLE, type AlbumLink } from '../data/albums'
-import { liveText, summarizeGame } from '../data/stats'
+import { AlbumForm } from '../components/ui/AlbumForm'
+import { AlbumLead } from '../components/ui/AlbumLead'
+import { AlbumCard, rowId, type RowScore } from '../components/ui/AlbumRows'
+import { Button } from '../components/ui/Button'
+import { gameStar } from '../components/ui/GameCard'
+import { notPlayed } from '../components/game/NotPlayed'
+import { findNavItem } from '../components/layout/nav'
+import { useAccess } from '../hooks/useAccess'
 import { useLiveIds } from '../hooks/useLiveGames'
+import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
+import { useDataStore } from '../store/data'
+import { albumEntries, albumGroups, ALBUMS_SETUP_NOTE, isVideoLink, newestEntry, usualPlace, type AlbumEntry, type AlbumLink } from '../data/albums'
 import { playedGames } from '../data/filters'
-import { cx } from '../lib/format'
-import { localDate, readerDate, slashDate } from '../lib/dates'
+import { isIntra, sideNames } from '../data/intrasquad'
+import { isSuspendedGame } from '../data/liveGames'
+import { photoFor } from '../data/playerPhotos'
+import { daysUntil } from '../data/schedule'
+import { resultText, summarizeGame, type SummaryResult } from '../data/stats'
+import { TEAM_NAME } from '../data/seed'
+import type { Dataset, Game } from '../data/types'
 
-const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`
-
-/** which 盃賽 groups this device opened or closed (a group nobody touched: only the newest is open) */
+/** which 杯賽 this device opened or closed (one nobody touched: only the newest is open) */
 const OPEN_KEY = 'bafin.photos.open.v1'
 function readOpen(): Record<string, boolean> {
   try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, boolean>) : {} } catch { return {} }
 }
 function writeOpen(v: Record<string, boolean>) { try { localStorage.setItem(OPEN_KEY, JSON.stringify(v)) } catch { /* private window: forget on reload */ } }
 
-/* ------------------------------------------------------------------ editor */
-function AlbumForm({ initial, presetGameId, onSave, onCancel, onDelete }: { initial: AlbumLink | null; presetGameId?: string; onSave: (a: AlbumLink) => Promise<void>; onCancel: () => void; onDelete?: () => Promise<void> }) {
-  const base = useDataStore((s) => s.base)
-  const games = useMemo(() => [...base.games].sort((a, b) => (a.date < b.date ? 1 : -1)), [base.games])
-  const [target, setTarget] = useState<string>(initial?.gameId ?? presetGameId ?? (initial?.title ? 'custom' : games[0]?.id ?? 'custom'))
-  const [title, setTitle] = useState(initial?.title ?? '')
-  const [date, setDate] = useState(initial?.date ?? localDate())
-  const [url, setUrl] = useState(initial?.url ?? '')
-  // a game's link is a photo album or the game's video (albums.title = 比賽影片); a YouTube / Vimeo link picks 比賽影片
-  const [kind, setKind] = useState<'photo' | 'video'>(initial && isVideoLink(initial) ? 'video' : 'photo')
-  const changeUrl = (v: string) => { setUrl(v); if (isVideoUrl(v)) setKind('video') }
-  const video = target !== 'custom' && kind === 'video'
-  const [photographer, setPhotographer] = useState(initial?.photographer ?? '')
-  const [note, setNote] = useState(initial?.note ?? '')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const submit = async () => {
-    setError(null)
-    if (!isValidAlbumUrl(url)) { setError('請貼完整的連結（以 https:// 開頭）'); return }
-    if (target === 'custom' && !title.trim()) { setError('請填相簿名稱'); return }
-    setBusy(true)
-    try {
-      await onSave({ id: initial?.id ?? crypto.randomUUID(), gameId: target === 'custom' ? undefined : target, title: target === 'custom' ? title.trim() : video ? VIDEO_TITLE : undefined, date: target === 'custom' ? date : undefined, url: url.trim(), photographer: photographer.trim() || undefined, note: note.trim() || undefined, createdBy: initial?.createdBy, updatedAt: new Date().toISOString() })
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
-  }
-  return (
-    <Card still title={initial ? (video ? '編輯影片連結' : '編輯相簿連結') : (video ? '新增影片連結' : '新增相簿連結')} subtitle={video ? '整場比賽的影片：上傳到 YouTube（不公開）或 Google Drive（知道連結的使用者：檢視者），把連結貼在這裡' : '攝影師把照片放在自己的 Google Drive 或 Google 相簿，設成「知道連結的人可檢視」，把連結貼在這裡'}>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field label="這是哪一場"><Select value={target} onChange={(e) => setTarget(e.target.value)} className="w-full" options={[...games.map((g) => ({ value: g.id, label: `${g.date} vs ${g.opponent}${g.status === 'scheduled' ? '（預定）' : ''}` })), { value: 'custom', label: '不是比賽（春訓、迎新、聚餐…）' }]} /></Field>
-        {target === 'custom' ? (<>
-          <Field label="相簿名稱"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如 2026 春訓" /></Field>
-          <Field label="日期"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="tnum" /></Field>
-        </>) : <Field label="類型"><Select value={kind} onChange={(e) => setKind(e.target.value === 'video' ? 'video' : 'photo')} className="w-full" options={[{ value: 'photo', label: '照片相簿' }, { value: 'video', label: '比賽影片' }]} /></Field>}
-        <Field label={video ? '影片連結' : '相簿連結'} className="sm:col-span-2" hint={url.trim() && !isValidAlbumUrl(url) ? <span className="text-critical-text">請貼完整的連結（以 https:// 開頭）</span> : undefined}><Input value={url} onChange={(e) => changeUrl(e.target.value)} placeholder={video ? 'https://youtu.be/…' : 'https://drive.google.com/drive/folders/…'} inputMode="url" aria-invalid={!!url.trim() && !isValidAlbumUrl(url)} /></Field>
-        <Field label="攝影師（選填）"><Input value={photographer} onChange={(e) => setPhotographer(e.target.value)} placeholder="誰拍的" /></Field>
-        <Field label={video ? '說明（選填）' : '備註（選填）'}><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={video ? '例如 上半場、本壘後方' : '例如 只有上半場、原檔另外索取'} /></Field>
-      </div>
-      {error && <p className="mt-3 text-[13px] text-critical-text">{error}</p>}
-      <div className="mt-4 flex items-center gap-2">
-        <Button variant="primary" onClick={() => void submit()} disabled={busy}>{busy ? '儲存中…' : '儲存'}</Button>
-        <Button variant="ghost" onClick={onCancel} icon={<X />}>取消</Button>
-        {onDelete && <Button variant="ghost" className="ml-auto text-critical-text" icon={<Trash2 />} onClick={() => { if (window.confirm(video ? '移除這個影片連結？（影片本身不會被刪）' : '移除這個相簿連結？（照片本身不會被刪）')) void onDelete() }}>移除</Button>}
-      </div>
-    </Card>
-  )
+/** the form that is open: a link being changed, or a new one (for a game whose row asked for it, else over the list) */
+type Editing = { link?: AlbumLink; gameId?: string } | null
+
+/** What a row says of its game: the score, ours first, and how it ended; a day that is over with nothing on record says so (never 0:0). */
+function scoreOf(ds: Dataset, game: Game, live: ReadonlySet<string>): (RowScore & { result?: SummaryResult }) | null {
+  if (notPlayed(ds, game, live)) return game.status === 'cancelled' ? { word: '已取消' } : daysUntil(game.date) < 0 ? { word: '還沒紀錄' } : null
+  const s = summarizeGame(ds, game), intra = isIntra(game)
+  const word = s.result === 'live' ? (isSuspendedGame(game.id) ? '保留中' : '進行中') : intra ? '隊內賽' : resultText(s.result)
+  return { us: s.runsUs, opp: s.runsOpp, dim: !intra, result: s.result, word }
 }
 
-/* ------------------------------------------------------------------ page */
 export function PhotosPage() {
   const base = useDataStore((s) => s.base)
-  useLiveIds()   // (scoreOf below: a game being recorded says 比賽進行中)
+  const live = useLiveIds()
   const albums = useDataStore((s) => s.albums)
   const supported = useDataStore((s) => s.albumsSupported)
   const read = useDataStore((s) => s.albumsRead)
@@ -84,118 +52,87 @@ export function PhotosPage() {
   const saveAlbum = useDataStore((s) => s.saveAlbum)
   const deleteAlbum = useDataStore((s) => s.deleteAlbum)
   const canEdit = useDataStore((s) => s.canEditAlbums())
-  const [editing, setEditing] = useState<AlbumLink | null | 'new'>(null)
-  const [preset, setPreset] = useState<string | undefined>(undefined)
-  const [error, setError] = useState<string | null>(null)
-  // played games that nobody has linked photos for yet, so the gap is visible instead of silent (a video is not a photo album)
-  const missing = useMemo(() => playedGames(base).filter((g) => !albums.some((a) => a.gameId === g.id && !isVideoLink(a))).reverse(), [base, albums])
-  // (the gap is a job for those who may fill it: a visitor saw a page of empty boxes, 2026-12-22)
-  const groups = useMemo(() => albumGroups(albums, base.games, canEdit ? missing : []), [albums, base.games, missing, canEdit])
+  const configured = useDataStore((s) => s.cloud.configured)
+  const { photos, settled } = usePlayerPhotos()
+  // (where 球員 asks for an account a visitor's names are plain text, as on the game page)
+  const mayRead = useAccess().level >= (findNavItem('/players')?.level ?? 0)
+  const [editing, setEditing] = useState<Editing>(null)
+  // played games that nobody has linked photos for yet (a video is not a photo album): a job for those who may fill it, not for a visitor
+  const missing = useMemo(() => (canEdit ? playedGames(base).filter((g) => !albums.some((a) => a.gameId === g.id && !isVideoLink(a))) : []), [base, albums, canEdit])
+  const cards = useMemo(() => albumGroups(albums, base.games, missing).map((group) => ({ group, entries: albumEntries(group, base.games) })), [albums, base.games, missing])
+  const newest = useMemo(() => newestEntry(cards.flatMap((c) => c.entries)), [cards])
+  const star = useMemo(() => (newest?.game ? gameStar(base, newest.game.id) : undefined), [base, newest])
   const [opened, setOpened] = useState(readOpen)
-  const editingId = editing && editing !== 'new' ? editing.id : null
   const isOpen = (key: string, i: number) => opened[key] ?? i === 0
-  const shown = (key: string, i: number, list: AlbumLink[]) => isOpen(key, i) || (!!editingId && list.some((a) => a.id === editingId))
   const setOpen = (patch: Record<string, boolean>) => setOpened((o) => { const next = { ...o, ...patch }; writeOpen(next); return next })
-  const allOpen = groups.every((g, i) => isOpen(g.key, i))
-  const scoreOf = (a: AlbumLink) => {
-    const g = a.gameId ? base.games.find((x) => x.id === a.gameId) : undefined
-    if (!g || g.status) return null
-    const s = summarizeGame(base, g)
-    return { text: `${s.runsUs}–${s.runsOpp}`, result: s.result }
+  const allOpen = cards.every((c, i) => isOpen(c.group.key, i))
+
+  // the form opens where it was asked for; when it closes the keyboard goes back there, or to the link that was saved
+  const asked = useRef<HTMLElement | null>(null)
+  const ask = (e: Editing) => { asked.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(e) }
+  const close = (saved?: string) => {
+    const from = asked.current
+    asked.current = null; setEditing(null)
+    requestAnimationFrame(() => {
+      const el = saved ? document.querySelector<HTMLElement>(`[data-album="${CSS.escape(saved)}"] a`) : from
+      if (el?.isConnected) { el.focus({ preventScroll: true }); if (saved) el.scrollIntoView({ block: 'nearest' }) }
+    })
   }
-  const save = async (a: AlbumLink) => { try { await saveAlbum(a); setEditing(null); setError(null) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }
-  const remove = async (id: string) => { try { await deleteAlbum(id); setEditing(null) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }
+  const save = async (a: AlbumLink) => {
+    await saveAlbum(a)
+    // (its card opens: a new link in a folded one could not be seen)
+    const to = albumGroups([a], base.games)[0]
+    if (to) setOpen({ [to.key]: true })
+    close(a.id)
+  }
+  const remove = async (id: string) => { await deleteAlbum(id); close() }
+  const link = editing?.link, rows = cards.flatMap((c) => c.entries)
+  const formAt = editing ? rows.find((e) => (link ? [...e.photos, ...e.videos].some((a) => a.id === link.id) : !!editing.gameId && e.game?.id === editing.gameId))?.key : undefined
+  const form = editing && <AlbumForm key={link?.id ?? editing.gameId ?? 'new'} initial={link ?? null} gameId={editing.gameId} inCard={!formAt} onSave={save} onCancel={() => close()} onDelete={link ? () => remove(link.id) : undefined} />
+
+  const nameOf = (e: AlbumEntry) => { const g = e.game; if (!g) return e.title!; if (!isIntra(g)) return g.opponent; const s = sideNames(g, TEAM_NAME); return `${s.us}－${s.opp}` }
+  const scores = useMemo(() => new Map(cards.flatMap((c) => c.entries.flatMap(({ game }) => { const v = game && scoreOf(base, game, live); return v ? [[game.id, v] as const] : [] }))), [cards, base, live])
+  const goToNewest = () => {
+    if (!newest) return
+    const card = cards.find((c) => c.entries.includes(newest))!
+    setOpen({ [card.group.key]: true })
+    requestAnimationFrame(() => { const row = document.getElementById(rowId(newest.key)); row?.scrollIntoView({ block: 'center' }); row?.querySelector('a')?.focus({ preventScroll: true }) })
+  }
 
   // (the games came first: they would all read 還沒有 until the albums are in)
   if (!read) return <PageLoading note={<SlowNote again={loadAlbums} />} />
   // (not read: 還沒有相簿 would be a guess, and would have a recorder paste the same links again)
   if (failed && !albums.length) return <><PageHeader title="相簿" /><NoData again={loadAlbums} /></>
+  // (the table is not there yet: nothing can be read or added, so nothing is missing either)
+  if (!supported) return <><AlbumLead title="相簿" word="相簿還沒開通" mayRead={mayRead} /><p role="status" className="px-[var(--card-x)] pt-3 text-[14px] leading-[1.6] text-ink-2">{ALBUMS_SETUP_NOTE}</p></>
+  const add = canEdit ? () => ask({}) : undefined
+  const videos = albums.filter(isVideoLink).length, total = [albums.length - videos && `${albums.length - videos} 本相簿`, videos && `${videos} 支影片`].filter(Boolean).join('・')
+  const at = newest?.game && scores.get(newest.game.id), lost = at && at.dim && at.result === 'L' ? 'us' : at && at.dim && at.result === 'W' ? 'opp' : undefined
+  const years = new Set(cards.map((c) => c.group.year)).size
   return (
     <>
-      <PageHeader title="相簿" description="每場比賽與活動的照片與影片連結。"
-        actions={canEdit ? <Button variant="primary" size="sm" icon={<Plus />} onClick={() => { setPreset(undefined); setEditing('new') }}>新增相簿連結</Button> : undefined} />
-      {!supported && <div role="status" className="rounded-[var(--radius-sm)] bg-surface-2 px-3 py-2.5 text-[13px] text-ink-2">{ALBUMS_SETUP_NOTE}</div>}
-      {error && <div role="alert" className="rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--critical)_10%,var(--surface))] px-3 py-2.5 text-[13px] text-critical-text">{error}</div>}
-      {editing === 'new' && <AlbumForm initial={null} presetGameId={preset} onSave={save} onCancel={() => { setEditing(null); setPreset(undefined) }} />}
-      {groups.length === 0 && editing !== 'new' && (
-        <Card><EmptyState icon={<Camera />} title="還沒有相簿" description={canEdit ? '請攝影師把照片放到 Google Drive 資料夾並開啟連結分享，再按右上角新增。' : '等紀錄員貼上相簿連結後就會出現在這裡。'} /></Card>
-      )}
-      {groups.length > 1 && (
-        <div className="flex justify-end -mb-1">
-          <Button variant="ghost" size="sm" className="tap-44" onClick={() => setOpen(Object.fromEntries(groups.map((g) => [g.key, !allOpen])))}>{allOpen ? '全部收合' : '全部展開'}</Button>
+      <AlbumLead title="相簿" entry={newest} versus={newest?.game ? (isIntra(newest.game) ? nameOf(newest) : `vs ${newest.game.opponent}`) : undefined}
+        score={at && at.us !== undefined ? { us: at.us, opp: at.opp!, lost } : undefined}
+        star={star} photo={star && photoFor(photos.get(star.name), 'batting')} number={star && base.roster.find((p) => p.name === star.name)?.number} ready={settled || !configured}
+        mayRead={mayRead} onMore={goToNewest} onAdd={add} />
+      {(total || cards.length > 1) && (
+        <div className="scope-line flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="m-0 text-[14px] text-ink-2 tnum">{total}</p>
+          <div className="ml-auto flex items-center gap-1.5">
+            {cards.length > 1 && <Button variant="ghost" size="sm" className="-ml-3 last:-mr-3" onClick={() => setOpen(Object.fromEntries(cards.map((c) => [c.group.key, !allOpen])))}>{allOpen ? '全部收合' : '全部展開'}</Button>}
+            {add && newest && <Button variant="outline" size="sm" icon={<Plus />} onClick={add}>新增相簿</Button>}
+          </div>
         </div>
       )}
-      {groups.map((grp, i) => {
-        const open = shown(grp.key, i, grp.albums)
-        const videos = grp.albums.filter(isVideoLink).length
-        const photos = grp.albums.length - videos
-        const bodyId = `album-group-${i}`
-        return (
-          <Fragment key={grp.key}>
-            {grp.year !== groups[i - 1]?.year && <h2 className="text-[13px] font-semibold text-muted tracking-[0.04em] mt-2 first:mt-0">{grp.year}</h2>}
-            <section className="flex flex-col gap-3" aria-label={`${grp.year} ${grp.name}`}>
-              <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen({ [grp.key]: !open })}
-                className="tap-44 group flex w-full items-center gap-3 rounded-[var(--radius)] border border-border bg-surface px-4 py-3 text-left hover:bg-surface-2/60 active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
-                <ChevronDown aria-hidden className={cx('size-4 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none', open ? '' : '-rotate-90')} />
-                <span className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <span className="text-[15px] font-semibold text-ink truncate">{grp.name}</span>
-                  <span className="text-[12px] text-muted tnum flex flex-wrap gap-x-2.5">
-                    {photos > 0 && <span>{photos} 本相簿</span>}
-                    {videos > 0 && <span>{videos} 部影片</span>}
-                    {grp.missing.length > 0 && <span>{grp.missing.length} 場還沒有</span>}
-                  </span>
-                </span>
-                <span className="text-[12px] text-muted tnum whitespace-nowrap">{grp.first === grp.latest ? md(grp.latest) : `${md(grp.first)}–${md(grp.latest)}`}</span>
-              </button>
-              {open && (
-                <ul id={bodyId} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                {grp.albums.map((a) => {
-                  const sc = scoreOf(a)
-                  const isVideo = isVideoLink(a)
-                  const title = albumTitle(a, base.games), date = albumDate(a, base.games)
-                  // (a game's title starts with its date: not said twice)
-                  const under = [!title.includes(slashDate(date)) && readerDate(date), a.photographer && `${a.photographer} 攝`].filter(Boolean).join('・')
-                  if (editing && editing !== 'new' && editing.id === a.id) return <li key={a.id} className="md:col-span-2 xl:col-span-3"><AlbumForm initial={a} onSave={save} onCancel={() => setEditing(null)} onDelete={() => remove(a.id)} /></li>
-                  return (
-                    <li key={a.id}>
-                      <Card className="h-full relative lift" bodyClassName="p-5 flex flex-col gap-3 h-full">
-                        {/* The whole card opens the album; the buttons row sits above this layer. */}
-                        <a href={a.url} target="_blank" rel="noreferrer" aria-label={`${isVideo ? '開啟影片' : '開啟相簿'}：${title}`} tabIndex={-1} className="absolute inset-0 z-[1] rounded-[inherit]" />
-                        <div className="flex items-start gap-3">
-                          <span className="size-10 rounded-[12px] bg-surface-2 text-ink-2 grid place-items-center shrink-0">{isVideo ? <Video className="size-5" /> : <Camera className="size-5" />}</span>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[15px] font-semibold text-ink leading-5 truncate">{title}</div>
-                            {/* the 影片 badge sits on the date line, so on a phone it does not cut off the game's title */}
-                            {(isVideo || under) && <div className="text-[12px] text-muted mt-0.5 tnum flex items-center gap-1.5 flex-wrap">{isVideo && <Badge variant="accent">影片</Badge>}{under && <span>{under}</span>}</div>}
-                          </div>
-                          {sc && <Badge variant={sc.result === 'W' || sc.result === 'live' ? 'accent' : 'neutral'} className="tnum">{sc.result === 'live' ? `${liveText(a.gameId)} ${sc.text}` : sc.text}</Badge>}
-                        </div>
-                        {a.note && <p className="text-[13px] text-ink-2 leading-relaxed">{a.note}</p>}
-                        <div className="relative z-[2] mt-auto flex items-center gap-2">
-                          <Button variant="primary" size="sm" icon={<ExternalLink />} href={a.url} className={cx('flex-1')} title={a.url}>{isVideo ? '開啟影片' : '開啟相簿'}</Button>
-                          {a.gameId && base.games.some((g) => g.id === a.gameId) && <Button variant="outline" size="sm" to={`/games/${encodeURIComponent(a.gameId)}`} title="看這場比賽的比分、摘要與逐球紀錄">比賽</Button>}
-                          <span className="text-[11px] text-muted whitespace-nowrap">{albumProvider(a.url)}</span>
-                          {canEdit && <Button variant="ghost" size="sm" aria-label="編輯" icon={<Pencil />} onClick={() => setEditing(a)} />}
-                        </div>
-                      </Card>
-                    </li>
-                  )
-                })}
-                {grp.missing.map((g) => (
-                  <li key={`missing-${g.id}`}>
-                    <button type="button" onClick={() => { setPreset(g.id); setEditing('new'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
-                      className="w-full h-full min-h-[120px] rounded-[var(--radius)] border border-dashed border-border-strong text-muted text-[13px] flex flex-col items-center justify-center gap-1 px-4 cursor-pointer hover:bg-surface-2/60 active:bg-surface-2">
-                      <span className="text-ink-2 font-medium">{slashDate(g.date)} vs {g.opponent}</span>
-                      <span>還沒有相簿，點這裡貼連結</span>
-                    </button>
-                  </li>
-                ))}
-                </ul>
-              )}
-            </section>
-          </Fragment>
-        )
-      })}
+      {form && !formAt && form}
+      {cards.map(({ group, entries }, i) => (
+        <Fragment key={group.key}>
+          {years > 1 && group.year !== cards[i - 1]?.group.year && <p className="px-[var(--card-x)] pt-3 text-[20px] font-display font-bold text-ink-2">{group.year}</p>}
+          <AlbumCard group={group} entries={entries} open={isOpen(group.key, i) || (!!formAt && entries.some((e) => e.key === formAt))} onToggle={() => setOpen({ [group.key]: !isOpen(group.key, i) })}
+            nameOf={nameOf} scoreOf={(e) => (e.game && scores.get(e.game.id)) || null} usual={usualPlace(albums)} formAt={formAt} form={form}
+            onEdit={canEdit ? (link) => ask({ link }) : undefined} onAdd={canEdit ? (gameId) => ask({ gameId }) : undefined} />
+        </Fragment>
+      ))}
     </>
   )
 }

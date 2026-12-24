@@ -176,7 +176,8 @@ describe('相簿 when the albums were not read', () => {
     await put(() => ctl.reads[0].resolve(answer(data(1))))
     await put(() => { for (const a of ctl.albums) a.resolve([]) })
     await put(() => store.setState({ canEditAlbums: () => true }))
-    fireEvent.click(screen.getByRole('button', { name: /新增相簿連結/ }))
+    // (the button's name since 2026-12-24)
+    fireEvent.click(screen.getByRole('button', { name: '新增相簿' }))
     const field = screen.getByLabelText(/^攝影師/) as HTMLInputElement
     fireEvent.change(field, { target: { value: '小華' } })
     await put(() => { void store.getState().loadAlbums() })

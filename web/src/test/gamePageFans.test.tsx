@@ -130,7 +130,9 @@ describe('相簿', () => {
     view(); expect(screen.getByText(/還沒有相簿/)).toBeInTheDocument(); cleanup()
     useDataStore.setState({ canEditAlbums: () => false })
     view(); expect(screen.queryByText(/還沒有/)).toBeNull()
-    expect(screen.getAllByText(/2026\/10\/03/)).toHaveLength(1)
+    // (2026-12-24: the page names a day 10/3, once in the game's own row; the opening has the newest one as its large figure)
+    expect(within(document.getElementById('album-g|G1')!).getAllByText(/10\/3/)).toHaveLength(1)
+    expect(document.body).not.toHaveTextContent('2026/10/03')
   })
 })
 

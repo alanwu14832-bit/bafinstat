@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SEED_DATASET } from './seed'
 import { buildHistory } from './history'
-import { careerRecords, dateRange, gameRecords, moreTiedText, rankTop, recordsCsv, seasonRecords, SINGLE_GAME_MIN, teamRecords } from './records'
+import { careerRecords, dateRange, gameRecords, headline, moreTiedText, rankTop, recordDay, recordRun, recordSample, recordsCsv, rulesText, saidOnce, seasonRecords, SINGLE_GAME_MIN, teamRecords, valueRows, type RecordEntry, type RecordList } from './records'
 import { EMPTY_DATASET, type BattingPA, type Dataset, type Game, type PitchingPA, type Player } from './types'
 
 describe('rankTop', () => {
@@ -136,5 +136,89 @@ describe('並列與單位', () => {
     expect(streak.context).toBe('2025–2026 年・2025/12/20–2026/01/05')
     const wins = teamRecords(hy, { today: '2026-01-06' }).streak[0].entries[0]
     expect(wins).toMatchObject({ title: '2025/12/20–2026/01/05', context: '2025–2026 年' })
+  })
+})
+
+// ------------------------------------------------------------------ what the page says (2026-12-24): a value a row, one record over the page
+const row = (rank: number, value: number, name?: string, more: Partial<RecordEntry> = {}): RecordEntry => ({ rank, value, display: String(value), name, title: undefined, context: '', ...more } as RecordEntry)
+const some = (id: string, entries: RecordEntry[], more: Partial<RecordList> = {}): RecordList => ({ id, category: 'game', side: 'bat', title: id, rule: '', unit: '支', entries, moreTied: 0, moreValue: null, moreDisplay: '', ...more })
+
+describe('一個數值一列', () => {
+  it('puts everyone who holds a value beside it, and a person once with all his games', () => {
+    const rows = valueRows(some('安打', [row(1, 4, '甲', { gameId: 'g1' }), row(1, 4, '乙', { gameId: 'g2' }), row(1, 4, '甲', { gameId: 'g3' }), row(4, 3, '甲', { gameId: 'g4' })]))
+    expect(rows.map((r) => [r.value, r.top, r.holders.map((x) => [x.name, x.entries.map((e) => e.gameId)])])).toEqual([
+      [4, true, [['甲', ['g1', 'g3']], ['乙', ['g2']]]], [3, false, [['甲', ['g4']]]],
+    ])
+  })
+  it('never joins two games of the team', () => {
+    expect(valueRows(some('最多得分', [row(1, 9, undefined, { gameId: 'g1' }), row(1, 9, undefined, { gameId: 'g2' })]))[0].holders).toHaveLength(2)
+  })
+})
+
+describe('開場的那一項紀錄', () => {
+  const tied = some('壘打數', [row(1, 7, '甲', { gameId: 'g1' }), row(1, 7, '乙', { gameId: 'g2' })]), alone = some('打點', [row(1, 6, '丙'), row(2, 4, '甲')])
+  it('is the first list one person leads alone, not the first list', () => {
+    expect(headline([some('空的', []), tied, alone, some('得分', [row(1, 5, '丁')])])).toMatchObject({ list: { id: '打點' }, entries: [{ name: '丙' }], others: 0 })
+  })
+  it('counts a man who did it twice as alone: his games, the newest first', () => {
+    const h2 = headline([some('安打', [row(1, 4, '甲', { gameId: 'g1' }), row(1, 4, '甲', { gameId: 'g3' }), row(3, 3, '乙')])])!
+    expect(h2.entries.map((e) => e.gameId)).toEqual(['g3', 'g1'])
+    expect(h2.others).toBe(0)
+  })
+  it('shows the newest of those who share the first list when nobody leads any alone', () => {
+    expect(headline([some('空的', []), tied, some('打點', [row(1, 6, '丙'), row(1, 6, '丁'), row(1, 6, '戊')])])).toMatchObject({ list: { id: '壘打數' }, entries: [{ name: '乙', gameId: 'g2' }], others: 1 })
+  })
+  it('says how many where they are too many to list, and nothing where there is nothing', () => {
+    const crowd = some('全壘打', [], { moreTied: 9, moreValue: 1, moreDisplay: '1' })
+    expect(headline([crowd, tied])!.list.id).toBe('壘打數')
+    expect(headline([some('空的', []), crowd])).toMatchObject({ list: { id: '全壘打' }, entries: [], others: 9 })
+    expect(headline([some('空的', [])])).toBeNull()
+    expect(headline([])).toBeNull()
+  })
+  it('opens 球隊 with a game: two that scored the same are two holders', () => {
+    const g = headline([some('最多得分', [row(1, 9, undefined, { title: '10/10 對 群風' }), row(1, 9, undefined, { title: '12/22 對 工海物治' })])])!
+    expect(g.entries.map((e) => e.title)).toEqual(['12/22 對 工海物治'])
+    expect(g.others).toBe(1)
+  })
+})
+
+describe('說一次就好的事', () => {
+  const now = row(1, 9, '甲', { ongoing: true, active: true }), over = row(2, 8, '乙', { active: true })
+  it('says 進行中 once only when every row of the only season would carry it', () => {
+    expect(saidOnce({ games: h.games, seasons: [2025] }, [some('安打', [now])])).toMatchObject({ oneYear: true, oneSeason: true, oneGame: false, ongoing: true, active: true, demo: false })
+    expect(saidOnce({ games: h.games, seasons: [2025] }, [some('安打', [now, over])]).ongoing).toBe(false)
+    expect(saidOnce({ games: h.games, seasons: [2024, 2025] }, [some('安打', [now])]).ongoing).toBe(false)
+    expect(saidOnce({ games: h.games, seasons: [2025] }, [some('安打', [])])).toMatchObject({ ongoing: false, active: false })
+  })
+  it('leaves the year off a day only while every game is of that year', () => {
+    const one = { oneYear: true }, more = { oneYear: false }
+    expect([recordDay('2026-09-28', one), recordDay('2026-09-28', more)]).toEqual(['9/28', '2026/09/28'])
+    expect([recordRun('2026-10-13', '2026-12-01', one), recordRun('2026-10-13', '2026-12-01', more), recordRun('2026-10-13', '2026-10-13', one)]).toEqual(['10/13–12/1', '2026/10/13–12/01', '10/13'])
+  })
+  it('does not say a figure twice', () => {
+    expect(recordSample(row(1, 15, '甲', { sample: '15 場' }), { unit: '場' })).toBe('')
+    expect(recordSample(row(1, 23, '甲', { sample: '15 場' }), { unit: '支' })).toBe('15 場')
+  })
+  it('gathers the rules: what several share once, what says nothing not at all', () => {
+    expect(rulesText([{ title: '安打', rule: '單場至少 2 支才列入' }, { title: '打點', rule: '單場至少 3 分才列入' }])).toBe('單場至少這樣才列入：安打 2 支、打點 3 分。')
+    expect(rulesText([{ title: '安打', rule: '單季累計' }, { title: '打擊率', rule: '需達規定打席' }, { title: 'OPS', rule: '需達規定打席' }])).toBe('打擊率、OPS：需達規定打席。')
+  })
+})
+
+describe('一項紀錄的零件', () => {
+  it('gives a team game its score, day and inning apart', () => {
+    const t = teamRecords(h, { today: '2026-03-01' })
+    const inning = t.game.find((l) => l.id === 'team-inning')!.entries[0]
+    expect(inning).toMatchObject({ date: '2025-10-10', inning: 3 })
+    expect(`${inning.score!.us}：${inning.score!.opp}`).toBe(inning.context.split(' ').pop())
+    expect(t.streak[0].entries[0]).toMatchObject({ from: '2025-10-10', to: '2025-12-22' })
+  })
+  it('says the minimum as a number while there is one season, and why a list is empty', () => {
+    const s = seasonRecords(buildHistory(league()), { today: '2026-06-01' }), avg = s.bat.find((l) => l.id === 'season-avg')!
+    expect([avg.least, avg.none]).toEqual(['至少 7 打席', '還沒有人滿 7 打席'])
+    const two = league(); two.games[2] = { ...two.games[2], date: '2025-03-03' }
+    expect(seasonRecords(buildHistory(two), { today: '2026-06-01' }).bat.find((l) => l.id === 'season-avg')!.least).toBe('規定打席')
+    expect(teamRecords(h, { today: '2026-03-01' }).season.find((l) => l.id === 'team-season-pct')!.none).toBe('還沒有滿 5 場的球季')
+    expect(gameRecords(h).pit.find((l) => l.id === 'game-k')!.none).toBe('還沒有人單場 4 次')
   })
 })

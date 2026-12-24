@@ -84,7 +84,8 @@ describe('a visitor where the stats ask for an account', () => {
   it('紀錄簿: the names are plain text, the games still open', async () => {
     visitor()
     at('/recordbook')
-    await waitFor(() => expect(document.querySelectorAll('main ol li').length).toBeGreaterThan(5), { timeout: 4000 })
+    // (2026-12-24: a row is a value and everyone who holds it stands in it, so there are fewer rows than names)
+    await waitFor(() => expect(document.querySelectorAll('main ol li').length).toBeGreaterThan(3), { timeout: 4000 })
     expect(document.querySelector('main a[href^="/players"]')).toBeNull()
     expect(document.querySelector('main a[href^="/games?game="]')).not.toBeNull()
   })
