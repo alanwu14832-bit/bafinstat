@@ -6,10 +6,11 @@ import { f2, f3, pct } from '../../lib/fmt'
 import { Lead, Seams } from './Lead'
 import { Portrait } from './Portrait'
 
-/** The man of the opening: the most innings in the games shown; level on innings, the lower 防禦率, then the most batters. */
-export function mostInnings(rows: PitchingLine[]): PitchingLine | undefined {
-  return [...rows].filter((p) => p.bf > 0).sort((a, b) => b.outs - a.outs || (a.era ?? Infinity) - (b.era ?? Infinity) || b.bf - a.bf)[0]
-}
+/** The most innings first; level on innings, the lower 防禦率, then the most batters. The opening's man and 投手's first row are one. */
+export const byInnings = (a: PitchingLine, b: PitchingLine): number =>
+  b.outs - a.outs || (a.era === b.era ? 0 : (a.era ?? Infinity) - (b.era ?? Infinity)) || b.bf - a.bf
+/** The man of the opening: the most innings in the games shown. */
+export const mostInnings = (rows: PitchingLine[]): PitchingLine | undefined => rows.filter((p) => p.bf > 0 || p.outs > 0).sort(byInnings)[0]
 
 type Band = 'phone' | 'pad' | 'desk'
 /** Where he stands in the band, by its width (Portrait takes numbers, not classes): lit, at the right, his head clear of the top;

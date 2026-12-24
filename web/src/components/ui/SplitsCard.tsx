@@ -54,7 +54,7 @@ function columnsFor(side: SplitSide, compact = false): Column<View>[] {
 }
 const COMPACT = ['label', 'pa', 'avg', 'obp', 'ops']
 
-export function SplitsCard({ side, rows, title, subtitle, who, action, id, perPlayer, only }: {
+export function SplitsCard({ side, rows, title, subtitle, who, action, id, perPlayer, only, tight }: {
   side: SplitSide
   /** the plate appearances to split (already filtered) */
   rows: Array<BattingPA | PitchingPA>
@@ -69,6 +69,8 @@ export function SplitsCard({ side, rows, title, subtitle, who, action, id, perPl
   /** e.g. the 「對象」 picker */
   action?: ReactNode
   id?: string
+  /** CSV beside the title on a phone, the other two tools on one line under it (投球) */
+  tight?: boolean
 }) {
   const s = useStats()
   const filters = usePageFilters()
@@ -104,9 +106,10 @@ export function SplitsCard({ side, rows, title, subtitle, who, action, id, perPl
   const sub = subtitle ?? (side === 'bat'
     ? '打席不到 10 個的列變淡。'
     : '被打擊率、被 OPS 越低越好；打席不到 10 個的列變淡。')
+  const csvButton = <Button size="sm" variant="ghost" icon={<Download />} title="把目前分頁的表下載成 CSV，可用 Excel 開" onClick={csv} disabled={!any}>CSV</Button>
   return (
-    <Card id={id} title={title ?? '情境拆分'} subtitle={note ? `${sub} ${note}` : sub} flush
-      action={<span className="flex items-center gap-2 flex-wrap justify-end">{action}{tableView.toggle}<Button size="sm" variant="ghost" icon={<Download />} title="把目前分頁的表下載成 CSV，可用 Excel 開" onClick={csv} disabled={!any}>CSV</Button></span>}>
+    <Card id={id} title={title ?? '情境拆分'} subtitle={note ? `${sub} ${note}` : sub} flush corner={tight ? csvButton : undefined}
+      action={<span className="flex items-center gap-2 flex-wrap justify-end">{action}{tableView.toggle}{!tight && csvButton}</span>}>
       {!any ? <EmptyState compact title="目前篩選條件下沒有打席" /> : noHand ? (
         <EmptyState compact title={side === 'pit' ? '還沒有記左右打的打席' : '還沒有記左右投的打席'} />
       ) : (

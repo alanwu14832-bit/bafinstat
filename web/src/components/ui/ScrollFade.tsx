@@ -29,8 +29,9 @@ export function EdgeFade({ show, side = 'right', className }: { show: boolean; s
 }
 
 /** A box that scrolls sideways and says so (the fade on its right edge while there is more). `fromEnd`: a column a game,
- *  oldest first — it opens on the newest (its right end), until the reader scrolls it, and fades on the left as well. */
-export function ScrollX({ className, wrapClassName, fromEnd = false, children }: { className?: string; wrapClassName?: string; fromEnd?: boolean; children: ReactNode }) {
+ *  oldest first — it opens on the newest (its right end), until the reader scrolls it, and fades on the left as well. `newest` (a
+ *  selector): it opens on the last of these instead, where the newest columns can be empty ones. */
+export function ScrollX({ className, wrapClassName, fromEnd = false, newest, children }: { className?: string; wrapClassName?: string; fromEnd?: boolean; newest?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const more = useMoreRight(ref)
   const [before, setBefore] = useState(false)
@@ -38,7 +39,12 @@ export function ScrollX({ className, wrapClassName, fromEnd = false, children }:
     const el = ref.current
     if (!fromEnd || !el) return
     let touched = false
-    const toEnd = () => { if (!touched) el.scrollLeft = el.scrollWidth }
+    const toEnd = () => {
+      if (touched) return
+      const last = newest ? [...el.querySelectorAll<HTMLElement>(newest)].pop() : undefined
+      // (48: clear of the fade)
+      el.scrollLeft = last ? last.getBoundingClientRect().right - el.getBoundingClientRect().left + el.scrollLeft - el.clientWidth + 48 : el.scrollWidth
+    }
     const mark = () => setBefore(el.scrollLeft > 4)
     const mine = () => { touched = true }
     toEnd(); mark()
@@ -49,7 +55,7 @@ export function ScrollX({ className, wrapClassName, fromEnd = false, children }:
     ro?.observe(el)
     if (el.firstElementChild) ro?.observe(el.firstElementChild)
     return () => { ro?.disconnect(); el.removeEventListener('scroll', mark); for (const e of ['pointerdown', 'wheel', 'touchstart', 'keydown']) el.removeEventListener(e, mine) }
-  }, [fromEnd])
+  }, [fromEnd, newest])
   return (
     <div className={cx('relative min-w-0', wrapClassName)}>
       <div ref={ref} className={cx('overflow-x-auto', className)}>{children}</div>

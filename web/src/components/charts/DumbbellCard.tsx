@@ -1,6 +1,6 @@
 import { Card } from '../ui/Card'
 import { EmptyState } from '../ui/EmptyState'
-import { Fig, FigureTable, NameCell, RefHead } from '../ui/FigureTable'
+import { Fig, FigureTable, NameCell, nameWidth, RefHead } from '../ui/FigureTable'
 
 export interface DumbbellRow { name: string; a: number; b: number; n?: string; /** a sample still small: his figures in grey */ soft?: boolean }
 
@@ -19,16 +19,16 @@ export function DumbbellCard({ title, subtitle, rows, team, aLabel, bLabel, form
 }) {
   const vs = [...rows.flatMap((r) => [r.a, r.b]), ...(team === null || team === undefined ? [] : [team])]
   // (the team's line never so far right that its words leave the plot)
-  const lo = Math.min(0, ...vs), hi = Math.max(...vs, lo + 1, (team ?? 0) / 0.8)
+  const lo = Math.min(0, ...vs), hi = Math.max(...vs, lo + 1, (team ?? 0) / 0.66)
   const share = (v: number) => (v - lo) / (hi - lo), at = (v: number) => `${(share(v) * 100).toFixed(2)}%`
   return (
     <Card id={id} title={title} subtitle={subtitle} className={className}>
       {rows.length === 0 ? <EmptyState title={emptyText} /> : (
-        <FigureTable label={title} rows={rows} rowKey={(r) => r.name} onRow={onPick && ((r) => onPick(r.name))}
+        <div className="@container"><FigureTable label={title} rows={rows} rowKey={(r) => r.name} onRow={onPick && ((r) => onPick(r.name))}
           rowLabel={(r) => `${r.name}：${aLabel} ${format(r.a)}，${bLabel} ${format(r.b)}${r.n ? `，${r.n}` : ''}`}
           columns={[
-            { key: 'name', head: <span className="sr-only">投手</span>, width: 24, align: 'left', cell: (r) => <NameCell name={r.name} /> },
-            { key: 'plot', width: 37, align: 'left', head: team === null || team === undefined ? undefined : <span className="block mx-2"><RefHead line={share(team)} max={1}>全隊 <span className="figure">{format(team)}</span></RefHead></span>,
+            { key: 'name', head: <span className="sr-only">投手</span>, width: nameWidth(rows.map((r) => r.name), 24), align: 'left', cell: (r) => <NameCell name={r.name} /> },
+            { key: 'plot', align: 'left', head: team === null || team === undefined ? undefined : <span className="block mx-2"><RefHead line={share(team)} max={1}>全隊 <span className="figure">{format(team)}</span></RefHead></span>,
               cell: (r) => (
                 <span aria-hidden className="relative block h-[42px] mx-2">
                   {team !== null && team !== undefined && <span className="absolute -top-px bottom-0 border-l-2 border-dashed border-ink -translate-x-px" style={{ left: at(team) }} />}
@@ -39,7 +39,7 @@ export function DumbbellCard({ title, subtitle, rows, team, aLabel, bLabel, form
               ) },
             { key: 'a', width: 21, head: <span className="inline-flex items-center gap-1.5"><Dot className="size-2.5!" />{aLabel}</span>, cell: (r) => <Fig lead soft={r.soft}>{format(r.a)}</Fig> },
             { key: 'b', width: 18, head: <span className="inline-flex items-center gap-1.5"><Dot hollow className="size-2.5!" />{bLabel}</span>, cell: (r) => <Fig soft={r.soft}>{format(r.b)}</Fig> },
-          ]} />
+          ]} /></div>
       )}
     </Card>
   )

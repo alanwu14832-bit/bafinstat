@@ -21,7 +21,14 @@ import type { BattingPA, PitchingPA } from '../../data/types'
 
 interface View { id: string; name: string; all: boolean; lPa: number; lAvg: number | null; lObp: number | null; lOps: number | null; lK: number | null; rPa: number; rAvg: number | null; rObp: number | null; rOps: number | null; rK: number | null; diff: number | null }
 
-export function PlatoonCard({ side, rows, id, who }: { side: SplitSide; rows: Array<BattingPA | PitchingPA>; id?: string; who?: string }) {
+/** 「對左打 被打擊率」 on two lines; the words themselves stay the column's name (its explanation, the CSV). */
+function twoLines(c: Column<View>): Column<View> {
+  const name = String(c.header), cut = name.indexOf(' ')
+  return cut < 0 ? c : { ...c, hint: name, header: <>{name.slice(0, cut)}<br />{name.slice(cut + 1)}</> }
+}
+
+export function PlatoonCard({ side, rows, id, who, tight }: { side: SplitSide; rows: Array<BattingPA | PitchingPA>; id?: string; who?: string
+  /** the heads in two lines (對左打／被打擊率), so that all twelve columns fit a desktop, and CSV beside the title on a phone (投球) */ tight?: boolean }) {
   const s = useStats()
   const filters = usePageFilters()
   const ctx = useMemo(() => paContexts(s.dataset, side), [s.dataset, side])
@@ -66,12 +73,12 @@ export function PlatoonCard({ side, rows, id, who }: { side: SplitSide; rows: Ar
     </p>
   )
   return (
-    <Card id={id} title={title} subtitle={sub} flush action={action}>
+    <Card id={id} title={title} subtitle={sub} flush action={tight ? undefined : action} corner={tight ? action : undefined} bodyClassName={tight ? '[&_thead_th]:align-bottom [&_thead_th]:py-1.5' : undefined}>
       {!total.known ? (
         <EmptyState compact title={pit ? '還沒有記左右打的打席' : '還沒有記左右投的打席'} />
       ) : (
         <>
-          <DataTable columns={columns} rows={view} rowKey={(r) => r.id} dense maxHeight={480} />
+          <DataTable columns={tight ? columns.map(twoLines) : columns} rows={view} rowKey={(r) => r.id} dense maxHeight={480} />
           {note}
         </>
       )}

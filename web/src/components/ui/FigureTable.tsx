@@ -4,9 +4,10 @@ import { cx } from '../../lib/format'
 /**
  * 有長條的表 (2026-12-24): a short table to be read, not to be worked in (that is DataTable): names in the serif, one leading figure
  * in bold, and a bar on a common scale with the team's own number as a dashed line. `width` is a share of the table (the shown
- * columns fill it), `hide` a class that takes a column out where there is no room (`max-md:hidden`, `@max-xl/card:hidden`).
+ * columns fill it), a CSS length (`em` = the names' size, `nameWidth`) or nothing (what the others leave), `hide` a class that takes
+ * a column out where there is no room (`max-md:hidden`, `@max-xl/card:hidden`).
  */
-export interface FigureColumn<T> { key: string; head?: ReactNode; width: number; align?: 'left' | 'right'; hide?: string; cell: (row: T, i: number) => ReactNode }
+export interface FigureColumn<T> { key: string; head?: ReactNode; width?: number | string; align?: 'left' | 'right'; hide?: string; cell: (row: T, i: number) => ReactNode }
 
 export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, foot, className }: {
   label: string; columns: Array<FigureColumn<T>>; rows: T[]; rowKey: (row: T) => string
@@ -18,7 +19,7 @@ export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, 
   const side = (c: FigureColumn<T>) => (c.align === 'left' ? 'text-left' : 'text-right')
   return (
     <table aria-label={label} className={cx('w-full table-fixed border-separate border-spacing-0 text-ink', className)}>
-      <colgroup>{columns.map((c) => <col key={c.key} className={c.hide} style={{ width: `${c.width}%` }} />)}</colgroup>
+      <colgroup>{columns.map((c) => <col key={c.key} className={cx('text-[17px] md:text-[20px]', c.hide)} style={{ width: typeof c.width === 'number' ? `${c.width}%` : c.width }} />)}</colgroup>
       <thead>
         <tr>{columns.map((c) => <th key={c.key} scope="col" className={cx('h-7 p-0 pb-1.5 align-bottom text-[14px] font-medium text-ink-2 whitespace-nowrap', side(c), c.hide)}>{c.head}</th>)}</tr>
       </thead>
@@ -28,7 +29,7 @@ export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, 
             {columns.map((c, k) => {
               const inner = c.cell(r, i), cls = cx('h-[42px] p-0 align-middle border-t border-border-strong font-normal', side(c), c.hide)
               return k === 0
-                ? <th key={c.key} scope="row" className={cls}>{onRow ? <button type="button" aria-label={rowLabel?.(r)} onClick={(e) => { e.stopPropagation(); onRow(r) }} className="block w-full h-[41px] p-0 bg-transparent text-left cursor-pointer truncate">{inner}</button> : inner}</th>
+                ? <th key={c.key} scope="row" className={cls}>{onRow ? <button type="button" aria-label={rowLabel?.(r)} onClick={(e) => { e.stopPropagation(); onRow(r) }} className={cx('block w-full h-[41px] p-0 bg-transparent text-left cursor-pointer truncate', typeof c.width === 'string' && 'pr-1.5')}>{inner}</button> : inner}</th>
                 : <td key={c.key} className={cls}>{inner}</td>
             })}
           </tr>
@@ -38,6 +39,14 @@ export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, 
     </table>
   )
 }
+
+/** The room the longest of these names takes, in em with the space after it: six characters at most (a longer one ends in 「…」). */
+export const nameEms = (names: string[]): number =>
+  // (a letter of the Latin alphabet is about half a character wide)
+  Number((Math.min(6, Math.max(3, ...names.map((n) => [...n].reduce((a, c) => a + (c.charCodeAt(0) < 0x2e80 ? 0.6 : 1), 0)))) + 0.6).toFixed(1))
+/** The names' column where names can be long (five characters and more): its share of the table, or the room the longest of them takes when that is
+ *  more. The table stands in a `@container` of its own. */
+export const nameWidth = (names: string[], share: number): string => `max(${share}cqw, ${nameEms(names)}em)`
 
 /** A name in the serif; `num`: his number before it. */
 export const NameCell = ({ name, num, className }: { name: string; num?: string; className?: string }) => (

@@ -125,7 +125,14 @@ describe('no game passes the filters', () => {
 describe('the numbers themselves', () => {
   it('投球 gives runs and earned runs, not the team FIP that always equals its ERA', () => {
     at('/pitching', <PitchingPage />)
-    expect(screen.getByText('失分／自責分')).toBeInTheDocument()
+    // (2026-12-24: the tile 失分／自責分 is gone with the four tiles; 投手's last row has the runs, 投手成績's totals both)
+    const runs = SEED_DATASET.pitching.filter((p) => p.code === 'R' || p.code === 'ER').length
+    const team = within(document.getElementById('pitchers')!).getAllByRole('row').pop()!
+    expect(within(team).getAllByRole('cell').pop()).toHaveTextContent(String(runs))
+    const stats = document.getElementById('stats')!, heads = [...stats.querySelectorAll('thead th')].map((h) => h.textContent)
+    const foot = [...stats.querySelectorAll('tfoot td, tfoot th')].map((c) => c.textContent)
+    expect(foot[heads.indexOf('R')]).toBe(String(runs))
+    expect(Number(foot[heads.indexOf('ER')])).toBeLessThanOrEqual(runs)
     expect(screen.queryByText('團隊 FIP')).toBeNull()
   })
   it('a LOB% out of range is no number', () => {
@@ -141,7 +148,11 @@ describe('the numbers themselves', () => {
   })
   it('a small sample fades the bar, not its figure', () => {
     render(<StrikeRatioCard rows={[{ name: '甲', strikes: 12, balls: 8 }]} />)
-    expect(screen.getByText('60%').closest('[class*="opacity-"]')).toBeNull()
+    // (2026-12-24: the dashed line of the whole staff says its share over the bars as well; one pitcher alone is the whole staff)
+    const [team, his] = screen.getAllByText('60%')
+    expect(team.closest('li')).toBeNull()
+    expect(his.closest('li')).not.toBeNull()
+    expect(his.closest('[class*="opacity-"]')).toBeNull()
   })
 })
 

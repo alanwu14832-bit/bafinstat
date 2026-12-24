@@ -312,7 +312,9 @@ describe('the pages that hold them', () => {
   })
   it('投球 shows who threw how much, ERA against FIP, each game\'s pitches and who may pitch', () => {
     at('/pitching')
-    expect(screen.getByRole('heading', { name: '誰投了多少' })).toBeInTheDocument()
+    // (2026-12-24, the new layout: 誰投了多少 became 投手, a bar of innings with what came of them, and the last games' pitches side by side)
+    expect(screen.getByRole('heading', { name: '投手' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^最近.場的用球數$/ })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '防禦率和 FIP' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '誰可以投' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: '選投手' })).toBeInTheDocument()

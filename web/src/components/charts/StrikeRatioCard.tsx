@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Card } from '../ui/Card'
-import { NameCell, RefHead } from '../ui/FigureTable'
+import { NameCell, nameEms, RefHead } from '../ui/FigureTable'
 import { cx } from '../../lib/format'
 
 export interface StrikeRatioRow { name: string; strikes: number; balls: number }
@@ -47,13 +47,15 @@ export function StrikeRatioCard({ rows, onPick, className }: { rows: StrikeRatio
       })}
     </div>
   )
-  const grid = 'grid grid-cols-[5.6rem_minmax(0,1fr)_5.75rem] md:grid-cols-[6.75rem_minmax(0,1fr)_6.5rem]'
+  // (the names' column as wide as the longest of them; its em is a name's size)
+  const grid = 'grid grid-cols-[max(5.6rem,var(--names))_minmax(0,1fr)_5.75rem] md:grid-cols-[max(6.75rem,var(--names))_minmax(0,1fr)_6.5rem] text-[17px] md:text-[20px]'
+  const cols = { '--names': `${nameEms(shown.map((r) => r.name))}em` } as CSSProperties
   return (
     <Card title="好壞球分佈" subtitle={`好球（含界外）占全部用球的比例；不到 ${STRIKE_SMALL_SAMPLE} 球的標「樣本少」`} action={action} className={className}>
       {!shown.length ? <p className="text-[14px] text-ink-2 py-6 text-center">沒有投球紀錄</p> : (
         <>
-          <div className={cx(grid, 'items-end pb-1.5 text-[14px] font-medium text-ink-2')} aria-hidden>
-            <span /><RefHead line={team} max={1}>全隊 <span className="figure">{Math.round(team * 100)}%</span></RefHead><span />
+          <div className={cx(grid, 'items-end pb-1.5')} style={cols} aria-hidden>
+            <span /><span className="text-[14px] font-medium text-ink-2"><RefHead line={team} max={1}>全隊 <span className="figure">{Math.round(team * 100)}%</span></RefHead></span><span />
           </div>
           <ol className="m-0 p-0 list-none">
             {shown.map((r) => {
@@ -61,7 +63,7 @@ export function StrikeRatioCard({ rows, onPick, className }: { rows: StrikeRatio
               const label = `${Math.round(share * 100)}%`
               const inner = (
                 <>
-                  <NameCell name={r.name} />
+                  <span className="truncate leading-6"><NameCell name={r.name} /></span>
                   <span className="relative block h-6 bg-surface-3">
                     <span className="absolute inset-y-0 left-0" data-bar={good ? 'ours' : 'pale'} style={{ width: `${share * 100}%`, background: good ? 'var(--ours)' : 'var(--ours-pale)' }} />
                     {/* the share on the bar; a sliver too thin for it gets it just after */}
@@ -74,8 +76,8 @@ export function StrikeRatioCard({ rows, onPick, className }: { rows: StrikeRatio
               return (
                 <li key={r.name} data-row-key={r.name} className="border-t border-border-strong" title={`${r.name}：好球 ${r.strikes}、壞球 ${r.balls}（好球率 ${(share * 100).toFixed(1)}%）`}>
                   {onPick
-                    ? <button type="button" onClick={() => onPick(r.name)} aria-label={`${r.name} 好球率 ${label}，${n} 球`} className={cx(grid, 'w-full h-[41px] items-center bg-transparent hover:bg-surface-2 cursor-pointer text-left')}>{inner}</button>
-                    : <div className={cx(grid, 'h-[41px] items-center')}>{inner}</div>}
+                    ? <button type="button" onClick={() => onPick(r.name)} aria-label={`${r.name} 好球率 ${label}，${n} 球`} style={cols} className={cx(grid, 'w-full h-[41px] items-center bg-transparent hover:bg-surface-2 cursor-pointer text-left')}>{inner}</button>
+                    : <div style={cols} className={cx(grid, 'h-[41px] items-center')}>{inner}</div>}
                 </li>
               )
             })}

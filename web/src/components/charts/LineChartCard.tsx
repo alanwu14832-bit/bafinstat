@@ -18,6 +18,9 @@ export interface LineChartCardProps extends Omit<ChartFrameProps, 'children' | '
   onPointClick?: (datum: LineDatum) => void
   /** Where each season starts (data/timeScale seasonBreaks): a dashed divider with the season's name. */
   breaks?: Array<{ x: string; label: string }>
+  /** The points stand in their order, not by their label: two games on one day share a label, and the tooltip then showed the
+   *  first one's numbers for both (on from the first `breaks` anyway). */
+  byOrder?: boolean
 }
 
 /** End-dot (r=4) with a 2px surface ring, drawn only on the last point. */
@@ -28,14 +31,14 @@ function endDot(color: string, lastIndex: number) {
   }
 }
 
-export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40, height = 260, onPointClick, breaks, ...frame }: LineChartCardProps) {
+export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40, height = 260, onPointClick, breaks, byOrder, ...frame }: LineChartCardProps) {
   const resolved = resolveSeries(series)
   const anim = useChartAnimation()
   const fmt = formatValue ?? ((v: number) => String(v))
   const last = data.length - 1
   // With dividers the x axis runs on the points' order (`__i`), not their date labels: two games on one day share a label,
   // and with a repeated label the chart places points by order anyway, so a divider named by its label would not land.
-  const indexed = !!breaks?.length
+  const indexed = !!byOrder || !!breaks?.length
   const rows = indexed ? data.map((d, i) => ({ ...d, __i: i })) : data
   const nameAt = (v: unknown) => (indexed ? String(data[Number(v)]?.name ?? '') : String(v))
   const lines = (breaks ?? []).map((b) => ({ ...b, at: data.findIndex((d) => d.name === b.x) })).filter((b) => b.at > 0)

@@ -62,7 +62,8 @@ export const tieNote = (l: LeaderResult | null) => (l?.by && l.tied ? `同率 ${
  * 領先者: who leads the page's key numbers, at the top of 打擊 / 投球 / 守備 so the page has a main character before
  * the big table. Same glow and stitching as the homepage hero, quieter.
  */
-export function LeaderStrip({ leaders, numbers, caption, id, rule }: { leaders: Leader[]; numbers?: Map<string, string | undefined>; caption?: string; id?: string; /** the minimum for the rates, said under the title (not only behind the ⓘ) */ rule?: string }) {
+export function LeaderStrip({ leaders, numbers, caption, id, rule, whole }: { leaders: Leader[]; numbers?: Map<string, string | undefined>; caption?: string; id?: string; /** the minimum for the rates, said under the title (not only behind the ⓘ) */ rule?: string
+  /** 「等 2 人」 beside a long name, or a tie's note, goes on to a second line instead of cutting it off (投球) */ whole?: boolean }) {
   // the conditions (門檻, 篩選) sit behind the ⓘ; a caption written as 「・依上方篩選…」 loses its leading dot there
   const info = useInfoNote(caption ? caption.replace(/^・/, '') : null, { what: '領先者' })
   if (!leaders.length) return null
@@ -96,12 +97,12 @@ export function LeaderStrip({ leaders, numbers, caption, id, rule }: { leaders: 
                     <ArrowUpRight aria-hidden className="size-3.5 text-muted opacity-0 transition-opacity duration-[var(--dur-base)] group-hover:opacity-100" />
                   </span>
                   <span className="figure text-[40px] font-bold text-ink leading-none">{l.value}</span>
-                  <span className="flex items-center gap-1.5 min-w-0">
+                  <span className={cx('flex items-center gap-1.5 min-w-0', whole && 'flex-wrap gap-y-0')}>
                     <PlateBadge size={22} className="figure">{numbers?.get(first) ?? first.slice(0, 1)}</PlateBadge>
                     <span className="font-display text-[17px] font-bold text-ink truncate">{first}</span>
                     {l.names.length > 1 && <span className="text-[13px] text-ink-2 shrink-0">等 {l.names.length} 人</span>}
                   </span>
-                  {l.note && <span className="text-[13px] text-ink-2 truncate">{l.note}</span>}
+                  {l.note && <span className={cx('text-[13px] text-ink-2', whole ? 'text-pretty' : 'truncate')}>{l.note}</span>}
                 </Link>
               </Reveal>
             </li>
