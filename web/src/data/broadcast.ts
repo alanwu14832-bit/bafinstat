@@ -157,12 +157,14 @@ export function shortResult(row: Row, side: FeedSide, opts: { reached?: boolean 
   const text = fn({ W: (row.loc && WHERE[row.loc]) || '', T: row.traj === 'P' ? '高飛球' : (row.traj && TRAJ_WORD[row.traj]) || '', traj: row.traj, pitches: row.pitches ?? [], reached, side })
   return isTriplePlay(row) ? text.replace('雙殺', '三殺') : text
 }
+/** A name as the text says it: a recorder often writes an opponent by the number on his back, and 「35回本壘」 reads as a count. */
+export const spoken = (name: string): string => (/^\d{1,3}$/.test(name) ? `${name} 號` : name)
 /** A name on a short line: ours, or theirs when it is known, else 「7 棒」. `runner`: the one on base (his pinch runner). */
 export function shortWho(row: Row, side: FeedSide, runner = false): string {
-  if (runner && row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : row.runner
+  if (runner && row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : spoken(row.runner)
   if (side === 'us') return (row as BattingPA).batter || '打者'
   const p = row as PitchingPA
-  return oppBatterName(p.oppBatter) || (p.oppOrder ? `${p.oppOrder} 棒` : '打者')
+  return spoken(oppBatterName(p.oppBatter)) || (p.oppOrder ? `${p.oppOrder} 棒` : '打者')
 }
 const SHORT_CAUSE: Record<string, string> = { sb: '盜壘', wp: '趁暴投', pb: '趁捕逸', bk: '投手犯規', err: '趁失誤', throw: '趁傳球', di: '守備沒理會', advance: '', score: '' }
 const SHORT_OUT: Record<string, string> = { cs: '盜壘出局', pk: '牽制出局', pocs: '牽制出局', hbb: '被球打到出局', out: '跑壘出局', tag: '被刺殺' }
@@ -220,11 +222,11 @@ export function resultText(row: Row, side: FeedSide, opts: { reached?: boolean; 
 export function batterLabel(row: Row, side: FeedSide): string {
   if (side === 'us') return (row as BattingPA).batter || '打者'
   const p = row as PitchingPA
-  return oppBatterName(p.oppBatter) || (p.oppOrder ? `對方第 ${p.oppOrder} 棒` : '對方打者')
+  return spoken(oppBatterName(p.oppBatter)) || (p.oppOrder ? `對方第 ${p.oppOrder} 棒` : '對方打者')
 }
 /** The runner of a row: his pinch runner once there is one (ours by name; theirs by name or 「代跑」), else the batter. */
 export function runnerLabel(row: Row, side: FeedSide): string {
-  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : row.runner
+  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : spoken(row.runner)
   return batterLabel(row, side)
 }
 /** 「劉哲宏 擊出左外野高飛球，二壘安打，2 分打點；林昱丞回本壘得分。」 */
@@ -304,11 +306,11 @@ export function subText(sub: Pick<DayRosterSub, 'kind' | 'in' | 'out' | 'pos'>):
   }
 }
 /** 「右投 王」, 「左投」, 「王」, '' */
-export const oppPitcherName = (p?: { name?: string; hand?: OppHand }): string => [p?.hand ? OPP_HAND_LABEL[p.hand] : '', p?.name ?? ''].filter(Boolean).join(' ')
+export const oppPitcherName = (p?: { name?: string; hand?: OppHand }): string => [p?.hand ? OPP_HAND_LABEL[p.hand] : '', spoken(p?.name ?? '')].filter(Boolean).join(' ')
 const oppPitcherKey = (p: { oppPitcher?: string; oppHand?: OppHand }) => `${p.oppPitcher ?? ''}|${p.oppHand ?? ''}`
 export const oppPitchSub = (from: string, to: string) => `對方更換投手：${from || '對方投手'} → ${to || '對方投手'}`
-export const oppPinchHitSub = (from: string, name: string) => `對方更換代打：${from} → ${name || '代打'}`
-export const oppPinchRunSub = (from: string, runner: string) => `對方更換代跑：${from} → ${runner === OPP_PR_UNNAMED || !runner ? '代跑' : runner}`
+export const oppPinchHitSub = (from: string, name: string) => `對方更換代打：${spoken(from)} → ${spoken(name) || '代打'}`
+export const oppPinchRunSub = (from: string, runner: string) => `對方更換代跑：${spoken(from)} → ${runner === OPP_PR_UNNAMED || !runner ? '代跑' : spoken(runner)}`
 
 /**
  * The opponent pitcher each of these plate appearances was the first one against (keyed by row index): 「對方先發・右投 王」,
@@ -380,7 +382,7 @@ export interface FeedHalf {
 export function liveSourceOf(s: RecordState, dueUp?: string): LiveSource {
   const us = offense(s) === 'us'
   const side = us ? undefined : s.oppBatsBySlot?.[s.oppOrder]
-  const batter = us ? { order: s.slot + 1, label: s.lineup[s.slot]?.name || '打者' } : { order: s.oppOrder, label: oppBatterName(oppBatterOf(s)) || `對方第 ${s.oppOrder} 棒`, ...(side === 'L' || side === 'R' ? { bats: OPP_BATS_LABEL[side] } : {}) }
+  const batter = us ? { order: s.slot + 1, label: s.lineup[s.slot]?.name || '打者' } : { order: s.oppOrder, label: spoken(oppBatterName(oppBatterOf(s))) || `對方第 ${s.oppOrder} 棒`, ...(side === 'L' || side === 'R' ? { bats: OPP_BATS_LABEL[side] } : {}) }
   return {
     inning: s.inning, half: s.half, outs: s.outs, pitches: s.pitches, ...(s.speeds ? { speeds: s.speeds } : {}), plays: s.plays ?? [], runners: s.runners, batter,
     pitcher: s.pitcher, ...(s.oppPitcher ? { oppPitcher: s.oppPitcher } : {}), ...(s.oppBatter ? { oppBatter: s.oppBatter } : {}), ...(dueUp ? { dueUp } : {}),
@@ -808,10 +810,10 @@ export function oppPitcherToday(rows: BattingPA[]): string {
 /** A runner on the board's 壘上 row: ours (or a pinch runner) by name; theirs by name, else 「第 3 棒」. */
 export function runnerShort(row: Row | undefined, side: FeedSide, fallback = ''): string {
   if (!row) return fallback
-  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : row.runner
+  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : spoken(row.runner)
   if (side === 'us') return (row as BattingPA).batter || fallback
   const p = row as PitchingPA
-  return oppBatterName(p.oppBatter) || (p.oppOrder ? `第 ${p.oppOrder} 棒` : fallback)
+  return spoken(oppBatterName(p.oppBatter)) || (p.oppOrder ? `第 ${p.oppOrder} 棒` : fallback)
 }
 
 /** Today's plate appearances of the batter up now (ours by name; theirs by batting slot, not another named batter in it). */

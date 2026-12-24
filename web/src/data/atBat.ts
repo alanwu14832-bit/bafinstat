@@ -4,7 +4,7 @@
  * play is being shown on the board the strip stays on the man who has just made it (`stateAt`), then the next one takes his place.
  */
 import { HIT_BASE_COUNT, isPA, OPP_BATS_LABEL, OPP_HAND_LABEL, oppBatterName, type BattingPA, type PitchingPA, type PlayEvent } from './types'
-import { batterRowsToday, basesLine, oppPitcherToday, oppStintRows, pitcherToday, pitchList, runnerShort } from './broadcast'
+import { batterRowsToday, basesLine, oppPitcherToday, oppStintRows, pitcherToday, pitchList, runnerShort, spoken } from './broadcast'
 import { ipDisplay, pitchingLines, type BattingLine } from './stats'
 import { gridCell, type GridTone } from './gameText'
 import { pitchesOf, speedFacts } from './speeds'
@@ -140,7 +140,7 @@ export function atBatOf(s: RecordState, ctx: LiveContext, { end, texts, names }:
   return {
     ...common, results: [], name: s.pitcher, pitching: true, role: '投手', today: nth === 1 ? '今天先發' : `今天第 ${nth} 任投手`,
     figures: [{ value: ipDisplay(l?.outs ?? 0), label: '局數' }, { value: String(l?.k ?? 0), label: '三振' }, { value: String(pitcherToday(s.pitching, s.pitcher, split.current, s.priorPitchers).pc), label: '用球數' }],
-    other: { label: '打者', who: [`${s.oppOrder} 棒`, named, tag].filter(Boolean).join(' '), facts: todayText(rows), fastest: null }, fastest, speeds: speedAsked(s) || fastest !== null,
+    other: { label: '打者', who: [`${s.oppOrder} 棒`, spoken(named), tag].filter(Boolean).join(' '), facts: todayText(rows), fastest: null }, fastest, speeds: speedAsked(s) || fastest !== null,
   }
 }
 
@@ -149,7 +149,7 @@ const roleOf = (order: number, pos?: string) => (pos === 'PH' ? `${order} 棒代
 /** 「右投」 「陳某 左投」; nothing known: 「對方投手」. */
 export function theirPitcher(s: RecordState, opp?: string): string {
   const p = s.oppPitcher
-  return [p?.name, p?.hand ? OPP_HAND_LABEL[p.hand] : ''].filter(Boolean).join(' ') || (s.intra && opp ? `${opp}投手` : '對方投手')
+  return [spoken(p?.name ?? ''), p?.hand ? OPP_HAND_LABEL[p.hand] : ''].filter(Boolean).join(' ') || (s.intra && opp ? `${opp}投手` : '對方投手')
 }
 /** Their pitcher's line against us today. */
 export const theirPitcherToday = (s: RecordState): string => oppPitcherToday(oppStintRows(s.batting, s.oppPitcher, s.oppPitcherFrom))

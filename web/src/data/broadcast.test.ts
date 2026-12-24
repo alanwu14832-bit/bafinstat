@@ -634,3 +634,22 @@ describe('對方打者左打／右打 (batch 18)', () => {
     expect(liveSourceOf({ ...start({ homeAway: '主' }), oppBatsBySlot: { 1: '?' } }).batter.bats).toBeUndefined()
   })
 })
+
+describe('an opponent the recorder wrote by the number on his back', () => {
+  it('is 「35 號」 in the text; a typed name, a batting order and an unnamed 代打 stay as they are', () => {
+    expect(['74', '代打 7', '陳某', '42林柏安', '12號', undefined].map((oppBatter) => batterLabel(P({ oppBatter }), 'opp'))).toEqual(['74 號', '7 號', '陳某', '42林柏安', '12號', '對方第 3 棒'])
+    expect(oppPinchHitSub('74', '7')).toBe('對方更換代打：74 號 → 7 號')
+    expect(oppPinchRunSub('陳某', '35')).toBe('對方更換代跑：陳某 → 35 號')
+  })
+  it('and so are the runners who come home', () => {
+    let s = start({ homeAway: '客' })
+    const them = (n: string, result: string, edit?: (plan: PAPlan, st: RecordState) => void) => { s = pa({ ...s, oppBatter: n }, ['IP'], result, edit) }
+    // (three quick outs for us first)
+    for (let i = 0; i < 3; i++) s = pa(s, ['IP'], '外飛')
+    them('35', '一安'); them('74', '二安', (plan, st) => { plan.runners[at(st, 1)] = 'home' })
+    const said = pas(feed(s)).at(-1)!
+    expect(itemText(said)).toContain('74 號 ')
+    expect(itemText(said)).toContain('35 號回本壘得分')
+    expect(said.words).toMatchObject({ who: '74 號', back: '35 號回本壘' })
+  })
+})
