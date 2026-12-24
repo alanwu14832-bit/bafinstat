@@ -46,8 +46,9 @@ export function battedColumns<T extends BattedBallLine>(): Column<T>[] {
   ]
 }
 
+/** the columns after BIP, in the order of `battedColumns`: GB LD FB PU AIR｜Pull Center Oppo｜Soft Med Hard｜HR/FB and the three BABIP */
 const GROUPS: Array<{ title: string; span: number }> = [
-  { title: '擊球種類', span: 6 }, { title: '方向', span: 3 }, { title: '強度', span: 3 }, { title: '結果', span: 4 },
+  { title: '擊球種類', span: 5 }, { title: '方向', span: 3 }, { title: '強度', span: 3 }, { title: '結果', span: 4 },
 ]
 
 interface Row { id: string; name: string; line: BattedBallLine }
@@ -72,7 +73,7 @@ export function BattedBallTable({ kind, rows, id, title = '擊球剖面' }: { ki
                 <tr className="text-[11px] text-muted">
                   <th rowSpan={2} className="text-left font-medium px-4 py-2 align-bottom sticky left-0 bg-surface">{pit ? '投手' : '打者'}</th>
                   <th rowSpan={2} className="text-right font-medium px-3 py-2 align-bottom">BIP</th>
-                  {GROUPS.map((g) => <th key={g.title} colSpan={g.span} className="text-center font-medium px-3 pt-2 pb-1 border-b border-border">{g.title}</th>)}
+                  {GROUPS.map((g) => <th key={g.title} colSpan={g.span} className="text-center max-md:text-left font-medium px-3 pt-2 pb-1 border-b border-border">{g.title}</th>)}
                 </tr>
                 <tr className="text-[11px] text-ink-2">
                   {cols.slice(1).map((c) => <th key={c.key} className="text-right font-medium px-3 py-1.5 whitespace-nowrap">{c.header}</th>)}

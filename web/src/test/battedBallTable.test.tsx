@@ -32,6 +32,11 @@ describe('擊球剖面 table', () => {
     const t = screen.getAllByRole('table').find((x) => within(x).queryByText('PU%'))!
     for (const h of heads) expect(within(t).getByText(h)).toBeInTheDocument()
     for (const g of ['擊球種類', '方向', '強度', '結果']) expect(within(t).getByText(g)).toBeInTheDocument()
+    // every title stands over its own columns (擊球種類 took Pull% too and pushed 方向 one to the right, until 2026-12-24)
+    const names = [...t.querySelectorAll('thead tr:nth-child(2) th')].map((x) => x.textContent), under: Record<string, Array<string | null>> = {}
+    for (const th of t.querySelectorAll<HTMLTableCellElement>('thead tr:first-child th[colspan]')) under[th.textContent!] = names.splice(0, th.colSpan)
+    expect(under).toEqual({ 擊球種類: heads.slice(0, 5), 方向: heads.slice(5, 8), 強度: heads.slice(8, 11), 結果: heads.slice(11) })
+    expect(names).toEqual([])
     const body = within(t).getAllByRole('row').slice(2)
     expect(body).toHaveLength(2)
     expect(body[0]).toHaveTextContent(hitter)
