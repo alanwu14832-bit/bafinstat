@@ -70,7 +70,7 @@
   --ours: var(--accent);
   --ours-ink: #17120a;
   --ours-pale: color-mix(in srgb, var(--ours) 38%, var(--surface));
-  /* on a tint of our colour about two thirds deep: the page's ink in the light theme, the colour's own in the dark one */
+  /* on our colour at the field's deeper steps (70%, 85%): the page's ink in the light theme, the colour's own in the dark one */
   --ours-mid-ink: var(--ink);
   --theirs: var(--series-2);
   --theirs-soft: color-mix(in srgb, var(--series-2) 66%, var(--surface));

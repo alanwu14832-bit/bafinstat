@@ -2,16 +2,18 @@
  * 2026-12-24, the user: 「A 和 B 一起做」 — the art direction's shared rules: nine type sizes held by the build, the pages that wear
  * them, and the pieces the new pages are made of.
  */
+import { readFileSync } from 'node:fs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NINE, nineOf, nineSizes } from '../../scripts/nine-sizes'
 import { wearsNine } from '../components/layout/nine'
+import { accentCss, resolveTeam } from '../config/teamDefaults'
 import { AverageLead, oppSlg } from '../components/ui/AverageLead'
 import { FigureTable, NameCell, RefBar } from '../components/ui/FigureTable'
 import { PaPartsCard } from '../components/charts/PaPartsCard'
 import { FlightCard } from '../components/charts/FlightCard'
-import { FieldSlices } from '../components/charts/FieldSlices'
+import { DEPTHS, FieldSlices, depthOf, inkAt } from '../components/charts/FieldSlices'
 import { RankGrid } from '../components/charts/RankGrid'
 import { flightCounts, type BattingLine, type PitchingLine } from '../data/stats'
 import { FIELD_ZONES, type FieldZone } from '../data/pregame'
@@ -86,6 +88,23 @@ describe('the pieces', () => {
     expect(fill('RF')).toBe('var(--surface-2)') // nothing there
     rerender(<FieldSlices label="落點" zones={zones} hits={hits} pct />)
     expect(screen.getByRole('img', { name: '落點：左外野 56%、中外野 42%、投捕 3%' })).toBeInTheDocument()
+  })
+  it('the figures on a slice read at every step of the paint, in this team\'s colour, light and dark (4.5:1)', () => {
+    expect([0, 1, 2.5, 5, 7.5, 10].map((n) => depthOf(n, 10))).toEqual([0, ...DEPTHS])
+    const css = readFileSync('src/styles/tokens.css', 'utf8'), team = accentCss(resolveTeam({}))
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+    const lum = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0)
+    const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
+    // the page's own colours stand in tokens.css, the team's (another one in the dark theme) in the style written into the page
+    for (const [theme, page, ours] of [['light', ':root {', 'html:root{'], ['dark', ':root[data-theme="dark"] {', 'html:root[data-theme="dark"]{']]) {
+      const from = [team.slice(team.indexOf(ours)), css.slice(css.indexOf(page))]
+      const value = (name: string): string => { const v = from.map((t) => t.match(new RegExp(`${name}:\\s*([^;}]+)`))).find(Boolean)![1].trim(); return v.startsWith('var(') ? value(v.slice(4, -1)) : v }
+      const paint = rgb(value('--ours')), surface = rgb(value('--surface'))
+      for (const depth of DEPTHS) {
+        const on = paint.map((v, i) => Math.round(v * depth + surface[i] * (1 - depth)))
+        expect(ratio(on, rgb(value(inkAt(depth).slice(4, -1)))), `${theme} ${depth}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
   it('a bar is in our colour from the team\'s line up, pale below it; for a number where less is better, the other way', () => {
     const fill = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-bar]')?.style.background

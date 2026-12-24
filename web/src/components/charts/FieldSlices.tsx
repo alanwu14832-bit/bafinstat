@@ -25,11 +25,13 @@ export const ZONE_AT: Record<FieldZone, { name: string; code: string }> = {
   '3B': { name: '三壘', code: '3B' }, SS: { name: '游擊', code: 'SS' }, '2B': { name: '二壘', code: '2B' }, '1B': { name: '一壘', code: '1B' }, P: { name: '投捕', code: 'P・C' },
 }
 
-/** How deep a slice is painted: 0 for none, else from a third of our colour up to all of it at the field's highest count. */
-export const depthOf = (n: number, max: number) => (n <= 0 || max <= 0 ? 0 : 0.34 + 0.66 * Math.min(1, n / max))
+/** How deep a slice is painted: 0 for none, else one of five steps, all of our colour at the field's highest count. Steps, not every
+ *  shade between: these are the depths at which the small figures read (4.5:1) in all three team colours, light and dark. */
+export const DEPTHS = [0.32, 0.48, 0.7, 0.85, 1]
+export const depthOf = (n: number, max: number) => (n <= 0 || max <= 0 ? 0 : DEPTHS[Math.round(Math.min(1, n / max) * (DEPTHS.length - 1))])
 const paint = (depth: number, some = false) => (depth > 0 ? `color-mix(in srgb, var(--ours) ${Math.round(depth * 100)}%, var(--surface))` : some ? 'color-mix(in srgb, var(--ours) 14%, var(--surface))' : 'var(--surface-2)')
-/** what is written on it: our colour's own ink where the paint is (nearly) all of it, else the page's (dark mode turns sooner: --ours-mid-ink) */
-const inkAt = (depth: number) => (depth > 0.88 ? 'var(--ours-ink)' : depth > 0.62 ? 'var(--ours-mid-ink)' : 'var(--ink)')
+/** what is written on it: the page's ink on the pale steps, our colour's own on the last; the two between go by the theme (--ours-mid-ink) */
+export const inkAt = (depth: number) => (depth > 0.9 ? 'var(--ours-ink)' : depth > 0.5 ? 'var(--ours-mid-ink)' : 'var(--ink)')
 export const fillOf = (n: number, max: number) => paint(depthOf(n, max))
 export const inkOf = (n: number, max: number) => inkAt(depthOf(n, max))
 
