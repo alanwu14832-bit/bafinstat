@@ -101,12 +101,15 @@ const newPitcher = async (name) => {
 }
 
 // ---------------------------------------------------------------- reading /live
-const card = () => lv.locator('section', { has: lv.locator('h2, h3', { hasText: /^文字轉播$/ }) }).first()
-const board = () => lv.locator('main').locator('div.\\@container').first()
+// (2026-12-24, the new board: the last play's whole sentence is the board's own hidden line, 本打席 the strip under it. Every look is a
+// fresh load, so nothing is playing; the page left open while a run scores is checked at the end)
+const card = () => lv.getByRole('region', { name: '文字轉播', exact: true })
+const board = () => lv.locator('main [data-board-layout]').first()
+const strip = () => lv.getByRole('region', { name: '本打席', exact: true })
 async function reload() { await lv.goto(`${URL}/live`, { waitUntil: 'networkidle' }); await lv.waitForTimeout(350) }
-// (2026-11-28: 最新 is on the board, 投手／打者／壘上／下一棒 in the 本打席 card under it — look anywhere on the page)
-const rowValue = async (label) => (await lv.locator('main').locator('span', { hasText: new RegExp(`^${label}$`) }).first().locator('xpath=following-sibling::span[1]').innerText().catch(() => '')).trim()
-const rowNum = async (label) => (await lv.locator('main').locator('span', { hasText: new RegExp(`^${label}$`) }).first().locator('xpath=following-sibling::span[2]').innerText().catch(() => '')).trim()
+const latest = async () => (await board().locator('[data-last]').locator('xpath=preceding-sibling::span[1]').textContent().catch(() => '')).trim()
+// (while they bat the strip is our pitcher: 局數, 三振, 用球數)
+const thrown = async () => (await strip().locator('dl > div', { hasText: '用球數' }).locator('dd').textContent({ timeout: 2000 }).catch(() => '')).trim()
 const feedText = async () => (await card().innerText().catch(() => '')).replace(/\s+/g, ' ')
 let step = 0
 const shots = []
@@ -116,18 +119,18 @@ async function look(label, want = {}) {
   const feed = await feedText()
   for (const t of want.feed ?? []) if (!feed.includes(t)) fails.push(`#${step} ${label}：文字轉播沒有「${t}」`)
   for (const t of want.notFeed ?? []) if (feed.includes(t)) fails.push(`#${step} ${label}：文字轉播不該有「${t}」`)
-  for (const sc of want.score ?? []) if (!(await card().getByLabel(`比分 客 ${sc[0]} 比 主 ${sc[1]}`).count())) fails.push(`#${step} ${label}：得分的打席沒有比分 ${sc[0]}:${sc[1]}`)
-  if (want.latest !== undefined) { const e = await rowValue('最新'); if (!e.includes(want.latest)) fails.push(`#${step} ${label}：最新是「${e}」，應有「${want.latest}」`) }
-  const due = (await board().getByText('攻守交換後').count()) > 0
+  for (const sc of want.score ?? []) if (!(await card().getByLabel(`得分後 客 ${sc[0]} 比 主 ${sc[1]}`).count())) fails.push(`#${step} ${label}：得分的打席沒有比分 ${sc[0]}:${sc[1]}`)
+  if (want.latest !== undefined) { const e = await latest(); if (!e.includes(want.latest)) fails.push(`#${step} ${label}：最新是「${e}」，應有「${want.latest}」`) }
+  const due = (await strip().getByText('攻守交換後').count()) > 0
   if (want.due === false && due) fails.push(`#${step} ${label}：${want.outs ?? 0} 出局就出現「攻守交換後」`)
   if (want.due === true && !due) fails.push(`#${step} ${label}：兩出局卻沒有「攻守交換後」`)
   if (want.pitchCount) {
-    // 紀錄比賽's own number (我隊投手 X・用球 N) against the board's 投手 row
+    // 紀錄比賽's own number (我隊投手 X・用球 N) against the strip's 用球數
     const rec = (await main.innerText()).match(/我隊投手 \S+・用球 (\d+)/)?.[1]
-    const shown = await rowNum('投手')
-    if (!rec || shown !== `${rec} 球`) fails.push(`#${step} ${label}：即時比分投手 ${shown}，紀錄比賽用球 ${rec}`)
+    const shown = await thrown()
+    if (!rec || shown !== rec) fails.push(`#${step} ${label}：即時比分投手 ${shown}，紀錄比賽用球 ${rec}`)
   }
-  shots.push({ step, label, latest: await rowValue('最新'), feed: feed.slice(0, 600) })
+  shots.push({ step, label, latest: await latest(), feed: feed.slice(0, 600) })
 }
 
 // ================================================================ the game
@@ -213,8 +216,12 @@ async function checkBox(label) {
   if (oppP.length !== 1 || oppP[0][0] !== '對方投手' || oppP[0].at(-1) !== ours) fails.push(`${label} Box Score 對方投手：${JSON.stringify(oppP)}，應為 對方投手 ${ours} 球`)
 }
 await reload()
-// (2026-11-28, redesign A+D: one 文字轉播｜Box Score switch at every width, under the 本打席 card; 得分經過 and 今日投手 beside)
-for (const t of ['本打席', '得分經過', '今日投手']) if (!(await lv.locator('main h2', { hasText: new RegExp(`^${t}$`) }).count())) fails.push(`1400 寬時沒有「${t}」卡片`)
+// (one 文字轉播｜Box Score switch at every width, under the 本打席 strip; 得分經過 and 今日投手 beside it)
+if (!(await strip().count())) fails.push('1400 寬時沒有「本打席」')
+for (const t of ['得分經過', '今日投手']) if (!(await lv.locator('main h2', { hasText: new RegExp(`^${t}$`) }).count())) fails.push(`1400 寬時沒有「${t}」卡片`)
+const line = await board().getByRole('table', { name: '逐局比分' }).getByRole('row').evaluateAll((rs) => rs.slice(1).map((r) => r.querySelector('[role=rowheader] .sr-only').textContent.trim() + ' ' + [...r.querySelectorAll('[role=cell]')].map((c) => c.querySelector('[data-hung]')?.dataset.hung ?? (c.querySelector('.sr-only') ? '' : c.textContent.trim())).filter(Boolean).join(' ')))
+// hand-scored, the 3rd just begun: ours 2 1 0, 3 runs, 4 hits (一安, 二安, 二安, 一安), no error; theirs 1 0, 1 run, 2 hits
+if (!/ 2 1 0 3 4 0$/.test(line[0] ?? '') || !/^模擬隊 1 0 1 2 0$/.test(line[1] ?? '')) fails.push(`計分板的逐局比分不對：${line.join(' / ')}`)
 await lv.screenshot({ path: `${S}/live-feed-1400.png`, fullPage: true })
 await lv.getByRole('tablist', { name: '看文字轉播或 Box Score' }).getByRole('tab', { name: 'Box Score' }).click(); await lv.waitForTimeout(300)
 await checkBox('1400 寬')
@@ -232,11 +239,11 @@ for (const t of ['2 分打點', '投手暴投，對方第 3 棒回本壘得分',
 await card().getByRole('button', { name: '全部', exact: true }).click(); await lv.waitForTimeout(300)
 await lv.setViewportSize({ width: 360, height: 800 }); await reload()
 const phone = await lv.evaluate(() => {
-  const sw = document.documentElement.scrollWidth
-  const heads = [...document.querySelectorAll('main th')].filter((th) => ['R', 'H', 'E'].includes(th.textContent?.trim() ?? '')).map((th) => th.getBoundingClientRect().right)
-  const nameEls = [...document.querySelectorAll('main div.\\@container span.truncate.font-semibold')].slice(0, 2)
-  const nameOk = nameEls.map((el) => { const fs = parseFloat(getComputedStyle(el).fontSize); return { text: el.textContent, ok: el.clientWidth >= 2 * fs } })
-  return { sw, heads, nameOk }
+  const board = document.querySelector('main [data-board-layout]')
+  const heads = [...board.querySelectorAll('[role=columnheader]')].filter((h) => ['R', 'H', 'E'].includes(h.textContent.trim())).map((h) => Math.round(h.getBoundingClientRect().right))
+  // (the two names over the plates: whole, or at least two characters of a long one)
+  const nameOk = [...board.querySelectorAll('span.absolute.truncate')].slice(0, 2).map((el) => ({ text: el.textContent, ok: el.scrollWidth <= el.clientWidth + 1 || el.clientWidth >= 2 * parseFloat(getComputedStyle(el).fontSize) }))
+  return { sw: document.documentElement.scrollWidth, heads, nameOk }
 })
 if (phone.sw > 360) fails.push(`360 寬時頁面可以左右捲動（scrollWidth ${phone.sw}）`)
 if (phone.heads.length !== 3 || phone.heads.some((r) => r > 360)) fails.push(`360 寬時 R/H/E 不在畫面內：${JSON.stringify(phone.heads)}`)
@@ -264,7 +271,7 @@ if (!(await lv.getByRole('region', { name: '我隊打擊' }).count())) fails.pus
 await lv.getByRole('tab', { name: '文字轉播' }).click(); await lv.waitForTimeout(200)
 await lv.getByRole('button', { name: '大螢幕', exact: true }).click(); await lv.waitForTimeout(500)
 const big = lv.getByRole('dialog', { name: '即時比分大螢幕' })
-if (!(await big.count()) || !(await big.getByText('最新', { exact: true }).count())) fails.push('大螢幕沒有打開或沒有「最新」')
+if (!(await big.count()) || !(await big.locator('[data-last]').getAttribute('data-last').catch(() => ''))) fails.push('大螢幕沒有打開或沒有最後一球的結果')
 await lv.screenshot({ path: `${S}/live-360-big.png` })
 await lv.keyboard.press('Escape')
 // (a headless browser stays fullscreen after the dialog closes, and a fullscreen window cannot be resized)
@@ -299,6 +306,42 @@ if ((await midCard.count()) !== 1) fails.push('比賽中的比賽列表卡片沒
 else { const c = await badges(midCard); if (c['勝'] || c['敗'] || c['和']) fails.push('比賽中的比賽列表卡片還寫著勝敗') }
 // back to the game page in tab 2: it should turn to 勝 by itself once tab 1 finishes the game (same browser)
 await lv.goto(`${URL}/games/${encodeURIComponent(gid)}`, { waitUntil: 'networkidle' }); await lv.waitForTimeout(400)
+
+// ---------------------------------------------------------------- 2026-12-24: the page left open while runs score (with its motion)
+// tab 2 stays on /live at a phone's size and is never reloaded: the two scores stand on the board in every frame, ours only ever goes up,
+// 3 → 5, the photo card comes up over 本打席, and once the play has been shown the page says what a fresh load says
+await us({ steps: ['IP'], result: '一安', loc: 8, traj: 'L', batter: 1 })
+await lv.setViewportSize({ width: 390, height: 844 }); await lv.bringToFront(); await reload(); await lv.waitForTimeout(600)
+const still = () => lv.evaluate(() => {
+  const b = document.querySelector('main [data-board-layout]'), hung = [...b.querySelectorAll('[data-hung]')].map((x) => x.dataset.hung).join(' ')
+  return [hung, b.querySelector('[data-last]').previousElementSibling.textContent, b.querySelector('svg[role=img]').getAttribute('aria-label'), document.querySelector('[aria-label="本打席"] h2')?.textContent].join('｜')
+})
+await lv.evaluate(() => {
+  const seen = [], t0 = performance.now(); window.__seen = seen
+  const tick = () => {
+    const b = document.querySelector('main [data-board-layout]'), plates = b ? [...b.querySelectorAll('[data-hung]')].slice(0, 2) : []
+    const inView = plates.every((x) => { const r = x.getBoundingClientRect(); return r.width > 40 && r.top >= 0 && r.bottom <= innerHeight && document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).slice(0, 3).some((e) => x.contains(e)) })
+    const a = plates[0]?.dataset.hung, h = plates[1]?.dataset.hung, card = document.querySelector('[data-photo-card]')?.dataset.photoCard ?? '', last = seen.at(-1)
+    if (!last || last.a !== a || last.h !== h || last.card !== card || last.inView !== inView) seen.push({ t: Math.round(performance.now() - t0), a, h, card, inView })
+    if (performance.now() - t0 < 60000) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+})
+await us({ steps: ['IP'], result: '全壘打', loc: 7, traj: 'F', runners: { 1: 'home' }, batter: 'home', rbi: 2 })
+await lv.waitForFunction(() => window.__seen.at(-1)?.a === '5', null, { timeout: 15000 }).catch(() => fails.push('開著的即時比分沒有出現新的比分'))
+await lv.waitForTimeout(800); await lv.screenshot({ path: `${S}/live-scoring.png` })
+await lv.waitForTimeout(4000)
+const seen = await lv.evaluate(() => window.__seen), after = await still()
+if (seen.some((x) => !x.inView)) fails.push(`得分動畫播放時，比分被蓋住或不在畫面上：${JSON.stringify(seen.filter((x) => !x.inView))}`)
+if (seen.some((x) => x.h !== '1') || seen.map((x) => Number(x.a)).some((v, i, l) => !(v >= 3 && v <= 5) || (i > 0 && v < l[i - 1]))) fails.push(`得分動畫播放時，比分不是從 3 往上變成 5：${JSON.stringify(seen)}`)
+if (!seen.some((x) => x.card === '兩分')) fails.push(`全壘打沒有出現照片卡：${JSON.stringify(seen)}`)
+await reload(); await lv.waitForTimeout(400)
+const fresh = await still()
+if (after !== fresh) fails.push(`播完之後的畫面跟重新打開的不一樣：\n  播完 ${after}\n  重開 ${fresh}`)
+log('得分動畫', JSON.stringify(seen))
+await lv.setViewportSize({ width: 1400, height: 1000 })
+await lv.goto(`${URL}/games/${encodeURIComponent(gid)}`, { waitUntil: 'networkidle' }); await lv.waitForTimeout(400)
+await p.bringToFront()
 
 // ---------------------------------------------------------------- 結束比賽: the game page's 文字轉播 tab says the same
 await main.getByRole('button', { name: '結束比賽', exact: true }).click(); await p.waitForTimeout(300)

@@ -72,8 +72,8 @@ describe('where he stands in a photo', () => {
     expect(cleanLook({ who }).who).toEqual(who)
     expect('who' in cleanLook({})).toBe(false)
   })
-  it('the photos already there all have one', () => {
-    for (const [path, w] of Object.entries(whos)) { expect(path).toMatch(/^bg\//); expect(cleanWho(w)).toBeDefined() }
+  it('the photos already there all have one (a front photo only where it is him at bat)', () => {
+    for (const [path, w] of Object.entries(whos)) { expect(path).toMatch(/^(bg|fg)\//); expect(cleanWho(w)).toBeDefined() }
   })
   it('the largest one, his box, and the middle of his upper half', () => {
     // a 10 × 10 picture: him 2–4 across and 1–8 down with an arm out to 7 at the top, and someone small at the edge

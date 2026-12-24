@@ -19,11 +19,13 @@ export interface CardProps {
   still?: boolean
   /** Anchor for links such as /pitching?sort=era#stats; clears the sticky top bar when scrolled to (on a game page the pinned header too). */
   id?: string
+  /** a card without a title of its own: what a screen reader calls it */
+  label?: string
 }
 
 /** The one container: white surface floating on the gray ground with a soft shadow, no border. Header and body share the
  *  same inset (--card-x: 20px; on the pages of components/layout/nine.ts 12 on a phone, 24 wider, under a 28px title). */
-export function Card({ title, subtitle, noteOpen, action, children, className, bodyClassName, flush, still, id }: CardProps) {
+export function Card({ title, subtitle, noteOpen, action, children, className, bodyClassName, flush, still, id, label }: CardProps) {
   const hasHeader = !!(title || subtitle || action)
   const info = useInfoNote(title ? subtitle : null, { what: typeof title === 'string' ? title : undefined, open: noteOpen })
   const cls = cx('bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] flex flex-col min-w-0', id && 'scroll-mt-[var(--game-pin,calc(112px-var(--bars-top)))]', className)
@@ -42,7 +44,7 @@ export function Card({ title, subtitle, noteOpen, action, children, className, b
       <div className={cx(flush ? cx('overflow-clip rounded-b-[var(--radius)]', !hasHeader && 'rounded-t-[var(--radius)]') : hasHeader ? 'px-[var(--card-x)] pb-[var(--card-y)]' : 'px-[var(--card-x)] py-[var(--card-y)]', 'min-w-0 flex-1', bodyClassName)}>{children}</div>
     </>
   )
-  if (still) return <section id={id} className={cls}>{body}</section>
+  if (still) return <section id={id} aria-label={label} className={cls}>{body}</section>
   return <Reveal as="section" id={id} className={cls}>{body}</Reveal>
 }
 

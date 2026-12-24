@@ -447,6 +447,7 @@ html.record-large .record-zoom { zoom: 1.2; }
 html { scroll-padding-top: var(--bars-top); scroll-padding-bottom: calc(12px + var(--bottom-nav) + env(safe-area-inset-bottom, 0px)); }
 /* the sections' own scroll margins were measured from the top of the screen and say where a jump lands: less what the
    padding already gives, a jump lands where it did */
+.scroll-mt-14 { scroll-margin-top: calc(56px - var(--bars-top)); }
 .scroll-mt-20 { scroll-margin-top: calc(80px - var(--bars-top)); }
 .scroll-mt-28 { scroll-margin-top: calc(112px - var(--bars-top)); }
 .scroll-mt-40 { scroll-margin-top: calc(160px - var(--bars-top)); }

@@ -26,20 +26,17 @@ export function IdleBoard({ last, ds, next, note }: { last?: GameSummary; ds: Da
       {last && <FinalBoard g={last} ds={ds} head={<><span className="shrink-0 font-bold" style={{ color: 'var(--board-ink)' }}>最近一場</span><span className="min-w-0 truncate">{[dayText(last.game.date), last.game.tournament, last.game.venue].filter(Boolean).join('　')}</span></>}
         link={{ to: `/games?game=${encodeURIComponent(last.game.id)}`, text: '看這場的成績' }} />}
       {note && <p className="px-[var(--card-x)] text-[14px] text-critical-text">{note}</p>}
-      <section aria-label="下一場" className="bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] px-[var(--card-x)] py-[var(--card-y)] flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div className="min-w-0">
-          <h2 className="card-title text-ink">下一場</h2>
-          {next ? (
-            <>
-              <p className="mt-1 font-display font-bold text-[20px] leading-[1.35] text-ink">vs {next.opponent}</p>
+      <section aria-label="下一場" className="bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] px-[var(--card-x)] py-[var(--card-y)]">
+        <div className="flex items-center justify-between gap-4"><h2 className="card-title text-ink">下一場</h2><Button size="sm" variant="outline" to="/games?view=schedule" className="shrink-0">看賽程</Button></div>
+        {next ? (
+          <div className="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-3.5">
+            <div className="min-w-0">
+              <p className="font-display font-bold text-[20px] leading-[1.35] text-ink">vs {next.opponent}</p>
               <p className="text-[14px] leading-[1.6] text-ink-2">{[next.tournament, next.venue].filter(Boolean).join('　')}</p>
-            </>
-          ) : <p className="mt-1 text-[17px] text-ink-2">還沒排定</p>}
-        </div>
-        <div className="flex items-end gap-5">
-          {next && <p className="flex items-baseline gap-3 figure font-bold leading-none text-ink whitespace-nowrap"><span className="text-[40px]">{dayText(next.date)}</span>{next.time && <span className="text-[28px]">{next.time}</span>}</p>}
-          <Button size="sm" variant="outline" to="/games?view=schedule">看賽程</Button>
-        </div>
+            </div>
+            <p className="flex items-baseline gap-3 figure font-bold leading-none text-ink whitespace-nowrap"><span className="text-[40px]">{dayText(next.date)}</span>{next.time && <span className="text-[28px]">{next.time}</span>}</p>
+          </div>
+        ) : <p className="mt-1 text-[17px] text-ink-2">還沒排定</p>}
       </section>
     </>
   )

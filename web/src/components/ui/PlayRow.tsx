@@ -8,15 +8,15 @@ import { itemText, type FeedItem, type Score2 } from '../../data/broadcast'
  * the score after it with the side that scored in ink. The 文字轉播 and 得分經過 are both made of it. The whole sentence is what a
  * screen reader hears.
  */
-export function PlayRow({ mark, it, weTop, right, open, onToggle, children }: { mark: ReactNode; it: FeedItem; /** we bat in the top halves */ weTop: boolean; /** in place of the score */ right?: ReactNode; open?: boolean; onToggle?: () => void; children?: ReactNode }) {
-  const w = shortOf(it), score = 'score' in it ? it.score : undefined, under = [it.kind === 'pa' && it.earlier, w.back].filter(Boolean).join('，')
+export function PlayRow({ mark, it, weTop, brief, right, open, onToggle, children }: { mark: ReactNode; it: FeedItem; /** we bat in the top halves */ weTop: boolean; /** 得分經過: of the plays between the pitches only the runs */ brief?: boolean; /** in place of the score */ right?: ReactNode; open?: boolean; onToggle?: () => void; children?: ReactNode }) {
+  const w = shortOf(it), score = 'score' in it ? it.score : undefined, under = [it.kind === 'pa' && (brief ? it.earlier : it.between), w.back].filter(Boolean).join('，')
   const line = (
     <>
       <span aria-hidden className="shrink-0 w-8 flex justify-start text-ink-2">{mark}</span>
       <span className="min-w-0 flex-1">
-        <span className="sr-only">{itemText(it)}</span>
+        <span className="sr-only">{it.kind === 'pa' && it.moves.map((m) => `${m.text}。`).join('')}{itemText(it)}</span>
         <span aria-hidden className="flex flex-wrap items-baseline gap-x-2 min-w-0">{w.who && <span className="font-display font-bold text-[17px] leading-[1.4] whitespace-nowrap">{w.who}</span>}{w.what && <span className="text-[14px] leading-[1.45] font-medium">{w.what}</span>}</span>
-        {under && <span aria-hidden className={cx('block text-[14px] leading-[1.45] text-ink-2', !open && 'truncate')}>{under}</span>}
+        {under && <span aria-hidden className={cx('text-[14px] leading-[1.45] text-ink-2', open ? 'block' : 'line-clamp-2')}>{under}</span>}
       </span>
       {score ? <ScoreFigure score={score} by={(it.side === 'us') === weTop ? 'away' : 'home'} /> : right}
       {onToggle && <ChevronDown aria-hidden className={cx('size-4 -mr-1 shrink-0 text-ink-2 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />}

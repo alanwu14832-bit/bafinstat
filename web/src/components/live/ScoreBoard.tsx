@@ -18,18 +18,19 @@ export interface BoardTeam { name: string; mark: (size: number) => ReactNode }
 
 /** The board's own width (0 before it is on the page: a phone's). `big`: the whole screen's height too. */
 export function useBoardSize(ref: RefObject<HTMLElement | null>, big = false): BoardSize {
-  const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+  const [box, setBox] = useState<{ w: number; h: number; short?: boolean }>({ w: 0, h: 0 })
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const read = () => { const w = Math.round(el.clientWidth), h = Math.round(el.clientHeight); setBox((b) => (b.w === w && (b.h === h || !big) ? b : { w, h })) }
+    // (turned on its side a phone's board changes its width, so the height is read again with it)
+    const read = () => { const w = Math.round(el.clientWidth), h = Math.round(el.clientHeight), short = window.innerHeight < 480; setBox((b) => (b.w === w && (b.h === h || !big) && b.short === short ? b : { w, h, short })) }
     read()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(read)
     ro.observe(el)
     return () => ro.disconnect()
   }, [ref, big])
-  return boardSize(box.w, big ? { h: box.h || 900 } : undefined)
+  return boardSize(box.w, big ? { h: box.h || 900 } : undefined, box.short)
 }
 
 const SOFT = 'color-mix(in srgb, var(--board-ink) 66%, transparent)', RULE = '1px solid color-mix(in srgb, var(--board-ink) 12%, transparent)'
@@ -100,9 +101,9 @@ const LAMP = { S: '#e5a53a', B: '#4cc47a', O: '#e0554a' } as const
 const Lamps = memo(function Lamps({ s, on, gap, d, f }: { s: number; on: { s: number; b: number; o: number } | null; gap: number; d: number; f: number }) {
   if (!on) return null
   return (
-    <span aria-hidden className="absolute inset-x-0 flex justify-center" style={{ gap: s }}>
+    <span role="img" aria-label={`${on.s} 好 ${on.b} 壞 ${on.o} 出局`} className="absolute inset-x-0 flex justify-center" style={{ gap: s }}>
       {([['S', 2, on.s], ['B', 3, on.b], ['O', 2, on.o]] as const).map(([l, n, k]) => (
-        <span key={l} data-lamp={`${l}${k}`} className="figure flex items-center font-semibold" style={{ gap, fontSize: f, lineHeight: 1, color: SOFT }}>{l}
+        <span key={l} aria-hidden data-lamp={`${l}${k}`} className="figure flex items-center font-semibold" style={{ gap, fontSize: f, lineHeight: 1, color: SOFT }}>{l}
           {Array.from({ length: n }, (_, i) => <span key={i} className="rounded-full" style={{ width: d, height: d, background: i < k ? LAMP[l] : 'rgb(243 239 231 / 0.17)' }} />)}
         </span>
       ))}
@@ -120,7 +121,7 @@ export function FaceOff({ s, f, teams, bases, finished = false }: { s: BoardSize
       <div className="absolute left-1/2 -translate-x-1/2" style={{ top: s.fy, width: s.fw, opacity: f.field < 1 ? f.field : undefined }}><BoardField f={f} label={bases} style={{ width: s.fw, height: Math.round(s.fw * 0.92) }} /></div>
       <Side s={s} team={teams[0]} plate={f.score[0]} glow={f.glow[0]} batting={f.batting === 0} right={false} room={room} />
       <Side s={s} team={teams[1]} plate={f.score[1]} glow={f.glow[1]} batting={f.batting === 1} right room={room} />
-      <span className="figure absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-bold" style={{ top: s.iy, fontSize: s.inn, lineHeight: 1.4 }}>
+      <span data-inning={f.over ? 'over' : `${f.inning}${f.half ? 'bottom' : 'top'}`} className="figure absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-bold" style={{ top: s.iy, fontSize: s.inn, lineHeight: 1.4 }}>
         {f.over ? '終場' : <><span aria-hidden style={{ color: 'var(--board-lit)', marginRight: s.inn * 0.24 }}>{f.half ? '▼' : '▲'}</span>{f.inning} 局{f.half ? '下' : '上'}</>}
       </span>
       {f.plaque && (
@@ -133,15 +134,21 @@ export function FaceOff({ s, f, teams, bases, finished = false }: { s: BoardSize
   )
 }
 
+/** Extra innings: the row scrolls under the marks at the left and R H E at the right, which cover the board's own margin as well (a
+ *  row that is only a few pixels too long would otherwise end under R, the inning in play hidden: 2026-12-24). */
+const pinLeft = (s: BoardSize): CSSProperties => ({ width: s.mark + s.lsP, paddingLeft: s.lsP, marginLeft: -s.lsP, marginRight: Math.round(s.mark * 0.18), boxSizing: 'border-box', background: 'var(--board)' })
+const pinRight = (s: BoardSize): CSSProperties => ({ gap: s.cg, paddingLeft: s.cg, paddingRight: s.lsP, marginRight: -s.lsP, background: 'var(--board)' })
 const LineRow = memo(function LineRow({ s, team, line, over }: { s: BoardSize; team: BoardTeam; line: LineNow; over: boolean }) {
   const small: CSSProperties = { width: s.hw, fontSize: s.hf, lineHeight: `${s.ch}px`, textAlign: 'center', color: 'color-mix(in srgb, var(--board-ink) 82%, transparent)' }
   return (
     <div role="row" className="flex items-center" style={{ gap: s.cg, height: s.ch, marginBottom: Math.round(s.ch * 0.1) }}>
-      <span role="rowheader" className="shrink-0 flex sticky left-0 z-[1]" style={{ width: s.mark, marginRight: Math.round(s.mark * 0.18), background: 'var(--board)' }}><span aria-hidden className="flex">{team.mark(s.mark)}</span><span className="sr-only">{team.name}</span></span>
+      <span role="rowheader" className="shrink-0 flex sticky left-0 z-[1]" style={pinLeft(s)}><span aria-hidden className="flex">{team.mark(s.mark)}</span><span className="sr-only">{team.name}</span></span>
       {line.cells.map((c, i) => <span key={i} role="cell" className="flex" style={{ flex: '1 1 0', minWidth: s.cw }}><Hung {...c} f={s.cf} r={s.r} className="w-full" style={{ height: s.ch }} dim={over && c.now === 'X' ? 1 : c.dim} />{c.slot && <span className="sr-only">還沒打</span>}</span>)}
-      <span role="cell" className="shrink-0 flex" style={{ marginLeft: s.cg }}><Hung {...line.r} f={s.rf} r={s.r} style={{ width: s.rw, height: s.ch }} /></span>
-      <span role="cell" className="figure shrink-0 font-semibold tabular-nums" style={small}>{line.h.now}</span>
-      <span role="cell" className="figure shrink-0 font-semibold tabular-nums" style={small}>{line.e}</span>
+      <span role="none" data-pinned className="shrink-0 flex items-center sticky right-0 z-[1]" style={pinRight(s)}>
+        <span role="cell" className="shrink-0 flex"><Hung {...line.r} f={s.rf} r={s.r} style={{ width: s.rw, height: s.ch }} /></span>
+        <span role="cell" className="figure shrink-0 font-semibold tabular-nums" style={small}>{line.h.now}</span>
+        <span role="cell" className="figure shrink-0 font-semibold tabular-nums" style={small}>{line.e}</span>
+      </span>
     </div>
   )
 }, (a, b) => a.s === b.s && a.team === b.team && a.over === b.over && alike(a.line, b.line))
@@ -154,16 +161,20 @@ export function LineScore({ s, f, teams, rule = true }: { s: BoardSize; f: Frame
   }, [f.inning, f.over, n, s.cw, s.cg, s.w])
   const head: CSSProperties = { fontSize: s.lhF, lineHeight: 1, textAlign: 'center' }
   return (
-    <div role="table" aria-label="逐局比分" ref={box} className="overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]" style={{ height: s.ls, padding: `${s.lsT}px ${s.lsP}px 0`, boxSizing: 'border-box', borderTop: rule ? RULE : undefined }}>
-      <div role="row" className="figure flex items-center font-semibold" style={{ gap: s.cg, height: s.lh, color: SOFT }}>
-        <span role="columnheader" className="shrink-0" style={{ width: s.mark, marginRight: Math.round(s.mark * 0.18) }}><span className="sr-only">隊伍</span></span>
-        {f.line[0].cells.map((_, i) => <span key={i} role="columnheader" style={{ ...head, flex: '1 1 0', minWidth: s.cw, color: !f.over && i + 1 === f.inning ? 'var(--board-ink)' : undefined }}>{i + 1}</span>)}
-        <span role="columnheader" className="shrink-0" style={{ ...head, width: s.rw, marginLeft: s.cg, color: 'var(--board-ink)' }}>R</span>
-        <span role="columnheader" className="shrink-0" style={{ ...head, width: s.hw }}>H</span>
-        <span role="columnheader" className="shrink-0" style={{ ...head, width: s.hw }}>E</span>
+    <div role="table" aria-label="逐局比分" ref={box} className="overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]" style={{ height: s.ls, paddingTop: s.lsT, boxSizing: 'border-box', borderTop: rule ? RULE : undefined }}>
+      <div role="none" style={{ width: 'max-content', minWidth: '100%', padding: `0 ${s.lsP}px`, boxSizing: 'border-box' }}>
+        <div role="row" className="figure flex items-center font-semibold" style={{ gap: s.cg, height: s.lh, color: SOFT }}>
+          <span role="columnheader" className="shrink-0 self-stretch sticky left-0 z-[1]" style={pinLeft(s)}><span className="sr-only">隊伍</span></span>
+          {f.line[0].cells.map((_, i) => <span key={i} role="columnheader" style={{ ...head, flex: '1 1 0', minWidth: s.cw, color: !f.over && i + 1 === f.inning ? 'var(--board-ink)' : undefined }}>{i + 1}</span>)}
+          <span role="none" data-pinned className="shrink-0 flex items-center sticky right-0 z-[1]" style={{ ...pinRight(s), height: s.lh }}>
+            <span role="columnheader" className="shrink-0" style={{ ...head, width: s.rw, color: 'var(--board-ink)' }}>R</span>
+            <span role="columnheader" className="shrink-0" style={{ ...head, width: s.hw }}>H</span>
+            <span role="columnheader" className="shrink-0" style={{ ...head, width: s.hw }}>E</span>
+          </span>
+        </div>
+        <LineRow s={s} team={teams[0]} line={f.line[0]} over={f.over} />
+        <LineRow s={s} team={teams[1]} line={f.line[1]} over={f.over} />
       </div>
-      <LineRow s={s} team={teams[0]} line={f.line[0]} over={f.over} />
-      <LineRow s={s} team={teams[1]} line={f.line[1]} over={f.over} />
     </div>
   )
 }

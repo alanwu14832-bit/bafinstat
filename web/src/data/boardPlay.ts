@@ -12,7 +12,7 @@ import { WHERE } from './gameText'
 import { oppErrorCount, ourErrorCount } from './errors'
 import { tookThird } from './strikeouts'
 import { latestItem, liveRow, liveSourceOf, wordsOf, type FeedHalf, type FeedItem, type FeedSide, type PlayWords } from './broadcast'
-import type { GameSummary } from './stats'
+import { boardLine, type GameSummary } from './stats'
 import { count, offense, score, weBatTop, type RecordState } from '../record/model'
 import { inferHalf, midOf, reachedOn, stepAfter, type End, type Step } from '../record/timeline'
 import { gameOverNow, halfPlayed } from '../record/upNext'
@@ -93,13 +93,10 @@ export const viewOf = (s: RecordState, feed: FeedHalf[], opts: BoardOpts): Board
 /** The board of a finished game (the FINAL board of 即時比分, a game's page). */
 export function finalBoard(g: GameSummary, last: PlayWords = { who: '', what: '', back: '' }): BoardState {
   const innings = Math.max(g.lineUs.length, g.lineOpp.length, g.game.innings ?? 0), away = g.game.homeAway === '客'
-  // (a half with no plate appearance was not played: the home team ahead reads X, an inning the game never came to stays empty)
-  const lineOf = (line: number[], batted: number[] | undefined, home: boolean): BoardSide['line'] => {
-    const lastInning = Math.max(0, ...(g.battedUs ?? []), ...(g.battedOpp ?? []))
-    return Array.from({ length: innings }, (_, i) => (i >= line.length ? null : !batted || batted.includes(i + 1) || line[i] ? line[i] : home && i + 1 === lastInning ? 'X' : i + 1 < lastInning ? line[i] : null))
-  }
-  const ours: BoardSide = { runs: g.runsUs, line: lineOf(g.lineUs, g.battedUs, !away), h: g.hitsUs, e: g.errorsUs }
-  const theirs: BoardSide = { runs: g.runsOpp, line: lineOf(g.lineOpp, g.battedOpp, away), h: g.hitsOpp, e: g.errorsOpp }
+  // (the site's one rule for a line score: X, or an empty plate for a half nobody batted)
+  const lineOf = (side: 'us' | 'opp'): BoardSide['line'] => { const l = boardLine(g, side); return Array.from({ length: innings }, (_, i) => l[i] ?? null) }
+  const ours: BoardSide = { runs: g.runsUs, line: lineOf('us'), h: g.hitsUs, e: g.errorsUs }
+  const theirs: BoardSide = { runs: g.runsOpp, line: lineOf('opp'), h: g.hitsOpp, e: g.errorsOpp }
   return { half: 1, inning: innings, innings, sides: away ? [ours, theirs] : [theirs, ours], us: away ? 0 : 1, outs: 0, balls: 0, strikes: 0, runners: [], last, ks: [], over: true }
 }
 

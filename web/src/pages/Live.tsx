@@ -135,7 +135,7 @@ function Scoring({ feed, weTop }: { feed: FeedHalf[]; weTop: boolean }) {
   const mark = (h: FeedHalf) => <span className="figure text-[17px] leading-none font-bold text-ink whitespace-nowrap"><span className="text-ink-2 mr-[3px]">{h.half === 'top' ? '▲' : '▼'}</span>{h.inning}</span>
   return (
     <Card title="得分經過" still className="[grid-area:runs] self-start" bodyClassName="!pb-3">
-      {list.length ? <ul className="m-0 p-0 list-none">{list.map(({ h, it }: { h: FeedHalf; it: FeedItem }) => <li key={it.key} className="border-t border-border-strong"><PlayRow it={it} weTop={weTop} mark={mark(h)} /></li>)}</ul>
+      {list.length ? <ul className="m-0 p-0 list-none">{list.map(({ h, it }: { h: FeedHalf; it: FeedItem }) => <li key={it.key} className="border-t border-border-strong"><PlayRow it={it} weTop={weTop} brief mark={mark(h)} /></li>)}</ul>
         : <p className="pb-2 text-[14px] text-ink-2">還沒有得分</p>}
     </Card>
   )
@@ -322,7 +322,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
   const boxScore = box && <BoxScore box={box} />
   const atBat = (
     <AtBat a={up} photo={photoOf(up?.name)} number={numberOf(up?.name)} over={inPlay ? undefined : '比賽結束，等待紀錄員確認'} card={halfCard} due={dueText} tall={!!hero}
-      note={up?.pitching && up.name && canCoach(access) ? <RestWarn name={up.name} pc={Number(up.figures[2]?.value ?? 0)} game={now.game} /> : undefined}>{card()}</AtBat>
+      note={!big && up?.pitching && up.name && canCoach(access) ? <RestWarn name={up.name} pc={Number(up.figures[2]?.value ?? 0)} game={now.game} /> : undefined}>{card()}</AtBat>
   )
 
   if (big) {
@@ -356,7 +356,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
           {atBat}
           <div className="[grid-area:text] self-start min-w-0">
             {panel === 'feed' || !boxScore ? <Broadcast head={tabs} up={false} halves={shown.feed} weTop={weTop} storageKey={FEED_FILTER_KEY} innings={reg} quiet={old} />
-              : <Card still bodyClassName="!px-0 !pt-3 md:!pt-4 !pb-0"><div className="px-[var(--card-x)] flex">{tabs}</div>{boxScore}</Card>}
+              : <Card still label="Box Score" bodyClassName="!px-0 !pt-3 md:!pt-4 !pb-0"><div className="px-[var(--card-x)] flex">{tabs}</div>{boxScore}</Card>}
           </div>
           <Scoring feed={shown.feed} weTop={weTop} />
           <Pitchers s={now} inPlay={inPlay} opp={theirName} />

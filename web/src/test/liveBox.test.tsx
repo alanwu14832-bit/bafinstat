@@ -13,6 +13,7 @@ import { addPitch, commitPA, defaultPlan, newGame, toGameEdit, type PAPlan, type
 import { normalizeGameEdit } from '../data/edit'
 import { battingLines, pitchingLines, summarizeGame } from '../data/stats'
 import { useDataStore } from '../store/data'
+import { atBatEl, boardEl } from './boardRead'
 import { EMPTY_DATASET, type Dataset, type Game } from '../data/types'
 import { playGame, roster } from './simGame'
 
@@ -47,13 +48,13 @@ describe('即時比分: Box Score', () => {
   it('the switch above the feed, remembered for this viewer; the four parts in order with the batter at the plate marked', async () => {
     const s = midGame()
     show(s)
-    await screen.findByText('下一棒')
+    await atBatEl()
     // 文字轉播 first; one tap shows the Box Score
     const tabs = screen.getByRole('tablist', { name: '看文字轉播或 Box Score' })
     expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['文字轉播', 'Box Score'])
-    expect(screen.getByRole('heading', { name: '文字轉播' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: '文字轉播' })).toBeTruthy()
     fireEvent.click(within(tabs).getByRole('tab', { name: 'Box Score' }))
-    expect(screen.queryByRole('heading', { name: '文字轉播' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '文字轉播' })).toBeNull()
     const titles = ['我隊打擊', '我隊投球', '對方打擊'].map((t) => part(t))
     for (let i = 1; i < titles.length; i++) expect(titles[i - 1].compareDocumentPosition(titles[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
@@ -85,10 +86,10 @@ describe('即時比分: Box Score', () => {
     // remembered: the next visit opens on the Box Score
     cleanup()
     show(s)
-    await screen.findByText('下一棒')
+    await atBatEl()
     expect(part('我隊打擊')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: '文字轉播' }))
-    expect(screen.getByRole('heading', { name: '文字轉播' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: '文字轉播' })).toBeTruthy()
     expect(localStorage.getItem('bafin.live.panel')).toBe('feed')
   })
 
@@ -101,7 +102,7 @@ describe('即時比分: Box Score', () => {
     s = pitch(s, ['B', 'F'])
     localStorage.setItem('bafin.live.panel', 'box')
     show(s)
-    await screen.findByText('下一棒')
+    await atBatEl()
     const pit = within(part('我隊投球')).getByRole('table')
     // (1 pitch to their leadoff man and 2 so far to the next one)
     expect(rowsOf(pit)).toEqual([['壬', '0.0', '1', '0', '0', '0', '0', '3']])
@@ -114,7 +115,7 @@ describe('即時比分: Box Score', () => {
   it('a phone: each table scrolls inside the card with the name column pinned (the page itself never scrolls sideways)', async () => {
     localStorage.setItem('bafin.live.panel', 'box')
     show(midGame())
-    await screen.findByText('下一棒')
+    await atBatEl()
     for (const t of ['我隊打擊', '我隊投球', '對方投手']) {
       const table = within(part(t)).getByRole('table')
       expect(table.parentElement?.className).toContain('overflow-x-auto')
@@ -122,33 +123,19 @@ describe('即時比分: Box Score', () => {
       expect(table.querySelector('thead th')?.className).toContain('sticky')
     }
     // the card is a flex item that may shrink (min-w-0), so a wide table cannot push the page wider than the screen
-    expect(screen.getByRole('heading', { name: 'Box Score' }).closest('section')?.className).toContain('min-w-0')
+    expect(screen.getByRole('region', { name: 'Box Score' }).className).toContain('min-w-0')
   })
 
-  it('大螢幕: the Box Score beside the board on a 1920-wide TV, only the board on a laptop', async () => {
-    const real = window.matchMedia
-    const at = (width: number) => {
-      // (min-width: N px) queries answer for a screen `width` wide; every other query is false
-      window.matchMedia = ((query: string) => {
-        const m = /min-width:\s*(\d+)px/.exec(query)
-        return { matches: !!m && width >= Number(m[1]), media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }
-      }) as typeof window.matchMedia
-    }
-    try {
-      at(1920)
-      show(midGame())
-      await screen.findByText('下一棒')
-      fireEvent.click(screen.getByRole('button', { name: /大螢幕/ }))
-      const big = screen.getByRole('dialog', { name: '即時比分大螢幕' })
-      expect(within(big).getByRole('region', { name: '我隊打擊' })).toBeTruthy()
-      expect(within(big).getByRole('region', { name: '我隊打擊' }).querySelector('tr[data-highlight]')?.textContent).toContain('戊')
-      cleanup()
-      at(1366)
-      show(midGame())
-      await screen.findByText('下一棒')
-      fireEvent.click(screen.getByRole('button', { name: /大螢幕/ }))
-      expect(within(screen.getByRole('dialog', { name: '即時比分大螢幕' })).queryByRole('region', { name: '我隊打擊' })).toBeNull()
-    } finally { window.matchMedia = real }
+  it('大螢幕: the board fills the screen and the Box Score stands under it (2026-12-24: it was beside it on a wide TV only)', async () => {
+    show(midGame())
+    await atBatEl()
+    fireEvent.click(screen.getByRole('button', { name: '大螢幕' }))
+    const big = screen.getByRole('dialog', { name: '即時比分大螢幕' })
+    const box = within(big).getByRole('region', { name: '我隊打擊' })
+    expect(box.querySelector('tr[data-highlight]')?.textContent).toContain('戊')
+    expect(boardEl(big).compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '即時比分大螢幕' })).toBeNull()
   })
 
   it('after 結束比賽 the game page shows the same numbers as the last /live box', async () => {

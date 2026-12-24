@@ -177,6 +177,10 @@ function shortMoves(kind: string, runners: Array<{ name: string; to: PlayEvent['
 }
 /** …the runners among them who came home, on one line: 「4 棒趁暴投回本壘」. */
 const cameHome = (w: PlayWords) => (w.back ? `${w.back.replace(/回本壘$/, '')}${w.what.replace(/進壘$/, '')}回本壘` : `${w.who}${w.what}`)
+/** Every play between the pitches of one plate appearance; a runner who goes on is named once: 「甲盜壘上二壘、趁暴投回本壘」. */
+const betweenPitches = (groups: Array<{ words: PlayWords }>) => groups.reduce<{ who: string; text: string }>((a, { words: w }) => ({
+  who: w.who, text: !a.text ? cameHome(w) : a.who === w.who && !w.back ? `${a.text}、${w.what}` : `${a.text}，${cameHome(w)}`,
+}), { who: '', text: '' }).text
 /** What the board's last line says of an item of the feed. */
 export function wordsOf(it: FeedItem | null): PlayWords {
   if (!it) return { who: '比賽開始', what: '', back: '' }
@@ -357,7 +361,7 @@ export type FeedItem =
       /** a hit (the 安打 filter), the batter's RBI, and the batted ball as recorded (落點 code, 軌跡, 強度 強／中／弱): the small field when opened */
       hit: boolean; rbi: number; ball?: { loc?: number; traj?: string; quality?: string }
       /** the same play in the board's short words, and the row it is (its index in our batting / pitching rows) */
-      words: PlayWords; /** who came home between its pitches (「4 棒趁暴投回本壘」): the runs its own ending does not tell of */ earlier?: string; row: number; result: string; /** 全壘打: his season's number, when he played earlier this season */ hrNo?: number }
+      words: PlayWords; /** what the runners did between its pitches (「甲盜壘上二壘、趁暴投上三壘」), and of that only who came home (「4 棒趁暴投回本壘」): what its own ending does not tell of */ between?: string; earlier?: string; row: number; result: string; /** 全壘打: his season's number, when he played earlier this season */ hrNo?: number }
   | { kind: 'event'; key: string; side: FeedSide; text: string; at: number; runs: number; score?: Score2; outs?: number; /** a play of the plate appearance in progress (shown in its block) */ during?: boolean; words: PlayWords; /** which runners it moved, and where to */ ran: Array<{ row: number; to: PlayEvent['to'] }> }
   | { kind: 'sub'; key: string; side: FeedSide; text: string }
   | { kind: 'placed'; key: string; side: FeedSide; text: string }
@@ -706,7 +710,7 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
         runs: st ? runs : producedRuns(r), ...(st && runs > 0 ? { score: scoreNow() } : {}), ...(madeOuts > 0 ? { outs } : {}), hr: r.result === '全壘打',
         hit: r.result in HIT_BASE_COUNT, rbi: r.rbi ?? 0, ...(r.loc || r.traj ? { ball: { ...(r.loc ? { loc: r.loc } : {}), ...(r.traj ? { traj: r.traj } : {}), ...(r.quality ? { quality: r.quality } : {}) } } : {}),
         words: { who: shortWho(r, side), what: shortResult(r, side, { reached }), back: short.join('，') }, row: i, result: r.result, ...(hrNo ? { hrNo } : {}),
-        ...(moves.some((m) => m.runs) ? { earlier: moves.filter((m) => m.runs).map((m) => cameHome(m.words)).join('，') } : {}),
+        ...(moves.length ? { between: betweenPitches(moves) } : {}), ...(moves.some((m) => m.runs) ? { earlier: moves.filter((m) => m.runs).map((m) => cameHome(m.words)).join('，') } : {}),
       })
       for (const e of later) { outs = (e as { outs: number }).outs; items.push(e) }
     }

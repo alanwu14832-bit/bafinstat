@@ -13,7 +13,8 @@ import { useDataStore } from '../store/data'
 import { SEED_DATASET } from '../data/seed'
 import { DEFAULT_FILTERS } from '../data/types'
 import { playedGames } from '../data/filters'
-import { summarizeGame } from '../data/stats'
+import { resultText, summarizeGame } from '../data/stats'
+import { readBoard } from './boardRead'
 import { qualifiedBatters } from '../data/stories'
 import { minPlateAppearances } from '../data/qualify'
 
@@ -66,8 +67,8 @@ describe('即時比分 between games', () => {
     const s = summarizeGame(SEED_DATASET, last, new Set())
     at('/live')
     expect(screen.getByText('目前沒有進行中的比賽')).toBeInTheDocument()
-    const box = screen.getByRole('region', { name: '最近一場' })
-    expect(box.textContent).toContain(`${s.runsUs}:${s.runsOpp}`)
+    const box = screen.getByRole('region', { name: `最近一場 ${resultText(s.result)} ${s.runsUs}:${s.runsOpp}` })
+    expect(readBoard(box).scores).toEqual((last.homeAway === '客' ? [s.runsUs, s.runsOpp] : [s.runsOpp, s.runsUs]).map(String))
     expect(within(box).getByRole('link', { name: '看這場的成績' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: '下一場' })).getByRole('link', { name: '看賽程' })).toBeInTheDocument()
   })

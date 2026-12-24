@@ -60,9 +60,16 @@ function wall(w: number, h: number): BoardSize {
   }
 }
 
-/** The board's layout for its width; `big`: 大螢幕, for the whole screen (held upright it is the page's board, on a dark ground). */
-export function boardSize(w: number, big?: { h: number }): BoardSize {
+/** A phone on its side: the phone's own board with the face-off in the middle, or the plates alone would fill the screen. */
+function sideways(w: number): BoardSize {
+  return { ...phone(390), w, faceW: w, px: Math.round(clamp((w - 450) / 2, 20, 280)) }
+}
+
+/** The board's layout for its width; `big`: 大螢幕, for the whole screen (held upright it is the page's board, on a dark ground);
+ *  `short`: hardly any height (a phone on its side). */
+export function boardSize(w: number, big?: { h: number }, short = false): BoardSize {
   if (big && w >= big.h) return wall(w, big.h)
+  if (short && w >= 600 && w < 1000) return sideways(w)
   return w >= 1000 ? computer(w) : w >= 600 ? tablet(w) : phone(w || 390)
 }
 export const boardHeight = (s: BoardSize) => s.head + (s.layout === 'side' ? s.top : s.top + s.ls + s.line)

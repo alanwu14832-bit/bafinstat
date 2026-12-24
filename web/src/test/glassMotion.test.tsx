@@ -42,7 +42,7 @@ describe('玻璃: one material for the floating bars', () => {
     expect(css).toMatch(/@supports not \(\(backdrop-filter: blur\(1px\)\)/)
     expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\.glass \{ background: var\(--bg\)/)
     // the pinned score bar keeps the board's own dark under the glass
-    expect(readFileSync(resolve(__dirname, '../pages/Live.tsx'), 'utf8')).toContain("'--glass-bg': BOARD.bg")
+    expect(readFileSync(resolve(__dirname, '../pages/Live.tsx'), 'utf8')).toContain("'--glass-bg': 'var(--board)'")
   })
 })
 

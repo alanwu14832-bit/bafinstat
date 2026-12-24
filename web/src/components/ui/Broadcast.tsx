@@ -66,7 +66,7 @@ export function Broadcast({ halves, weTop, allOpen = false, storageKey, innings,
     window.requestAnimationFrame(() => document.getElementById(`feed-${h.key}`)?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }))
   }
   return (
-    <Card title={head ? undefined : '文字轉播'} still className={cx('@container/feed', className)} bodyClassName={cx('!pb-3', head ? '!pt-3 md:!pt-4' : '', bodyClassName)}>
+    <Card title={head ? undefined : '文字轉播'} label={head ? '文字轉播' : undefined} still className={cx('@container/feed', className)} bodyClassName={cx('!pb-3', head ? '!pt-3 md:!pt-4' : '', bodyClassName)}>
       {head}
       <div className="flex flex-col gap-1.5 @min-[560px]/feed:flex-row @min-[560px]/feed:justify-between @min-[560px]/feed:gap-3">
         {!empty && halves.length > 1 && (
