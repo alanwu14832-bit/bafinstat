@@ -1,7 +1,7 @@
 /**
  * 球員快看 with 球員卡照片 (2026-12-17, the user: 「背景如果該球員有上傳圖片幫我直接用他的圖片」): a player who has photos gets them
- * as the summary's head — the background photo, the cut-out player — with the words set light; one without keeps the
- * team-colour head.
+ * as the summary's head — the background photo, the cut-out player — with the words set light. Since 2026-12-24 the head is the
+ * 球員 page's opening, small: dark for everyone (so its words need no class of their own), his number where there is no photo.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -33,7 +33,8 @@ describe('球員快看: the head', () => {
     fireEvent.click(rows[0])
     let head = within(screen.getByRole('dialog')).getByRole('banner')
     expect(head).toHaveAttribute('data-photo')
-    expect(head).toHaveClass('on-photo')
+    expect(head).toHaveAttribute('data-board')
+    expect(head.querySelector('[data-stage="front"]')).toHaveAttribute('aria-hidden')
     const imgs = [...head.querySelectorAll('img')]
     expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['https://example.test/bg.webp', 'https://example.test/fg.png'])
     // the background sits where the admin placed it on his card
@@ -41,11 +42,12 @@ describe('球員快看: the head', () => {
     // decorative: the name is the heading, the pictures say nothing to a screen reader
     expect(imgs.every((i) => i.getAttribute('alt') === '')).toBe(true)
     expect(within(head).getByRole('heading', { name: withPhoto })).toBeInTheDocument()
-    // the next player has none: the plain head
+    // the next player has none: his number
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: `下一位：${without}` }))
     head = within(screen.getByRole('dialog')).getByRole('banner')
     expect(head).not.toHaveAttribute('data-photo')
     expect(head.querySelectorAll('img')).toHaveLength(0)
+    expect(head.querySelector('[data-stage="number"]')).toBeInTheDocument()
   })
   it('the fuller summary: 看點, 近 N 場, 隊內百分位, 落點 and 累計, with the way on kept at the foot', () => {
     render(<MemoryRouter initialEntries={['/batting']}><BattingPage /></MemoryRouter>)

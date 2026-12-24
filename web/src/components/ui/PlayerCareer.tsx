@@ -1,11 +1,11 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Download } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { Card } from './Card'
 import { Button } from './Button'
 import { EmptyState } from './EmptyState'
-import { StatHint } from './StatHint'
-import { cx } from '../../lib/format'
+import { FigureCells, type NumberCell } from './PlayerNumbersCard'
+import { Cols } from '../layout/Cols'
 import { DataTable, type Column } from './DataTable'
 import { useTableView, withFraction } from './jerseyColumn'
 import { downloadCsv } from '../../lib/csv'
@@ -25,22 +25,6 @@ const gameNote = (g: GameRef, times: number) => `${fullDate(g.date)} 對 ${g.opp
 // (a streak over New Year carries both years: 「2025/12/22–2026/02/15」)
 const streakNote = (s: Streak) => `${dateRange(s.from, s.toId !== s.fromId ? s.to : s.from)}${s.active ? '・進行中' : ''}`
 const gameLink = (id: string) => `/games?game=${encodeURIComponent(id)}`
-
-/**
- * One 個人最佳 tile, styled like a StatTile but with the label and the note wrapping (a phone's half-width tile has
- * no room for 「單場最多打點」 plus a date and an opponent on one line). The whole tile opens that game.
- */
-function BestTile({ label, display, note, to }: { label: string; display: string; note: string; to?: string }) {
-  const body = (
-    <>
-      <span className="flex items-start justify-between gap-1 text-xs text-muted font-medium leading-4">{to ? label : <StatHint label={label}>{label}</StatHint>}{to && <ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60" />}</span>
-      <span className="figure font-semibold leading-none text-ink text-[24px]">{display}</span>
-      <span className="text-xs text-muted tnum leading-4 break-words">{note}</span>
-    </>
-  )
-  const cls = 'bg-surface rounded-[var(--radius-sm)] shadow-[var(--shadow-card)] p-4 flex flex-col gap-2 min-w-0'
-  return to ? <Link to={to} className={cx(cls, 'lift')} aria-label={`${label} ${display}，${note}，看那一場`}>{body}</Link> : <div className={cls}>{body}</div>
-}
 
 /** The subtitle of every 生涯 card: these numbers ignore the filter bar. */
 export const careerSubtitle = () => { const note = seasonNote(); return `所有比賽，不受上方篩選影響${note ? `；${note}` : ''}` }
@@ -66,20 +50,22 @@ export function PlayerCareer({ h, name, onPickSeason }: { h: HistoryIndex; name:
   if (!bat && !pit) return <Card><EmptyState compact title="還沒有比賽紀錄" /></Card>
 
   const best = (key: string) => bests.find((b) => b.key === key)
-  const tile = (key: string, label: string, display?: (v: number) => string): ReactNode => {
+  const tile = (key: string, label: string, display?: (v: number) => string): NumberCell | null => {
     const b = best(key)
     if (!b) return null
-    return <BestTile key={key} label={label} display={display ? display(b.value) : String(b.value)} note={gameNote(b.game, b.times)} to={gameLink(b.game.id)} />
+    const note = gameNote(b.game, b.times)
+    return { label, value: display ? display(b.value) : String(b.value), note, to: gameLink(b.game.id), opens: `${note}，看那一場` }
   }
-  const streakTile = (key: string, label: string, s: Streak | null, unit: (n: number) => string): ReactNode =>
-    s ? <BestTile key={key} label={label} display={unit(s.n)} note={streakNote(s)} /> : null
+  const streakTile = (label: string, s: Streak | null, unit: string, show: (n: number) => string = String): NumberCell | null => (s ? { label, value: show(s.n), unit, note: streakNote(s) } : null)
   const batTiles = bat ? [
     tile('h', '單場最多安打'), tile('tb', '單場最多壘打'), tile('rbi', '單場最多打點'), tile('hr', '單場最多全壘打'), tile('sb', '單場最多盜壘'),
-    streakTile('hitStreak', '最長連續安打', hitS, (n) => `${n} 場`), streakTile('obStreak', '最長連續上壘', obS, (n) => `${n} 場`),
-  ].filter(Boolean) : []
+    streakTile('最長連續安打', hitS, '場'), streakTile('最長連續上壘', obS, '場'),
+  ].filter((c) => c !== null) : []
   const pitTiles = pit ? [
-    tile('k', '單場最多三振'), tile('outs', '單場最長局數', ipDisplay), streakTile('scoreless', '最長連續無失分', zeroS, (n) => `${ipDisplay(n)} 局`),
-  ].filter(Boolean) : []
+    tile('k', '單場最多三振'), tile('outs', '單場最長局數', ipDisplay), streakTile('最長連續無失分', zeroS, '局', ipDisplay),
+  ].filter((c) => c !== null) : []
+
+  const hasBests = batTiles.length > 0 || pitTiles.length > 0, hasMarks = upcoming.length > 0 || reached.length > 0
 
   const pick = (r: { season: number }) => { if (r.season && onPickSeason) onPickSeason(seasonRange(r.season, h.start)) }
   const seasonCol = <T extends { season: number; label: string }>(): Column<T> => ({ key: 'season' as keyof T & string, header: head, className: 'font-medium', format: (_, r) => r.label, text: (_, r) => r.label })
@@ -111,12 +97,13 @@ export function PlayerCareer({ h, name, onPickSeason }: { h: HistoryIndex; name:
 
   return (
     <>
-      {(batTiles.length > 0 || pitTiles.length > 0) && (
-        <Card title="個人最佳" subtitle={careerSubtitle()}>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[...batTiles, ...pitTiles]}</div>
+      <Cols className={hasBests && hasMarks ? '@4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : undefined}>
+      {hasBests && (
+        <Card title="個人最佳" subtitle={careerSubtitle()} bodyClassName="@container">
+          <FigureCells cells={[...batTiles, ...pitTiles]} columns="grid-cols-2 @md:grid-cols-3 @xl:grid-cols-4 @4xl:grid-cols-5" />
         </Card>
       )}
-      {(upcoming.length > 0 || reached.length > 0) && (
+      {hasMarks && (
         <Card title="里程碑" subtitle={`${careerSubtitle()}；快達成的只列現役球員`}>
           {upcoming.length > 0 && (
             <ul className="flex flex-col gap-2 mb-3" aria-label="快達成的里程碑">
@@ -146,6 +133,7 @@ export function PlayerCareer({ h, name, onPickSeason }: { h: HistoryIndex; name:
           )}
         </Card>
       )}
+      </Cols>
       {batRows.length > 0 && (
         <Card title="打擊逐季" subtitle={`${careerSubtitle()}；點一列把上方篩選設成那${head === '年' ? '一年' : head === '學年' ? '一學年' : '一季'}，回到打擊頁`} flush
           action={<span className="flex items-center gap-2">{view.toggle}{csv(`${name}_打擊逐季.csv`, batCols, batRows, '打擊逐季')}</span>}>

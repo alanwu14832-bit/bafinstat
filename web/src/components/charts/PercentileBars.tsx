@@ -21,7 +21,7 @@ export interface PercentileCardProps {
 function Legend() {
   const dot = (pr: number) => <span aria-hidden className="inline-block size-2.5 rounded-full align-[-1px]" style={{ background: prMix(pr) }} />
   return (
-    <p className="flex items-center gap-1.5 flex-wrap text-[11px] text-muted">
+    <p className="flex items-center gap-1.5 flex-wrap text-[14px] text-muted">
       <span>較差 ◀</span>{dot(0)}<span>藍｜</span>{dot(50)}<span>灰 PR 50｜</span>{dot(100)}<span>紅 ▶ 較佳</span>
     </p>
   )
@@ -75,14 +75,14 @@ export function PercentileCard({ title, rows, poolNote, footnote, action, toggle
       <div className="mt-2 flex flex-col gap-2">
         {groups.map((g) => (
           <section key={g} aria-label={g}>
-            <h4 className="text-[11px] font-semibold text-ink-2 tracking-[0.06em] mb-0.5">{g}</h4>
+            <h4 className="text-[14px] font-semibold text-ink-2 mb-0.5">{g}</h4>
             <ul className="flex flex-col">
               {rows.filter((r) => r.group === g).map((r) => <Bar key={r.key} r={r} />)}
             </ul>
           </section>
         ))}
       </div>
-      {footnote && <p className="text-[11px] text-muted mt-3 leading-4">{footnote}</p>}
+      {footnote && <p className="text-[14px] text-muted mt-3 leading-[1.45]">{footnote}</p>}
     </Card>
   )
 }

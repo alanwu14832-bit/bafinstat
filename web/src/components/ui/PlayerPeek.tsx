@@ -12,10 +12,11 @@ import { useUiStore } from '../../store/ui'
 import { peekData, type PeekData, type PeekTab } from '../../data/peek'
 import { pctTitle, type PctRow } from '../../data/playerMetrics'
 import type { PlayerPhoto } from '../../data/playerPhotos'
+import { playerSub } from '../../data/playerLead'
 import { usePlayerPhotos } from '../../hooks/usePlayerPhotos'
 import { useHistory } from '../../hooks/useHistory'
 import { FieldSlices } from '../charts/FieldSlices'
-import { PlateBadge } from './Scoreboard'
+import { PlayerStage } from './PlayerArt'
 import { paSummary, type PaCell } from '../../data/playerView'
 import { cx } from '../../lib/format'
 import { POSITION_LABEL, prInk, prMix, shortDate } from '../../lib/fmt'
@@ -155,7 +156,39 @@ function PctBar({ r }: { r: PctRow }) {
   )
 }
 
-function PeekBody({ data, photo, order, onPick, onClose, docked }: { data: PeekData; photo?: PlayerPhoto; order: string[]; onPick: (name: string) => void; onClose: () => void; docked: boolean }) {
+/** The head: his opening on the 球員 page, small (2026-12-24) — his photos as that page shows them (components/ui/PlayerArt), else his
+ *  number, huge and faint; dark in either theme. The name and the number travel to the page's own (lib/viewTransition). */
+function PeekHead({ name, number, sub, photo, headline = [], onClose }: { name: string; number?: string | null; sub?: string; photo?: PlayerPhoto; headline?: PeekData['headline']; onClose: () => void }) {
+  return (
+    <header data-board data-photo={photo ? '' : undefined} className={cx('relative overflow-hidden flex flex-col justify-between gap-4 px-5 pt-3.5 pb-4 bg-[var(--board)] text-[var(--board-ink)]', headline.length ? 'min-h-[244px]' : 'min-h-[164px]')}>
+      <PlayerStage photo={photo} number={number ?? undefined} playKey={name} wide={false} still />
+      {/* (in a box of its own: .tap-44 makes the button position: relative on a touch screen) */}
+      <div className="absolute top-3 right-3 z-[1]">
+        <button type="button" onClick={onClose} aria-label="關閉球員摘要"
+          className="tap-44 size-9 inline-flex items-center justify-center rounded-full cursor-pointer bg-[color-mix(in_srgb,var(--board)_62%,transparent)] text-[var(--board-ink)] hover:bg-[var(--board)]"><X className="size-4" /></button>
+      </div>
+      <div className="relative min-w-0 pr-11">
+        <div className="flex items-baseline gap-2 min-w-0">
+          <h2 className="m-0 min-w-0 truncate font-display font-black text-[28px] leading-[1.3]" style={{ viewTransitionName: 'player-name' }}>{name}</h2>
+          {number && <span className="shrink-0 figure font-bold text-[28px] leading-none text-[color-mix(in_srgb,var(--board-ink)_86%,transparent)]" style={{ viewTransitionName: 'player-number' }}>{number}</span>}
+        </div>
+        {sub && <div className="text-[14px] leading-[1.5] truncate text-[color-mix(in_srgb,var(--board-ink)_90%,transparent)]">{sub}</div>}
+      </div>
+      {headline.length > 0 && (
+        <dl className="relative m-0 flex gap-x-7">
+          {headline.map((h) => (
+            <div key={h.label} className="flex flex-col-reverse">
+              <dt className="text-[14px] leading-[1.5] whitespace-nowrap text-[color-mix(in_srgb,var(--board-ink)_86%,transparent)]">{h.label}</dt>
+              <dd className="figure m-0 text-[28px] font-bold leading-none">{h.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </header>
+  )
+}
+
+function PeekBody({ data, sub, photo, order, onPick, onClose, docked }: { data: PeekData; sub?: string; photo?: PlayerPhoto; order: string[]; onPick: (name: string) => void; onClose: () => void; docked: boolean }) {
   const i = order.indexOf(data.name)
   const prev = i > 0 ? order[i - 1] : undefined, next = i >= 0 && i < order.length - 1 ? order[i + 1] : undefined
   const to = `/players?player=${encodeURIComponent(data.name)}${data.tab === 'fielding' ? '' : `&tab=${data.tab}`}`
@@ -168,47 +201,9 @@ function PeekBody({ data, photo, order, onPick, onClose, docked }: { data: PeekD
     withViewTransition(() => navigate(to), () => !!document.getElementById('p-card'))
   }
   const hasField = data.balls > 0
-  const badge = data.number ?? data.name.slice(0, 1)
   return (
     <div className="relative flex flex-col">
-      {/* the head: with his photos (球員卡照片) they are the background — the photo, its dark, the cut-out player on the
-          right, a wash the words sit on, set light — and without them the team colour with his number drawn faint */}
-      <header data-photo={photo ? '' : undefined} className={cx('relative overflow-hidden flex flex-col justify-end gap-3 px-5 pb-4', photo ? 'on-photo min-h-[236px] pt-16 bg-[#141416]' : 'pt-5')}>
-        {photo ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0">
-            {photo.bg && <img src={photo.bg} alt="" decoding="async" className="absolute inset-0 size-full object-cover" style={{ objectPosition: `${photo.look.bg.x}% ${photo.look.bg.y}%` }} />}
-            {photo.bg && <div className="absolute inset-0 bg-black" style={{ opacity: photo.look.bg.dim }} />}
-            {photo.fg && <img src={photo.fg} alt="" decoding="async" className="absolute bottom-0 right-0 h-[98%] w-auto max-w-none"
-              style={{ maskImage: 'linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.35) 18%, #000 42%)', WebkitMaskImage: 'linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.35) 18%, #000 42%)', filter: photo.look.fg.bright !== 1 ? `brightness(${photo.look.fg.bright})` : undefined }} />}
-            <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgb(0 0 0 / 0.28) 0, rgb(0 0 0 / 0.12) 30%, rgb(0 0 0 / 0.62) 62%, rgb(0 0 0 / 0.86) 100%), linear-gradient(90deg, rgb(0 0 0 / 0.42) 0, transparent 62%)' }} />
-          </div>
-        ) : (
-          <div aria-hidden className="pointer-events-none absolute inset-0">
-            <div className="absolute inset-0" style={{ background: 'radial-gradient(120% 110% at 100% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%)' }} />
-            {data.number && <span className="absolute -top-6 right-12 figure font-bold leading-none text-accent opacity-[0.14] text-[150px] select-none">{data.number}</span>}
-          </div>
-        )}
-        {/* (in a box of its own: .tap-44 makes the button position: relative on a touch screen) */}
-        <div className="absolute top-3 right-3 z-[1]">
-          <button type="button" onClick={onClose} aria-label="關閉球員摘要"
-            className={cx('tap-44 size-9 inline-flex items-center justify-center rounded-full cursor-pointer', photo ? 'bg-black/45 text-white hover:bg-black/60' : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink')}><X className="size-4" /></button>
-        </div>
-        <div className="relative flex items-center gap-3 min-w-0 pr-10">
-          <span className="flex shrink-0" style={{ viewTransitionName: 'player-number' }}><PlateBadge size={44} className="figure">{badge}</PlateBadge></span>
-          <div className="min-w-0">
-            <h2 className="font-display text-[26px] font-bold text-ink leading-tight truncate w-fit max-w-full" style={{ viewTransitionName: 'player-name' }}>{data.name}</h2>
-            <div className="text-[12px] text-ink-2 truncate min-h-4">{data.sub}</div>
-          </div>
-        </div>
-        <dl className="relative grid grid-cols-3 gap-2">
-          {data.headline.map((h, k) => (
-            <div key={h.label} className="min-w-0">
-              <dt className="text-[12px] text-muted">{h.label}</dt>
-              <dd className={cx('figure text-[32px] font-bold leading-none mt-1', !photo && k === data.headline.length - 1 && data.tab === 'batting' ? 'text-accent-text' : 'text-ink')}>{h.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </header>
+      <PeekHead name={data.name} number={data.number} sub={sub || data.sub} photo={photo} headline={data.headline} onClose={onClose} />
 
       <div className="flex flex-col gap-5 px-5 pt-4 pb-5">
         {data.stories.length > 0 && (
@@ -330,18 +325,14 @@ const TAB_WORD: Record<PeekTab, string> = { batting: '打擊', pitching: '投球
 
 /** The player is known but has no numbers under the filter in force (a link from another season, a filter changed while the
  *  summary was open): it says so and leads to his page, instead of showing nothing (2026-12-22). */
-function PeekNone({ name, number, tab, onClose }: { name: string; number: string | null; tab: PeekTab; onClose: () => void }) {
+function PeekNone({ name, number, sub, photo, tab, onClose }: { name: string; number: string | null; sub?: string; photo?: PlayerPhoto; tab: PeekTab; onClose: () => void }) {
   return (
-    <div className="relative flex flex-col gap-3 px-5 py-5" data-testid="peek-none">
-      <div className="absolute top-3 right-3 z-[1]">
-        <button type="button" onClick={onClose} aria-label="關閉球員摘要" className="tap-44 size-9 inline-flex items-center justify-center rounded-full cursor-pointer bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink"><X className="size-4" /></button>
+    <div className="relative flex flex-col" data-testid="peek-none">
+      <PeekHead name={name} number={number} sub={sub} photo={photo} onClose={onClose} />
+      <div className="flex flex-col gap-3 px-5 py-5">
+        <p className="m-0 text-[14px] text-ink-2">這個篩選範圍沒有{TAB_WORD[tab]}數據</p>
+        <Button variant="primary" to={`/players?player=${encodeURIComponent(name)}${tab === 'fielding' ? '' : `&tab=${tab}`}`} className="h-11">看完整球員頁</Button>
       </div>
-      <div className="flex items-center gap-3 min-w-0 pr-10">
-        <PlateBadge size={44} className="figure">{number ?? name.slice(0, 1)}</PlateBadge>
-        <h2 className="font-display text-[26px] font-bold text-ink leading-tight truncate">{name}</h2>
-      </div>
-      <p className="m-0 text-[13px] text-ink-2">這個篩選範圍沒有{TAB_WORD[tab]}數據</p>
-      <Button variant="primary" to={`/players?player=${encodeURIComponent(name)}${tab === 'fielding' ? '' : `&tab=${tab}`}`} className="h-11">看完整球員頁</Button>
     </div>
   )
 }
@@ -364,6 +355,8 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   const data = useMemo(() => (name ? peekData({ ...s, history }, name, tab) : null), [s, history, name, tab])
   // 球員卡照片: where he has any, they are the summary's head
   const photo = usePlayerPhotos().photos.get(name ?? '')
+  // what his page says under his name (on 守備: the positions these games have him at, from the summary itself)
+  const sub = useMemo(() => (tab === 'fielding' ? '' : playerSub(s.full.roster.find((p) => p.name === name))), [s.full.roster, name, tab])
   const box = useRef<HTMLDivElement | null>(null)
   // a player with no numbers under this filter; a name nobody here has (or data not in yet) draws nothing
   const none = useMemo(() => {
@@ -449,9 +442,9 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   const close = () => { held.current = null; const row = side && name ? rowOf(name) : null; onPick(null); row?.focus({ preventScroll: true }) }
   const body = data ? (
     <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
-      <PeekBody data={data} photo={photo} order={order} onPick={step} onClose={close} docked={side} />
+      <PeekBody data={data} sub={sub} photo={photo} order={order} onPick={step} onClose={close} docked={side} />
     </motion.div>
-  ) : none ? <PeekNone name={none.name} number={none.number} tab={tab} onClose={close} /> : null
+  ) : none ? <PeekNone name={none.name} number={none.number} sub={sub} photo={photo} tab={tab} onClose={close} /> : null
 
   if (!side) {
     return (

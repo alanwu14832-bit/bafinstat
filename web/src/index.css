@@ -247,29 +247,15 @@
     to { opacity: 1; transform: none; }
   }
   .hero-settle { animation: hero-settle 700ms var(--ease-out) both; }
-  /* 球員卡照片 (components/ui/PlayerArt.tsx PlayerPhotoPlanes): the photo fills the whole card (滿版, 2026-12-05) and a dark
-     wash carries the words — on a phone below the photo band, from sm up from the left and along the bottom. The words
-     over it are set light by .on-photo, in either theme. */
-  .pcard-scrim, .pcard-scrim-phone {
-    background: linear-gradient(180deg, rgb(0 0 0 / 0.1) 0, rgb(0 0 0 / 0.2) 170px, rgb(0 0 0 / 0.72) 300px, rgb(0 0 0 / 0.8) 100%);
+  /* 球員頁的開場 (components/ui/PlayerArt.tsx): the words stand on the left and along the foot of his picture, so the dark comes
+     from there; the top is let down a little under the name. The cut-out's own feet fade before the foot does. */
+  .pcard-wash {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--board) 40%, transparent) 0, transparent 26%, transparent 50%, color-mix(in srgb, var(--board) 58%, transparent) 72%, color-mix(in srgb, var(--board) 90%, transparent) 88%, var(--board) 100%),
+      linear-gradient(90deg, color-mix(in srgb, var(--board) 84%, transparent) 0, color-mix(in srgb, var(--board) 50%, transparent) 34%, transparent 62%);
   }
-  /* on a phone the background photo is sharp in the band on top and blurred behind the rest of the card (a wide photo
-     over the whole tall card showed only a thin strip of its middle: the user's phone, 2026-12-05) */
-  .pcard-bg-band { height: 300px; mask-image: linear-gradient(to bottom, #000 70%, transparent); }
-  .pcard-bg-full.is-phone { filter: blur(18px) brightness(0.7); transform: scale(1.1); }
-  @media (max-width: 639.98px) { .pcard-bg-full { filter: blur(18px) brightness(0.7); transform: scale(1.1); } }
-  @media (min-width: 640px) { .pcard-bg-band:not(.is-phone) { display: none; } }
-  .pcard-fg { left: var(--fg-px, 50%); height: calc(var(--fg-h, 100%) * 0.8); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 16%, #000 38%); }
-  @media (min-width: 640px) {
-    .pcard-scrim {
-      background:
-        linear-gradient(90deg, rgb(0 0 0 / 0.72) 0%, rgb(0 0 0 / 0.5) 28%, rgb(0 0 0 / 0.14) 56%, transparent 74%),
-        linear-gradient(0deg, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.22) 22%, transparent 42%);
-    }
-    /* (his feet fade before the card's bottom row of buttons, which sits over the photo now) */
-    .pcard-fg:not(.pcard-fg-phone) { left: var(--fg-x, 72%); height: var(--fg-h, 100%); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 11%, #000 28%); }
-  }
-  /* words over a photo: the dark theme's inks whatever the theme (the 球員 card with photos, its dialog's preview) */
+  .pcard-fg { mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.4) 10%, #000 24%); }
+  /* controls on a dark ground: the dark theme's inks whatever the theme (the row under the 球員 page's opening, 球員快看's head) */
   .on-photo {
     --bg: #111114;
     /* the 看點 cards and the compare picker's list are glass in the card colour: the dark one here (light mode read white on white) */
@@ -456,14 +442,6 @@ html { scroll-padding-top: var(--bars-top); scroll-padding-bottom: calc(12px + v
 @media (min-width: 640px) { .sm\:scroll-mt-\[150px\] { scroll-margin-top: calc(150px - var(--bars-top)); } }
 /* the dark scoreboard (Live.tsx's boards keep the sans face whatever 宋 says; data-board: any other): a light ring */
 :is([style*="--font-sans"], [data-board]):focus-visible, :is([style*="--font-sans"], [data-board]) :focus-visible { outline-color: rgb(255 255 255 / 0.9); }
-
-/* the card's actions (照片／限動／成績卡, the arrows and 「3 / 23」) lie over the photo's lit corner: a dark pill of their own
-   (2026-12-22: 2.3:1 on some photos). A phone's photo is blurred and dark there and the row needs its whole width.
-   (No layer: it has to win over the row's own utilities) */
-.on-photo div:has(> [aria-label="上一位"]) > .figure { color: var(--ink-2); }
-@media (min-width: 640px) {
-  .on-photo div:has(> [aria-label="上一位"]) { margin-right: 0; padding: 2px 4px; border-radius: 999px; background: rgb(0 0 0 / 0.64); text-shadow: none; }
-}
 
 /* 玻璃 (2026-12-17, the user: 「做玻璃統一」): the one frosted material of the bars that float over the page — the top bar,
    the 區塊快捷鈕 row, the phone's bottom tabs (.glass) and 即時比分's pinned score bar (.glass-dark, the board's own dark,

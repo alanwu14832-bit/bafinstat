@@ -83,13 +83,14 @@ describe('區塊快捷鈕', () => {
 })
 
 describe('2026-11-26: 球員卡 and 總覽 below the opening', () => {
+  // (2026-12-24: the card is the page's opening; PlayerStage draws what PlayerBackdrop did, for a player without photos)
   it('draws the jersey number behind the player card, hidden from screen readers, and nothing without a number', async () => {
-    const { PlayerBackdrop } = await import('../components/ui/PlayerArt')
-    const { container, rerender } = render(<PlayerBackdrop number="17" />)
+    const { PlayerStage } = await import('../components/ui/PlayerArt')
+    const { container, rerender } = render(<PlayerStage number="17" playKey="甲" />)
     const back = container.firstElementChild as HTMLElement
     expect(back).toHaveAttribute('aria-hidden')
     expect(back.textContent).toBe('17')
-    rerender(<PlayerBackdrop />)
+    rerender(<PlayerStage playKey="乙" />)
     expect((container.firstElementChild as HTMLElement).textContent).toBe('')
   })
   it('a counting figure always reads as its real value', async () => {

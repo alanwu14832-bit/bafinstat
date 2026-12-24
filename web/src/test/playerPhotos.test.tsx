@@ -1,9 +1,13 @@
-/** 球員卡照片 (2026-12-05): the 球員 card shows a player's photos to everyone; only 管理者 get the 照片 button and dialog. */
+/**
+ * 球員卡照片 (2026-12-05): the 球員 card shows a player's photos to everyone; only 管理者 get the 照片 button and dialog. The card is
+ * the page's opening since 2026-12-24 (components/ui/PlayerArt): a front photo stands in front of its background, a background alone
+ * shows him lit in it, and a row from the old card is read so he stays as large as he was placed.
+ */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { vi } from 'vitest'
 import type { User } from '@supabase/supabase-js'
-import { cleanLook, DEFAULT_LOOK, photoPath } from '../data/playerPhotos'
+import { cleanLit, cleanLook, DEFAULT_LIT, DEFAULT_LOOK, LOOK_VERSION, photoPath } from '../data/playerPhotos'
 import { featherAlpha } from '../lib/cutoutMath'
 import { SEED_DATASET } from '../data/seed'
 import { DEFAULT_FILTERS } from '../data/types'
@@ -27,24 +31,44 @@ const { refreshPlayerPhotos, resetPlayerPhotos } = await import('../hooks/usePla
 
 /** the photo dialog once its own file is here (components/ui/lazy; until then a sheet of the same name waits) */
 const desk = async () => (await screen.findByRole('button', { name: '儲存' }, { timeout: 10_000 })).closest<HTMLElement>('[role="dialog"][aria-label="球員卡照片"]')!
+/** a small mask (one clear pixel) and his box in the photo */
+const who = { r: 1.5, x: 40, y: 20, w: 20, h: 70, c: 50, m: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }
+/** the window's width queries answer yes (a computer) or no (jsdom as it is) */
+const media = (wide: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: wide && /min-width/.test(q), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false }))
 const signIn = (role: 'recorder' | 'admin' | null) => useDataStore.setState({
   base: SEED_DATASET, demo: false, filters: DEFAULT_FILTERS,
   cloud: { ...useDataStore.getState().cloud, configured: true, authReady: true, user: role ? ({ id: 'u1', email: 'a@team.tw' } as User) : null, isEditor: !!role, role },
 })
 const page = (name: string) => render(<MemoryRouter initialEntries={[`/players?player=${encodeURIComponent(name)}`]}><Routes><Route path="/players" element={<PlayersPage />} /></Routes></MemoryRouter>)
 beforeEach(() => { resetPlayerPhotos(); rows = [{ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, dim: 0.4 }, fg: { x: 65 } }, updated_at: '2026-12-05' }] })
-afterEach(() => { cleanup(); vi.clearAllMocks(); try { localStorage.clear() } catch { /* none */ } })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); try { localStorage.clear() } catch { /* none */ } })
 
 describe('a stored look', () => {
   it('is cleaned: anything missing or out of range falls back to the default', () => {
     expect(cleanLook(null)).toEqual(DEFAULT_LOOK)
     const l = cleanLook({ bg: { x: 130, y: 'top', zoom: 9, dim: -1 }, fg: { x: 60, size: 0.1 } })
     expect(l.bg).toEqual({ x: 100, y: DEFAULT_LOOK.bg.y, zoom: 2.5, dim: 0 })
-    expect(l.fg).toEqual({ x: 60, size: 0.6, bright: 1, soft: 0.5, px: 50 })
+    expect(cleanLook({ v: LOOK_VERSION, fg: { x: 60, size: 0.1 } }).fg).toEqual({ x: 60, size: 0.6, bright: 1, soft: 0.5, px: 64 })
     expect(cleanLook({ fg: { bright: 9, soft: -2 } }).fg).toMatchObject({ bright: 1.6, soft: 0 })
     // the phone's own position (the dialog's 手機 preview moves it)
     expect(cleanLook({ fg: { px: 3 } }).fg.px).toBe(10)
     expect(cleanLook({ fg: { px: 35 } }).fg.px).toBe(35)
+  })
+  it('from the card of 2026-12-05 (no version): the front photo is as large in the lower opening as it was on that card', () => {
+    // 0.75 of 674 px is what 1.05 of 480 px is; never past the slider's end
+    expect(cleanLook({ fg: { size: 0.75 } }).fg.size).toBe(1.05)
+    expect(cleanLook({ fg: { size: 1.3 } }).fg.size).toBe(1.6)
+    // the middle was the phone's default then, and the words have that side now: moved ones stay
+    expect(cleanLook({ fg: { px: 50 } }).fg.px).toBe(DEFAULT_LOOK.fg.px)
+    expect(cleanLook({ fg: { px: 72 } }).fg.px).toBe(72)
+    // a row saved since is read as it stands
+    expect(cleanLook({ v: LOOK_VERSION, fg: { size: 0.75, px: 50 } }).fg).toMatchObject({ size: 0.75, px: 50 })
+  })
+  it('where he stands when he is lit: nothing until he is moved, then kept within the opening', () => {
+    expect(cleanLook({ bg: { x: 30 } }).lit).toBeUndefined()
+    expect(cleanLit('left')).toBeUndefined()
+    expect(cleanLit({ x: 60 })).toEqual({ ...DEFAULT_LIT, x: 60 })
+    expect(cleanLit({ x: 2, px: 99, size: 7 })).toEqual({ x: 30, px: 90, size: 1.6 })
   })
   it('each new file gets a fresh name in its folder', () => {
     expect(photoPath('bg', 'image/webp')).toMatch(/^bg\/[\w-]+\.webp$/)
@@ -77,22 +101,41 @@ describe('the 球員 card', () => {
   it('shows the player\'s background and cut-out to anyone, where they were placed', async () => {
     signIn(null)
     const { container } = page(star)
-    await waitFor(() => expect(container.querySelector('[data-photo-planes]')).toBeTruthy())
-    const imgs = [...container.querySelectorAll<HTMLImageElement>('[data-photo-planes] img')]
-    // (the background twice: the whole card, and the sharp band a phone shows on top)
-    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['https://photos.test/bg/a.webp', 'https://photos.test/bg/a.webp', 'https://photos.test/fg/b.webp'])
+    await waitFor(() => expect(container.querySelector('#p-card [data-stage="front"]')).toBeTruthy())
+    const imgs = [...container.querySelectorAll<HTMLImageElement>('[data-stage] img')]
+    // (2026-12-24: one picture fills the opening at every width; the old card drew the background twice on a phone)
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['https://photos.test/bg/a.webp', 'https://photos.test/fg/b.webp'])
     expect(imgs[0].style.objectPosition).toBe('30% 40%')
-    expect(imgs[2].style.getPropertyValue('--fg-x')).toBe('65%')
-    expect(imgs[2].style.getPropertyValue('--fg-px')).toBe('50%')
+    // (jsdom's window is a phone's: his place there, not the computer's 65%)
+    expect(imgs[1].style.left).toBe(`${DEFAULT_LOOK.fg.px}%`)
+    // decoration: the name beside it is the heading
+    expect(container.querySelector('[data-stage]')).toHaveAttribute('aria-hidden')
     // no button for anyone but an admin
     expect(screen.queryByRole('button', { name: '照片' })).toBeNull()
   })
-  it('a player without photos keeps the drawn backdrop', async () => {
+  it('a background alone: he is lit in it, the rest of it dark; nobody found in it, it is shown as it was placed', async () => {
     signIn(null)
-    const other = SEED_DATASET.roster[4].name
-    const { container } = page(other)
+    rows = [{ player: star, bg: 'bg/a.webp', fg: null, look: { who }, updated_at: '2026-12-24' }]
+    const { container } = page(star)
+    await waitFor(() => expect(container.querySelector('#p-card [data-stage="lit"]')).toBeTruthy())
+    // (the photo dark, and once more through his mask: components/ui/Portrait)
+    expect(container.querySelector('[data-stage] [data-portrait="photo"]')).toBeTruthy()
+    cleanup()
+    rows = [{ player: star, bg: 'bg/a.webp', fg: null, look: { bg: { x: 30 } }, updated_at: '2026-12-24' }]
+    resetPlayerPhotos()
+    const again = page(star).container
+    await waitFor(() => expect(again.querySelector('#p-card [data-stage="plain"]')).toBeTruthy())
+    expect(again.querySelector<HTMLImageElement>('[data-stage] img')!.style.objectPosition).toBe('30% 40%')
+  })
+  it('a player without photos has his number for a picture', async () => {
+    signIn(null)
+    const other = SEED_DATASET.roster[4]
+    const { container } = page(other.name)
     await act(async () => { await refreshPlayerPhotos() })
-    expect(container.querySelector('[data-photo-planes]')).toBeNull()
+    const stage = container.querySelector('#p-card [data-stage]')!
+    expect(stage).toHaveAttribute('data-stage', 'number')
+    expect(stage.querySelector('img')).toBeNull()
+    expect(stage.textContent).toBe(other.number)
   })
   it('a recorder gets no 照片 button; an admin does, and saving keeps the files and stores the new look', async () => {
     signIn('recorder')
@@ -109,8 +152,44 @@ describe('the 球員 card', () => {
     fireEvent.change(within(dialog).getByLabelText('變暗'), { target: { value: '0.6' } })
     expect(save).toBeEnabled()
     await act(async () => { fireEvent.click(save) })
-    expect(saveRow).toHaveBeenCalledWith({ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, y: 40, zoom: 1, dim: 0.6 }, fg: { x: 65, size: 0.94, bright: 1, soft: 0.5, px: 50 } } })
+    expect(saveRow).toHaveBeenCalledWith({ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, y: 40, zoom: 1, dim: 0.6 }, fg: { x: 65, size: 1, bright: 1, soft: 0.5, px: 64 }, who: undefined, v: LOOK_VERSION } })
     expect(removeFiles).toHaveBeenCalledWith([])
+  })
+  it('the preview is the opening itself, with the page\'s own numbers in it; 電腦 and 手機 each move the player there', async () => {
+    media(true)
+    signIn('admin')
+    page(star)
+    fireEvent.click(await screen.findByRole('button', { name: '照片' }))
+    const dialog = await desk()
+    const shown = () => within(dialog).getByRole('img', { name: /上的樣子$/ })
+    expect(shown()).toHaveAccessibleName('電腦上的樣子')
+    const own = document.querySelector('#p-card .figure')!.textContent
+    expect(shown().textContent).toContain(own)
+    const front = within(dialog).getByRole('region', { name: '前景照片' })
+    fireEvent.change(within(front).getByLabelText('位置'), { target: { value: '80' } })
+    expect(shown().querySelectorAll('img')[1].style.left).toBe('80%')
+    fireEvent.click(within(dialog).getByRole('tab', { name: '手機' }))
+    expect(shown()).toHaveAccessibleName('手機上的樣子')
+    expect(shown().querySelectorAll('img')[1].style.left).toBe('64%')
+    fireEvent.change(within(front).getByLabelText('位置'), { target: { value: '70' } })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '儲存' })) })
+    expect(saveRow).toHaveBeenCalledWith(expect.objectContaining({ look: expect.objectContaining({ fg: expect.objectContaining({ x: 80, px: 70 }) }) }))
+  })
+  it('a background with him found in it: 位置 and 大小 move him, not the photo', async () => {
+    media(true)
+    signIn('admin')
+    rows = [{ player: star, bg: 'bg/a.webp', fg: null, look: { who }, updated_at: '2026-12-24' }]
+    page(star)
+    fireEvent.click(await screen.findByRole('button', { name: '照片' }))
+    const dialog = await desk()
+    const back = within(within(dialog).getByRole('region', { name: '背景照片' }))
+    // (he is lit on a dark ground of its own: how dark the photo is and which part of it shows are not asked)
+    for (const gone of ['變暗', '左右', '上下', '放大']) expect(back.queryByLabelText(gone)).toBeNull()
+    fireEvent.change(back.getByLabelText('大小'), { target: { value: '1.1' } })
+    fireEvent.click(within(dialog).getByRole('tab', { name: '手機' }))
+    fireEvent.change(back.getByLabelText('位置'), { target: { value: '80' } })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '儲存' })) })
+    expect(saveRow).toHaveBeenCalledWith(expect.objectContaining({ fg: null, look: expect.objectContaining({ who, lit: { x: DEFAULT_LIT.x, px: 80, size: 1.1 }, v: LOOK_VERSION }) }))
   })
   it('taking a photo away removes its file once saved', async () => {
     signIn('admin')
