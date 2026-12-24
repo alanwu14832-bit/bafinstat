@@ -58,11 +58,11 @@ export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40,
           {resolved.map((s) => (
             <Line
               key={s.key}
-              type="monotone"
+              type="linear"
               dataKey={s.key}
               name={s.label}
               stroke={s.color}
-              strokeWidth={2}
+              strokeWidth={2.5}
               strokeLinecap="round"
               strokeLinejoin="round"
               dot={endDot(s.color, last)}

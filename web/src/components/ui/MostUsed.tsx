@@ -72,7 +72,7 @@ export function TopPitchersCard({ pitchers, inningsPerGame, onOpen, id, classNam
             </span>
           ) },
           { key: 'era', head: '防禦率', width: 16, cell: (r) => <Fig lead className={enough(r) ? undefined : 'text-ink-2 font-medium!'}>{f2(r.era)}</Fig> },
-          { key: 'whip', head: 'WHIP', width: 14, hide: '@max-md/table:hidden', cell: (r) => <Fig>{f2(r.whip)}</Fig> },
+          { key: 'whip', head: 'WHIP', width: 14, hide: '@max-md/table:hidden', cell: (r) => <Fig className={enough(r) ? undefined : 'text-ink-2 font-medium!'}>{f2(r.whip)}</Fig> },
           { key: 'k', head: '三振', width: 11, cell: (r) => <Fig>{r.k}</Fig> },
         ]} />
     </Card>

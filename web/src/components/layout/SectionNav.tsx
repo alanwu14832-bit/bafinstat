@@ -47,10 +47,11 @@ export function SectionNav({ items, label = '本頁區塊' }: { items: SectionLi
     return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (frame) cancelAnimationFrame(frame) }
   }, [want, present])
 
-  // keep the marked chip in view inside the row
+  // keep the marked chip in view inside the row; back over the first section the row starts at its first chip again
   useEffect(() => {
     const box = row.current
     const chip = box?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (box && !active) box.scrollLeft = 0
     if (!box || !chip) return
     const left = chip.offsetLeft - 16, right = chip.offsetLeft + chip.offsetWidth + 16
     if (left < box.scrollLeft) box.scrollLeft = left

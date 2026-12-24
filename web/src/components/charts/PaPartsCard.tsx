@@ -19,12 +19,13 @@ export function PaPartsCard({ data, id, className }: { data: ReachSummary; id?: 
     <Card id={id} title={<><span className="figure mr-[0.18em]">{data.pa}</span>個打席</>} className={className}>
       <div role="img" aria-label={parts.map((p) => `${p.label} ${p.n}`).join('、')}>
         <div className="flex gap-0.5 md:gap-[3px]">
-          {parts.map((p) => <div key={p.key} data-part={p.key} className="min-w-max figure h-12 md:h-16 px-[3px] md:px-3 flex items-center font-bold text-[20px] md:text-[40px]" style={{ flex: `${p.n} 1 0`, ...p.style }}>{p.n}</div>)}
+          {/* (the room beside a figure is the figure's: on the piece itself it lengthened every one by as much) */}
+          {parts.map((p) => <div key={p.key} data-part={p.key} className="min-w-max figure h-12 md:h-16 flex items-center font-bold text-[20px] md:text-[40px]" style={{ flex: `${p.n} 1 0`, ...p.style }}><span className="px-[3px] md:px-3">{p.n}</span></div>)}
         </div>
         <div className="mt-2 flex max-md:flex-wrap gap-x-3.5 gap-y-1 md:gap-x-[3px] text-[14px] leading-snug">
           {parts.map((p) => (
-            <span key={p.key} className="flex items-center gap-1.5 min-w-max whitespace-nowrap max-md:flex-none! md:pr-2" style={{ flex: `${p.n} 1 0` }}>
-              <span aria-hidden className="md:hidden size-2.5 shrink-0" style={p.style} />{p.label}
+            <span key={p.key} className="flex items-center gap-1.5 min-w-max whitespace-nowrap max-md:flex-none!" style={{ flex: `${p.n} 1 0` }}>
+              <span aria-hidden className="md:hidden size-2.5 shrink-0" style={p.style} /><span className="md:pr-2">{p.label}</span>
             </span>
           ))}
         </div>

@@ -23,6 +23,8 @@ import { errorText } from '../lib/errorText'
 
 // (the device's own day: toISOString() is UTC, so a Taiwan morning before 08:00 read as yesterday)
 const today = () => localDate()
+/** A card's rows, 12 px above and below each: under the last one as much as any card keeps at its foot. */
+const LIST = 'divide-y divide-[var(--border)] pb-[max(0px,calc(var(--card-y)-12px))]'
 
 /* ------------------------------------------------------------------ form */
 function GameForm({ initial, onSave, onCancel, onDelete }: { initial: Game | null; onSave: (g: Game, sent?: Game[]) => Promise<void>; onCancel: () => void; onDelete?: () => Promise<void> }) {
@@ -128,16 +130,16 @@ export function ScheduleSection({ children }: { children?: ReactNode }) {
       {editing === 'new' && <GameForm initial={null} onSave={save} onCancel={() => setEditing(null)} />}
       <Card title="接下來" subtitle={upcoming.length ? '點日曆圖示可加到 Google 日曆；比賽當天紀錄員在「紀錄比賽」選這場就能開始記' : undefined}
         action={canEdit && editing !== 'new' ? <Button variant="primary" size="sm" icon={<Plus />} onClick={() => setEditing('new')}>新增賽程</Button> : undefined} flush>
-        {upcoming.length ? <ul className="divide-y divide-[var(--border)]">{upcoming.map((g) => <Row key={g.id} g={g} tone="up" />)}</ul>
+        {upcoming.length ? <ul className={LIST}>{upcoming.map((g) => <Row key={g.id} g={g} tone="up" />)}</ul>
           : <EmptyState compact title="沒有排定的比賽" description={canEdit ? '按右上角「新增賽程」。' : '等紀錄員排上賽程。'} />}
       </Card>
       {missed.length > 0 && (
         <Card title="日期已過、還沒紀錄" subtitle="打完了就去「紀錄比賽」補記，或標記為取消" flush>
-          <ul className="divide-y divide-[var(--border)]">{missed.map((g) => <Row key={g.id} g={g} tone="past" />)}</ul>
+          <ul className={LIST}>{missed.map((g) => <Row key={g.id} g={g} tone="past" />)}</ul>
         </Card>
       )}
       {children}
-      {cancelled.length > 0 && <Card title="已取消" flush><ul className="divide-y divide-[var(--border)]">{cancelled.map((g) => <Row key={g.id} g={g} tone="off" />)}</ul></Card>}
+      {cancelled.length > 0 && <Card title="已取消" flush><ul className={LIST}>{cancelled.map((g) => <Row key={g.id} g={g} tone="off" />)}</ul></Card>}
     </>
   )
 }

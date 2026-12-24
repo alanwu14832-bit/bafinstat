@@ -699,22 +699,31 @@ A database change needs a migration in both repos, and the user must run it in b
   second a play; the score can be read all the time), `hooks/usePlays` (plays what is new in a save before the page goes on; more than
   three waiting, a hidden tab, reduced motion: the board just shows how it stands), drawn by `components/live/*` (`ScoreBoard` = one
   board for /live, 大螢幕, the FINAL board and a game's page; `PhotoCard` only for a home run or a walk-off; `AtBat` = 本打席). Nothing
-  of it touches how 紀錄比賽 saves.
+  of it touches how 紀錄比賽 saves. `components/live/boardSize` works out every size of the board from the room it has (大螢幕 goes by the
+  screen's height; below `WALL_FROM` it is a small wall); on a phone the photo card reaches up over the board's foot and keeps clear of the
+  tabs (`lift`, `seen`: `useCardRoom` in pages/Live.tsx). A board is one game's (`key`): two games recorded at once never play one into the other.
   排版的零件 — `Lead` (the dark opening), `Plate`, `BarActions` (a page's buttons in the top bar), `Cols` (columns by the page's own room),
   `FigureTable` (names, one leading figure, a bar, the team's dashed line: `ROW_DASH`), `Card` (`corner`, `label`), `lib/boxHeight` (a long
   table's box ends in the middle of a row), `Portrait` (a player lit in front of his own photo, the ground dark; his number huge and
   faint without one). Where he stands in the photo is `look.who` (`data/photoWho.json` for the photos of that day, found by the photo
   dialog when one is saved; `data/playerPhotos`), so no new files and no migration. `lib/photoSrc` asks Vercel for a small copy
-  (`vercel.json` `images`; the Cloudflare sites get the photo itself).
+  (`vercel.json` `images`; the Cloudflare sites get the photo itself). **照片 opens only once the stored rows have been read**
+  (`refreshPlayerPhotos()` answers true; `settled` in `usePlayerPhotos`): opened on an empty look it saved that over the placement; after a
+  save whose answer got lost the rows are read again before any file is taken away.
   總覽 = the record over the team photo, the season as one line score (`SeasonBoard`), four players (`data/people`, good news only), 我隊和對手,
   各局得分合計, 打席最多的十個人, 投最多局的五個人, 累計得失分差, OPS 走勢; 逐月得失分 and 逐季戰績 only across seasons. 打擊 = 我隊 vs 對手, 打席
-  bar, 成績表, 落點 + 擊球型態, the rankings. 投球 = ERA over the pitcher with the most innings, the K wall (`KWall`, `data/strikeouts`:
-  a K turned round = took the third strike), 投手, 最近四場的用球數, 誰可以投. 比賽 = the board, 得分經過 (`ScoringPlays`), who decided it
-  (`data/gameStars`), `data/gameLayout` decides what stands beside what. An opponent written by his number reads 「35 號」 (`spoken`).
+  bar (every length strictly to scale: a figure's own room may not lengthen its piece), 成績表, 落點 + 擊球型態, the rankings (`RankGrid`
+  `more`: 「還有 N 人 .500」 where a tie is cut off). 投球 = ERA over the pitcher with the most innings, the K wall (`KWall`, `data/strikeouts`:
+  a K turned round = took the third strike), 投手, 最近四場的用球數 (in 誰可以投's order, both sides of a 隊內賽), 誰可以投. 比賽 = the board, 得分經過
+  (`ScoringPlays`), who decided it (`data/gameStars`: a winner who had blown the save steps back for the best batter), `data/gameLayout`
+  decides what stands beside what. An opponent written by his number reads 「35 號」 (`spoken`). A game without a single plate appearance is
+  「還沒紀錄」, never 0:0 (`notPlayed`; a recorder still gets its page, to type it in or delete it). Dates on charts and tables: 「12/1」 (`shortDate`).
   球員 = his OPS (防禦率 on 投球; `data/playerLead`, `PlayerLead`) over his 球員卡照片 (`photoFor`: a front photo that shows him at bat steps
   back on 投球), 全隊第一 (`data/playerPlaces`, `PlayerPlacesCard`: good news only, the 看點's rules), 數據 as one card (`PlayerNumbersCard`),
   落點 beside 隊內百分位 (one line while the sample is small; bars and radar rank by the same ruler), 走勢, 每一場的每一個打席, the splits, and for
   a player who bats and pitches a dark block of his other half that opens that tab (`OtherHalf`).
+  Paper (index.css `@media print`): the board's halves one under the other, charts as wide as their card, no row cut between two sheets —
+  print a game after changing the board or a chart.
   `tools/gamesim/gamepage.mjs` reads a game's page back against the answer keys: rerun it with game1–4 after changes to that page.
 
 ## Security (docs/SECURITY.md)

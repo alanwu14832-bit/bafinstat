@@ -42,8 +42,9 @@ export function NotPlayed({ game: g, mode, onClose }: { game: Game; mode: 'sheet
     <>
       <section data-bleed aria-label="比賽時間與地點">
         <div data-board className="lead @container/lead">
-          <Seams half={330} className="top-0 hidden @5xl/lead:block" />
-          <Seams w={820} h={300} half={218} r={560} gap={18} className="top-0 hidden @2xl/lead:block @5xl/lead:hidden" />
+          {/* (from under the names down, round the day: a team's name of any length stands clear of them) */}
+          <Seams half={330} className="top-0 hidden @5xl/lead:block [mask-image:linear-gradient(transparent_112px,#000_148px)]" />
+          <Seams w={820} h={300} half={218} r={560} gap={18} className="top-0 hidden @2xl/lead:block @5xl/lead:hidden [mask-image:linear-gradient(transparent_112px,#000_148px)]" />
           <Title className="sr-only">{TEAM_NAME} vs {g.opponent}</Title>
           <div className="lead-in py-[18px] @2xl/lead:py-[26px]">
             <p className="flex items-baseline justify-between gap-4 text-[14px] text-[var(--board-soft)]"><span className="min-w-0">{[g.tournament, g.venue || '場地未定'].filter(Boolean).join('　')}</span><span className={cx('shrink-0 font-bold', off ? 'text-[#ff8d80]' : 'text-[var(--board-ink)]')}>{off ? '已取消' : n < 0 ? '還沒紀錄' : '還沒開打'}</span></p>
