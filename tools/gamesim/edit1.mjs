@@ -1,6 +1,7 @@
 // 修改資料: after game1.mjs, fix five things in the 比賽頁「修改資料」editor the way a recorder would after watching
 // the video, save, and compare the box score with the answer key below (check1.mjs's key plus these fixes).
 //   node tools/gamesim/edit1.mjs /tmp/out        (reads game1-shown.json + game1-dataset.json from there)
+import { boxScore } from './gamepage.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 // playwright from next to this script, or from the folder it is run in (npm i --no-save playwright there)
@@ -59,14 +60,7 @@ await ed.getByRole('button', { name: '結束修改', exact: true }).click(); awa
 
 // ---------------------------------------------------------------- what the site shows now
 const dlg = p.getByRole('dialog').last()
-const tableRows = async (header) => {
-  const t = dlg.locator('table', { has: p.locator('th', { hasText: new RegExp(`^${header}$`) }) }).first()
-  const hs = (await t.locator('thead th').allTextContents()).map((x) => x.trim())
-  const rows = []
-  for (const tr of await t.locator('tbody tr').all()) rows.push((await tr.locator('td').allTextContents()).map((x) => x.trim()))
-  return { heads: hs, rows }
-}
-const bat = await tableRows('打者'), pit = await tableRows('投手')
+const { bat, pit, lineText } = await boxScore(p, dlg)
 const text = await dlg.innerText()
 const after = JSON.parse(await p.evaluate(() => localStorage.getItem('bafin.dataset.v1')))
 writeFileSync(`${S}/edit1-dataset.json`, JSON.stringify(after))
@@ -94,10 +88,10 @@ for (const [k, want] of Object.entries(PIT)) {
   const r = pit.rows.find((x) => x[0] === N[k]); if (!r) { bad++; console.log(`✗ 投手 ${N[k]} 沒出現`); continue }
   pitCols.forEach((c, i) => cmp(`${N[k]} ${c}`, r[pit.heads.indexOf(c)], want[i]))
 }
-const line = /SCORE[^\n]*\n[^\t]*\t([\d\t]+)\n[^\t]*\t([\d\t]+)/.exec(text)
+const line = /^[^\t]*\t([\d\t]+)\n[^\t]*\t([\d\t]+)/.exec(lineText)
 cmp('局分表 我隊', line?.[1].trim().split('\t').join(' '), LINE.us)
 cmp('局分表 對手', line?.[2].trim().split('\t').join(' '), LINE.opp)
-cmp('場地', /新生棒球場/.test(text.split('\n')[0]), true)
+cmp('場地', /新生棒球場/.test(text), true)
 const fe = after.base.fielding.filter((f) => f.gameId === G && f.e)
 cmp('守備紀錄的失誤', fe.map((f) => `${f.player} ${f.e}`).join('、') || '沒有', '沒有')
 cmp('錯誤訊息', errs.length, 0)

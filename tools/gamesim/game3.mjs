@@ -3,6 +3,7 @@
 //   3下: 換投 before the first pitch (the placed runners become the new pitcher's) → 「放上跑者」 → our pitcher balks
 //        → 犧飛 scores the runner from third (unearned: a placed runner) → two strikeouts. Final 2–1.
 // Then reads the box score, the 逐球 tabs and the 投球 page's 進階 BK, for check3.mjs.
+import { boxScore, tableRows } from './gamepage.mjs'
 import { createRequire } from 'node:module'
 // playwright from next to this script, or from the folder it is run in (npm i --no-save playwright there)
 const { chromium } = await import('playwright').catch(() => createRequire(`${process.cwd()}/`)('playwright'))
@@ -184,15 +185,7 @@ await p.getByRole('button', { name: '儲存並結束' }).click(); await p.waitFo
 log('url', p.url())
 const dlg = p.getByRole('dialog').last()
 await p.screenshot({ path: `${S}/game3-game.png`, fullPage: true })
-const tableRows = async (scope, header) => {
-  const t = scope.locator('table', { has: p.locator('th', { hasText: new RegExp(`^${header}$`) }) }).first()
-  const heads = (await t.locator('thead th').allTextContents()).map((x) => x.trim())
-  const rows = []
-  for (const tr of await t.locator('tbody tr').all()) rows.push((await tr.locator('td').allTextContents()).map((x) => x.trim()))
-  return { heads, rows }
-}
-const bat = await tableRows(dlg, '打者'), pit = await tableRows(dlg, '投手')
-const lineText = (await dlg.locator('section, div').filter({ hasText: /^.*R.*H.*E/ }).first().innerText().catch(() => ''))
+const { bat, pit, lineText } = await boxScore(p, dlg)
 // 逐球 tabs
 const pbp = {}
 for (const tab of ['逐球・打擊', '逐球・投球']) {
@@ -208,7 +201,7 @@ if (await tab.count()) { await tab.first().click(); await p.waitForTimeout(300) 
 // a set too wide for the window opens on the short columns (2026-12-23): BK is in the full one
 const full = main.getByRole('tab', { name: '完整', exact: true })
 if (await full.count()) { await full.first().click(); await p.waitForTimeout(300) }
-const adv = await tableRows(main, 'BK')
+const adv = await tableRows(p, main, 'BK')
 await p.screenshot({ path: `${S}/game3-pitching.png`, fullPage: true })
 writeFileSync(`${S}/game3-shown.json`, JSON.stringify({ N, bat, pit, lineText, pbp, adv, dialogs, notes, errs }, null, 1))
 log('dialogs:', JSON.stringify(dialogs))

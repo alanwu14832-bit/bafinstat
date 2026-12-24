@@ -13,16 +13,16 @@ import { Broadcast } from '../components/ui/Broadcast'
 import { Card } from '../components/ui/Card'
 import { Fig, FigureTable, NameCell } from '../components/ui/FigureTable'
 import { OppMark } from '../components/ui/GameCard'
-import { PlayRow } from '../components/ui/PlayRow'
 import { PushButton } from '../components/ui/PushButton'
 import { useOutings } from '../components/ui/RestHint'
+import { ScoringPlays } from '../components/ui/ScoringPlays'
 import { Tabs } from '../components/ui/Tabs'
 import { TeamLogo } from '../components/ui/TeamLogo'
 import { TEAM } from '../config/team'
 import { atBatOf, stateAt, theirPitcher, theirPitcherToday, type AtBat as AtBatData } from '../data/atBat'
 import { heroOf, viewOf, type BoardView } from '../data/boardPlay'
 import { liveBoxScore } from '../data/boxScore'
-import { boardInning, buildFeed, hrCounts, liveSourceOf, oppStintRows, pitcherToday, scoredItem, upList, type FeedHalf, type FeedItem } from '../data/broadcast'
+import { boardInning, buildFeed, hrCounts, liveSourceOf, oppStintRows, pitcherToday, upList } from '../data/broadcast'
 import { playedGames } from '../data/filters'
 import { withSideNames } from '../data/intrasquad'
 import { currentHalfCard, halfCardKey, liveContext } from '../data/liveFacts'
@@ -126,18 +126,6 @@ function BoardHead({ held, old, quiet, where, right, end }: { held: boolean; old
       <span className={cx('ml-auto shrink-0 whitespace-nowrap tabular-nums', old && 'font-bold')} style={old ? { color: 'var(--board-ink)' } : undefined} title={old ? '紀錄的裝置可能暫時沒有網路' : undefined}>{right}</span>
       {end}
     </>
-  )
-}
-
-/** 得分經過: every play that brought a run in, newest first, with the score after it. */
-function Scoring({ feed, weTop }: { feed: FeedHalf[]; weTop: boolean }) {
-  const list = feed.flatMap((h) => h.items.filter((it) => scoredItem(it) && it.kind !== 'live').map((it) => ({ h, it }))).reverse()
-  const mark = (h: FeedHalf) => <span className="figure text-[17px] leading-none font-bold text-ink whitespace-nowrap"><span className="text-ink-2 mr-[3px]">{h.half === 'top' ? '▲' : '▼'}</span>{h.inning}</span>
-  return (
-    <Card title="得分經過" still className="[grid-area:runs] self-start" bodyClassName="!pb-3">
-      {list.length ? <ul className="m-0 p-0 list-none">{list.map(({ h, it }: { h: FeedHalf; it: FeedItem }) => <li key={it.key} className="border-t border-border-strong"><PlayRow it={it} weTop={weTop} brief mark={mark(h)} /></li>)}</ul>
-        : <p className="pb-2 text-[14px] text-ink-2">還沒有得分</p>}
-    </Card>
   )
 }
 
@@ -358,7 +346,7 @@ function LiveBoard({ live, error }: { live: { state: RecordState; updatedAt: str
             {panel === 'feed' || !boxScore ? <Broadcast head={tabs} up={false} halves={shown.feed} weTop={weTop} storageKey={FEED_FILTER_KEY} innings={reg} quiet={old} theirs={intra ? theirName : undefined} />
               : <Card still label="Box Score" bodyClassName="!px-0 !pt-3 md:!pt-4 !pb-0"><div className="px-[var(--card-x)] flex">{tabs}</div>{boxScore}</Card>}
           </div>
-          <Scoring feed={shown.feed} weTop={weTop} />
+          <ScoringPlays feed={shown.feed} weTop={weTop} className="[grid-area:runs] self-start" />
           <Pitchers s={now} inPlay={inPlay} opp={theirName} />
         </div>
       </div>

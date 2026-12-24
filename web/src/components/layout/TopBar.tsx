@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Menu, SlidersHorizontal, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { AppearanceMenu } from './AppearanceMenu'
-import { BAR_SLOT } from './BarActions'
+import { BAR_SLOT, BAR_TITLE } from './BarActions'
 import { findNavItem } from './nav'
 import { activeFilterCount, FilterBar } from './FilterBar'
 import { useUiStore } from '../../store/ui'
@@ -106,9 +106,11 @@ export function TopBar({ children: given }: TopBarProps) {
           className={cx('tap-44 size-9 -ml-2 items-center justify-center rounded-[var(--radius-sm)] text-ink-2 hover:bg-surface-2 cursor-pointer shrink-0', tabs ? 'hidden mid:inline-flex' : 'inline-flex side:hidden')}>
           <Menu className="size-5" />
         </button>
+        {/* a page one step into the menu says what it is itself (layout/BarActions BarTitle), and then the menu's name gives way */}
+        <div id={BAR_TITLE} className="peer/title empty:hidden min-w-0" />
         {/* in the app shell the four stats pages show their switch here instead of the page's name */}
         {tabs && dataPage && <div className="hidden app:block self-stretch min-w-0"><DataSwitch /></div>}
-        <div ref={labelRef} className={cx(!cramped && 'xl:hidden', tabs && dataPage && 'app:hidden', 'text-[17px] font-bold text-ink whitespace-nowrap truncate min-w-0')}>{item?.label ?? '頁面'}</div>
+        <div ref={labelRef} className={cx(!cramped && !!children && 'xl:hidden', tabs && dataPage && 'app:hidden', 'peer-[:not(:empty)]/title:hidden text-[17px] font-bold text-ink whitespace-nowrap truncate min-w-0')}>{item?.label ?? '頁面'}</div>
         {/* stays mounted (invisible) while cramped so a wider window or a collapsed sidebar brings the row back */}
         {children && <div ref={barRef} aria-hidden={cramped || undefined} className={cx('hidden xl:block min-w-0 flex-1 scroll-x -my-2 py-2', cramped && 'invisible')}>{children}</div>}
         <div className="flex items-center gap-2 ml-auto shrink-0">

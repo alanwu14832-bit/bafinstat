@@ -113,16 +113,16 @@ const Lamps = memo(function Lamps({ s, on, gap, d, f }: { s: number; on: { s: nu
 
 /** The face-off: the visitors, the field with the inning and the count, the home side. `finished`: a game that was over before
  *  this board came up (between games, a game's page): its 勝 is white, not lit. */
-export function FaceOff({ s, f, teams, bases, finished = false }: { s: BoardSize; f: Frame; teams: readonly [BoardTeam, BoardTeam]; bases: string; finished?: boolean }) {
+export function FaceOff({ s, f, teams, bases, finished = false, word = '終場' }: { s: BoardSize; f: Frame; teams: readonly [BoardTeam, BoardTeam]; bases: string; finished?: boolean; /** where the inning stands once there is none */ word?: string }) {
   // (a name has the room up to the inning in the middle)
-  const middle = (f.over ? 2 : 3.6) * s.inn, room = Math.floor(s.faceW / 2 - s.px - middle / 2 - s.inn * 0.7), plain = f.plaque?.text === '和' || finished
+  const middle = (f.over ? word.length : 3.6) * s.inn, room = Math.floor(s.faceW / 2 - s.px - middle / 2 - s.inn * 0.7), plain = f.plaque?.text === '和' || finished
   return (
     <div className="relative" style={{ height: s.top }}>
       <div className="absolute left-1/2 -translate-x-1/2" style={{ top: s.fy, width: s.fw, opacity: f.field < 1 ? f.field : undefined }}><BoardField f={f} label={bases} style={{ width: s.fw, height: Math.round(s.fw * 0.92) }} /></div>
       <Side s={s} team={teams[0]} plate={f.score[0]} glow={f.glow[0]} batting={f.batting === 0} right={false} room={room} />
       <Side s={s} team={teams[1]} plate={f.score[1]} glow={f.glow[1]} batting={f.batting === 1} right room={room} />
       <span data-inning={f.over ? 'over' : `${f.inning}${f.half ? 'bottom' : 'top'}`} className="figure absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-bold" style={{ top: s.iy, fontSize: s.inn, lineHeight: 1.4 }}>
-        {f.over ? '終場' : <><span aria-hidden style={{ color: 'var(--board-lit)', marginRight: s.inn * 0.24 }}>{f.half ? '▼' : '▲'}</span>{f.inning} 局{f.half ? '下' : '上'}</>}
+        {f.over ? word : <><span aria-hidden style={{ color: 'var(--board-lit)', marginRight: s.inn * 0.24 }}>{f.half ? '▼' : '▲'}</span>{f.inning} 局{f.half ? '下' : '上'}</>}
       </span>
       {f.plaque && (
         <span data-plaque={f.plaque.text} className="absolute left-1/2 overflow-hidden" style={{ top: s.fy + s.fw * 0.575 - s.win / 2, width: s.win, height: s.win, marginLeft: -s.win / 2, borderRadius: s.r + 2 }}>
@@ -212,17 +212,17 @@ export function LastLine({ s, f, side, sideWidth, rule = true, full }: { s: Boar
 }
 
 /** The whole board. `head`: its top line (LIVE and where, or the date of a finished game). */
-export function ScoreBoard({ s, f, teams, head, bases, last, side, sideWidth, finished, children, className, style }: {
+export function ScoreBoard({ s, f, teams, head, bases, last, side, sideWidth, finished, word, children, className, style }: {
   s: BoardSize; f: Frame; teams: readonly [BoardTeam, BoardTeam]; head: ReactNode
   /** who is on base, in words (「二壘 陳奎佑」); the last play as a whole sentence, and in the board's short words */
-  bases: string; last: string; side?: ReactNode; sideWidth?: number; finished?: boolean; children?: ReactNode; className?: string; style?: CSSProperties
+  bases: string; last: string; side?: ReactNode; sideWidth?: number; finished?: boolean; word?: string; children?: ReactNode; className?: string; style?: CSSProperties
 }) {
   const beside = s.layout === 'side'
   return (
     <div data-board data-board-layout={s.layout} className={cx('relative overflow-hidden', className)} style={{ background: 'var(--board)', color: 'var(--board-ink)', ...style }}>
       <div className="flex items-center" style={{ height: s.head, gap: s.headF * 1.1, padding: `0 ${s.headP}px`, fontSize: s.headF, color: SOFT }}>{head}</div>
       <div className={cx(beside && 'flex')} style={{ borderTop: RULE }}>
-        <div className="shrink-0" style={{ width: beside ? s.faceW : undefined }}><FaceOff s={s} f={f} teams={teams} bases={bases} finished={finished} /></div>
+        <div className="shrink-0" style={{ width: beside ? s.faceW : undefined }}><FaceOff s={s} f={f} teams={teams} bases={bases} finished={finished} word={word} /></div>
         <div className="min-w-0 flex-1" style={beside ? { borderLeft: RULE } : undefined}>
           <LineScore s={s} f={f} teams={teams} rule={!beside} />
           <LastLine s={s} f={f} side={side} sideWidth={sideWidth} full={last} />

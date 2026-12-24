@@ -11,11 +11,12 @@ import { cx } from '../../lib/format'
  * `top`: how far down his head starts (0–1). `wash`: the dark the words sit on. Without a photo his number stands there, huge and
  * faint (no wash: the words read on it); without a number, the bare ground. The photo is his 背景照片 with the place he stands in it (`look.who`); one saved without
  * that fills the box as it is, a little darker, and a player who only has a cut-out gets that.
+ * `wide`: his height is never more than this share of the box's width (a tall narrow box would cut him at the side); his feet stay put.
  * `ground`: 'board' = the dark of the scoreboard; 'card' = the pale ground of a white card, all of it coming in from the left, so the
  * words beside it stay clear. `batting`: the photo of him at bat, when his front photo is that one (`photo.bat`).
  */
-export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wash = 'bottom', ground = 'board', numberSize = 1, width = 600, eager, batting, className, children }: {
-  photo?: PlayerPhoto; number?: string; at?: number; tall?: number; top?: number; wash?: 'left' | 'bottom' | 'both' | 'none'; ground?: 'board' | 'card'
+export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wide, wash = 'bottom', ground = 'board', numberSize = 1, width = 600, eager, batting, className, children }: {
+  photo?: PlayerPhoto; number?: string; at?: number; tall?: number; top?: number; wide?: number; wash?: 'left' | 'bottom' | 'both' | 'none'; ground?: 'board' | 'card'
   /** the number's height against the box's, where there is no photo (a narrow box: as large as its digits fit across) */
   numberSize?: number
   /** how wide the photo is drawn, in CSS px (lib/photoSrc asks for a copy of about that size) */
@@ -26,7 +27,7 @@ export function Portrait({ photo, number, at = 0.74, tall = 1, top = 0.05, wash 
   const pale = ground === 'card'
   return (
     <div aria-hidden data-portrait={shown ? 'photo' : number ? 'number' : 'none'} className={cx('pointer-events-none absolute inset-0 overflow-hidden [container-type:size]', pale ? cx('bg-[linear-gradient(90deg,transparent,var(--photo-pale)_58%)]', shown && '[mask-image:linear-gradient(90deg,transparent_4%,#000_44%)]') : 'bg-[var(--board)]', className)}>
-      {shown ? <Picture key={src} photo={photo!} who={bat ?? (photo!.bg ? photo!.look.who : undefined)} full={src!} at={at} tall={tall} top={top} width={width} eager={eager} pale={pale} onGone={() => setGone(src!)} />
+      {shown ? <Picture key={src} photo={photo!} who={bat ?? (photo!.bg ? photo!.look.who : undefined)} full={src!} at={at} tall={tall} top={top} wide={wide} width={width} eager={eager} pale={pale} onGone={() => setGone(src!)} />
         : number ? <span className={cx('figure absolute right-[3cqw] top-[6cqh] font-bold leading-[0.72] tracking-[-0.05em]', pale ? 'text-[var(--photo-number)]' : 'text-[color-mix(in_srgb,var(--board-lit)_24%,var(--board))]')} style={{ fontSize: `min(${Math.round(numberSize * 121)}cqh, ${Math.round(184 / Math.max(2, number.length))}cqw)` }}>{number}</span> : null}
       {shown && !pale && wash !== 'none' && <div className={cx('absolute inset-0', WASH[wash])} />}
       {children}
@@ -41,15 +42,18 @@ const WASH = {
 
 /** Where the whole photo goes in the box (its own width and height, cqw / cqh) so that he comes out `tall`, stands at `at` and his head
  *  starts at `top`. */
-export function placeWho(who: PhotoWho, at: number, tall: number, top: number): { height: string; width: string; top: string; left: string } {
+export function placeWho(who: PhotoWho, at: number, tall: number, top: number, wide?: number): { height: string; width: string; top: string; left: string } {
   const h = (tall / who.h) * 1e4, w = h * who.r
-  return { height: `${h.toFixed(2)}cqh`, width: `${w.toFixed(2)}cqh`, top: `${(top * 100 - (who.y / 100) * h).toFixed(2)}cqh`, left: `calc(${(at * 100).toFixed(2)}cqw - ${((who.c / 100) * w).toFixed(2)}cqh)` }
+  if (!wide) return { height: `${h.toFixed(2)}cqh`, width: `${w.toFixed(2)}cqh`, top: `${(top * 100 - (who.y / 100) * h).toFixed(2)}cqh`, left: `calc(${(at * 100).toFixed(2)}cqw - ${((who.c / 100) * w).toFixed(2)}cqh)` }
+  // (one step of the photo's scale: a hundredth of the box's height, or less of it where the width decides)
+  const u = (n: number) => `min(${n.toFixed(2)}cqh, ${((n * wide) / tall).toFixed(2)}cqw)`
+  return { height: u(h), width: u(w), top: `calc(${((top + tall) * 100).toFixed(2)}cqh - ${u(tall * 100 + (who.y / 100) * h)})`, left: `calc(${(at * 100).toFixed(2)}cqw - ${u((who.c / 100) * w)})` }
 }
 
 /** The photo's own sides, fading into the board: a standing photo is narrow in a wide box, so its sides need more room to go. */
 const edge = (r: number) => { const e = r >= 1.2 ? 14 : r >= 0.9 ? 22 : 30; return `linear-gradient(to right, transparent, rgb(0 0 0 / 0.55) ${e / 2}%, #000 ${e}%, #000 ${100 - e}%, rgb(0 0 0 / 0.55) ${100 - e / 2}%, transparent)` }
 
-function Picture({ photo, who, full, at, tall, top, width, eager, pale, onGone }: { photo: PlayerPhoto; who?: PhotoWho; full: string; at: number; tall: number; top: number; width: number; eager?: boolean; pale: boolean; onGone: () => void }) {
+function Picture({ photo, who, full, at, tall, top, wide, width, eager, pale, onGone }: { photo: PlayerPhoto; who?: PhotoWho; full: string; at: number; tall: number; top: number; wide?: number; width: number; eager?: boolean; pale: boolean; onGone: () => void }) {
   const [here, setHere] = useState(false), [plain, setPlain] = useState(false)
   const { bg } = photo.look
   const src = plain ? full : photoSrc(full, pixels(width))
@@ -61,7 +65,7 @@ function Picture({ photo, who, full, at, tall, top, width, eager, pale, onGone }
   }
   const fade = cx('transition-opacity duration-500 motion-reduce:transition-none', here ? 'opacity-100' : 'opacity-0')
   if (who) {
-    const place: CSSProperties = placeWho(who, at, tall, top)
+    const place: CSSProperties = placeWho(who, at, tall, top, wide)
     const mask = `url("${who.m}")`
     return (
       <div className={cx('absolute', fade)} style={place}>

@@ -54,8 +54,8 @@ export function GameCard({ s, teamName, star, onOpen, className, issues = 0 }: {
   const win = s.result === 'W' && !intra
   const live = s.result === 'live'
   const n = Math.max(g.innings ?? 0, s.lineUs.length, s.lineOpp.length, 1)
-  const usRow = { key: 'us', name: names.us, mark: <TeamLogo size={22} />, runs: s.runsUs, line: boardLine(s, 'us'), h: s.hitsUs, e: s.errorsUs, won: s.runsUs > s.runsOpp }
-  const oppRow = { key: 'opp', name: g.opponent, mark: intra ? <TeamLogo size={22} /> : <OppMark name={g.opponent} />, runs: s.runsOpp, line: boardLine(s, 'opp'), h: s.hitsOpp, e: s.errorsOpp, won: s.runsOpp > s.runsUs }
+  const usRow = { key: 'us', name: names.us, mark: <TeamLogo size={22} />, runs: s.runsUs, line: boardLine(s, 'us'), h: s.hitsUs, e: s.errorsUs, won: s.runsUs >= s.runsOpp }
+  const oppRow = { key: 'opp', name: g.opponent, mark: intra ? <TeamLogo size={22} /> : <OppMark name={g.opponent} />, runs: s.runsOpp, line: boardLine(s, 'opp'), h: s.hitsOpp, e: s.errorsOpp, won: s.runsOpp >= s.runsUs }
   // the visitors on top, like the game page and every scoreboard (2026-11-27 audit: the card always put us on top, so a home
   // game's 「X」 sat in the top row)
   const teams = g.homeAway === '主' ? [oppRow, usRow] : [usRow, oppRow]
@@ -64,32 +64,32 @@ export function GameCard({ s, teamName, star, onOpen, className, issues = 0 }: {
   const decided = [g.winningPitcher && `勝投 ${g.winningPitcher}`, g.losingPitcher && `敗投 ${g.losingPitcher}`, g.savePitcher && `救援 ${g.savePitcher}`].filter(Boolean).join('・')
   return (
     <button type="button" onClick={onOpen} aria-label={`${g.date} ${intra ? '隊內賽 ' : ''}${names.us} ${s.runsUs} 比 ${s.runsOpp} ${g.opponent}，${live ? `${liveText(g.id)}，目前比分` : intra ? '比賽結束' : resultText(s.result)}，看這場`}
-      className={cx('lift group relative overflow-hidden text-left rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] p-4 md:p-5 flex flex-col gap-3.5 cursor-pointer min-w-0', className)}>
+      className={cx('lift group relative overflow-hidden text-left rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] px-3 py-4 md:p-6 flex flex-col gap-4 cursor-pointer min-w-0', className)}>
       {win && <HeroGlow size="sm" strength={0.75} />}
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[12px] text-ink-2 tnum">{readerDate(g.date)}</div>
-          <div className="text-[11px] text-muted mt-0.5 truncate">{[g.tournament, intra ? `${names.us}${g.homeAway === '主' ? '後攻' : '先攻'}` : g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・')}</div>
+          <div className="text-[14px] text-ink-2 tnum">{readerDate(g.date)}</div>
+          <div className="text-[14px] text-ink-2 mt-0.5 truncate">{[g.tournament, intra ? `${names.us}${g.homeAway === '主' ? '後攻' : '先攻'}` : g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・')}</div>
         </div>
         {/* (a game being recorded: its wider 比賽進行中 plate goes under the other badges, so the date line keeps its width) */}
         <span className={cx('inline-flex gap-1.5 shrink-0', live ? 'flex-col items-end' : 'items-center')}>{issues > 0 && <Badge variant="warning">{issues} 項待核對</Badge>}{g.isDemo && <Badge variant="outline">示範</Badge>}{intra && !live ? <Badge>隊內賽</Badge> : <ResultPlate result={s.result} id={g.id} />}</span>
       </div>
-      <div className="relative flex flex-col gap-1.5">
+      <div className="relative flex flex-col gap-2">
         {teams.map((t) => (
           <div key={t.key} className="flex items-center gap-2.5 min-w-0">
             {t.mark}
-            <span className={cx('min-w-0 flex-1 truncate text-[14px]', t.won ? 'font-semibold text-ink' : 'text-ink-2')}>{t.name}</span>
-            <span className={cx('figure text-[28px] leading-none font-bold tabular-nums', t.won ? 'text-ink' : 'text-muted')}>{t.runs}</span>
+            <span className={cx('min-w-0 flex-1 truncate font-display text-[20px] leading-[1.3] font-bold', t.won ? 'text-ink' : 'text-ink-2')}>{t.name}</span>
+            <span className={cx('figure text-[40px] leading-[0.9] font-bold tabular-nums', t.won ? 'text-ink' : 'text-[var(--score-dim)]')}>{t.runs}</span>
           </div>
         ))}
       </div>
-      <div className="relative rounded-[10px] bg-surface-2 px-2.5 py-2 text-[11px] tabular-nums" aria-hidden>
+      <div className="relative rounded-[10px] bg-surface-2 px-2.5 py-2 text-[12px] tabular-nums" aria-hidden>
         <div className="grid gap-x-0.5 text-center text-muted" style={{ gridTemplateColumns: cols }}>
           {Array.from({ length: n }, (_, i) => <span key={i}>{i + 1}</span>)}
           <span /><span className="font-semibold text-ink-2 border-l border-border">R</span><span>H</span><span>E</span>
         </div>
         {teams.map((t) => (
-          <div key={t.key} className={cx('grid gap-x-0.5 text-center figure text-[13px] mt-0.5', t.key === 'us' ? 'text-ink' : 'text-ink-2')} style={{ gridTemplateColumns: cols }}>
+          <div key={t.key} className={cx('grid gap-x-0.5 text-center figure text-[14px] mt-0.5', t.key === 'us' ? 'text-ink' : 'text-ink-2')} style={{ gridTemplateColumns: cols }}>
             {Array.from({ length: n }, (_, i) => {
               // (a game being recorded: the innings not reached yet stay blank)
               const v = t.line[i]
@@ -100,9 +100,9 @@ export function GameCard({ s, teamName, star, onOpen, className, issues = 0 }: {
         ))}
       </div>
       {(decided || star) && (
-        <div className="relative flex flex-col gap-0.5 text-[12px] text-ink-2 min-w-0">
+        <div className="relative flex flex-col gap-0.5 text-[14px] text-ink-2 min-w-0">
           {star && <span className="truncate"><span className="text-accent-text font-semibold">本場焦點</span> {star.name} {star.text}</span>}
-          {decided && <span className="truncate text-muted">{decided}</span>}
+          {decided && <span className="truncate">{decided}</span>}
         </div>
       )}
     </button>

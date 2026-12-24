@@ -13,6 +13,7 @@
 //   X7 also runs on game3-dataset.json (延長賽突破僵局、投手犯規) when game3.mjs has run before it, and on
 //      game4-dataset.json (代打之後改守位: per-position 守備 lines, 守備調動 in 替補紀錄; exported and imported again)
 // X3 and X7 need LibreOffice (soffice); they are skipped without it.
+import { boxScore } from './gamepage.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -47,21 +48,11 @@ const dataset = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('bafin.d
 async function box(p, id = G) {
   await p.goto(`${SITE}/games?game=${id}`, { waitUntil: 'networkidle' }); await p.waitForTimeout(600)
   const dlg = p.getByRole('dialog').last()
-  const rows = async (header) => {
-    const t = dlg.locator('table', { has: p.locator('th', { hasText: new RegExp(`^${header}$`) }) }).first()
-    const all = (await t.locator('thead th').allTextContents()).map((x) => x.trim())
-    // WPA comes from the win-probability model, rebuilt from every game on the site: a second copy of a game moves
-    // it a little, so it is left out of these "the same Box Score" comparisons (data/winTimeline.ts)
-    const skip = all.indexOf('WPA')
-    const keep = (cells) => cells.filter((_, i) => i !== skip)
-    const heads = keep(all)
-    const out = []
-    for (const tr of await t.locator('tbody tr').all()) out.push(keep((await tr.locator('td').allTextContents()).map((x) => x.trim())))
-    return { heads, rows: out }
-  }
-  const text = await dlg.innerText()
-  const line = /SCORE[^\n]*\n([^\n]*)\n([^\n]*)/.exec(text)
-  return { head: text.split('\n').slice(0, 2).join(' / '), bat: await rows('打者'), pit: await rows('投手'), line: line ? [line[1], line[2]] : null }
+  // WPA comes from the win-probability model, rebuilt from every game on the site: a second copy of a game moves
+  // it a little, so it is left out of these "the same Box Score" comparisons (data/winTimeline.ts)
+  const noWpa = ({ heads, rows }) => { const skip = heads.indexOf('WPA'), keep = (cells) => cells.filter((_, i) => i !== skip); return { heads: keep(heads), rows: rows.map(keep) } }
+  const head = (await dlg.innerText()).split('\n').slice(0, 2).join(' / '), { bat, pit, lineText } = await boxScore(p, dlg)
+  return { head, bat: noWpa(bat), pit: noWpa(pit), line: lineText.split('\n').map((l) => l.split('\t').slice(1).join('\t')) }
 }
 async function exportFile(p, path) {
   await p.goto(`${SITE}/import`, { waitUntil: 'networkidle' })

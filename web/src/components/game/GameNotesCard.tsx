@@ -7,19 +7,21 @@ export function GameNotesCard({ sections }: { sections: NoteSection[] }) {
   const foot = notesFootnote(sections)
   return (
     <Card title="比賽附註" subtitle="依這場的紀錄整理">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
-        {sections.map((s) => (
-          <section key={s.title} className="min-w-0">
-            <h4 className="text-[11px] font-semibold tracking-[0.08em] text-muted mb-1.5">{s.title}</h4>
-            <ul className="flex flex-col gap-1">
-              {s.lines.map((l) => (
-                <li key={l.label} className="text-[13px] text-ink leading-relaxed"><span className="text-ink-2">{l.label}：</span>{l.text}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
+      <div className="@container/notes">
+        <div className="@min-[640px]/notes:columns-2 @min-[1000px]/notes:columns-3 gap-x-10">
+          {sections.map((s) => (
+            <section key={s.title} className="min-w-0 pb-4 break-inside-avoid">
+              <h3 className="text-[14px] font-bold text-ink pb-1.5 mb-2 border-b border-border-strong">{s.title}</h3>
+              <ul className="m-0 p-0 list-none flex flex-col gap-1">
+                {s.lines.map((l) => (
+                  <li key={l.label} className="text-[14px] text-ink leading-[1.6]"><span className="text-ink-2">{l.label}：</span>{l.text}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       </div>
-      {foot && <p className="mt-4 text-[11px] text-muted leading-4">{foot}</p>}
+      {foot && <p className="text-[14px] text-ink-2 leading-[1.5]">{foot}</p>}
     </Card>
   )
 }

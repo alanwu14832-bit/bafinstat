@@ -1,13 +1,14 @@
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { finalBoard } from '../../data/boardPlay'
 import type { PlayWords } from '../../data/broadcast'
 import { bestBatter } from '../../data/recap'
-import { resultText, type GameSummary } from '../../data/stats'
+import { isIntra, sideNames, storedId } from '../../data/intrasquad'
+import { LIVE_TEXT, resultText, type GameSummary } from '../../data/stats'
 import { TEAM_NAME } from '../../data/seed'
 import type { Dataset, Game } from '../../data/types'
-import { rest } from '../../lib/scoreMotion'
+import { rest, type Frame } from '../../lib/scoreMotion'
 import { Button } from '../ui/Button'
 import { OppMark } from '../ui/GameCard'
 import { TeamLogo } from '../ui/TeamLogo'
@@ -46,19 +47,35 @@ export function IdleBoard({ last, ds, next, note }: { last?: GameSummary; ds: Da
 export function decidedBy(g: GameSummary, ds: Dataset): PlayWords {
   const { winningPitcher: win, savePitcher: save, id } = g.game
   if (g.result === 'W' && win) return { who: win, what: '勝投', back: save ? `${save} 救援成功` : '' }
-  const best = bestBatter(ds, ds.batting.filter((p) => p.gameId === id))
+  // (a 隊內賽: either side's)
+  const best = bestBatter(ds, ds.batting.filter((p) => storedId(p.gameId) === id))
   if (!best || !(best.h + best.rbi)) return { who: '', what: `${resultText(g.result, id)}　${g.runsUs}:${g.runsOpp}`, back: '' }
   return { who: best.name, what: `${best.ab} 打數 ${best.h} 安`, back: [best.hr && `${best.hr} 支全壘打`, best.rbi && `${best.rbi} 分打點`, best.r && `${best.r} 分得分`].filter(Boolean).join('　') }
 }
 
-/** A finished game on the board. */
-export function FinalBoard({ g, ds, head, link }: { g: GameSummary; ds: Dataset; head: ReactNode; link?: { to: string; text: string } }) {
-  const box = useRef<HTMLDivElement>(null), s = useBoardSize(box), away = g.game.homeAway === '客'
-  const f = useMemo(() => rest(finalBoard(g, decidedBy(g, ds))), [g, ds])
-  const us: BoardTeam = { name: TEAM_NAME, mark: (size) => <TeamLogo size={size} /> }, them: BoardTeam = { name: g.game.opponent, mark: (size) => <OppMark name={g.game.opponent} size={size} /> }
+/** Where a game stands: over, being recorded, or not known yet (the list of games in progress is on its way: no result until it is in). */
+export type GameStage = 'over' | 'live' | 'unsure'
+/** No result yet: nobody has lost, no 勝. */
+const undecided = (f: Frame): Frame => ({ ...f, plaque: null, score: [{ ...f.score[0], dim: 0 }, { ...f.score[1], dim: 0 }], line: [{ ...f.line[0], r: { ...f.line[0].r, dim: 0 } }, { ...f.line[1], r: { ...f.line[1].r, dim: 0 } }] })
+
+/** A whole game on the board: the last one between games, and at the head of its own page. `onAway`: told when it has scrolled away. */
+export function FinalBoard({ g, ds, head, link, stage = 'over', label, onAway }: { g: GameSummary; ds: Dataset; head: ReactNode; link?: { to: string; text: string }; stage?: GameStage; label?: string; onAway?: (away: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null), s = useBoardSize(box), away = g.game.homeAway === '客', intra = isIntra(g.game)
+  // (a 隊內賽 has no 勝 for the team: both sides are ours, each with its own first character)
+  const f = useMemo(() => { const over = rest(finalBoard(g, decidedBy(g, ds))); return stage !== 'over' ? undecided(over) : intra ? { ...over, plaque: null } : over }, [g, ds, stage, intra])
+  const names = sideNames(g.game, TEAM_NAME), mark = (name: string) => (size: number) => <OppMark name={name} size={size} />
+  const us: BoardTeam = { name: names.us, mark: intra ? mark(names.us) : (size) => <TeamLogo size={size} /> }, them: BoardTeam = { name: names.opp, mark: mark(names.opp) }
+  const word = stage === 'unsure' ? '確認中' : stage === 'live' ? resultText('live', g.game.id).replace(LIVE_TEXT, '進行中') : undefined
+  useEffect(() => {
+    const el = box.current
+    if (!el || !onAway || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => onAway(!e.isIntersecting && e.boundingClientRect.top < 0), { rootMargin: '-108px 0px 0px 0px' })
+    io.observe(el)
+    return () => { io.disconnect(); onAway(false) }
+  }, [onAway])
   return (
-    <section ref={box} data-bleed aria-label={`最近一場 ${resultText(g.result)} ${g.runsUs}:${g.runsOpp}`}>
-      <ScoreBoard s={s} f={f} teams={away ? [us, them] : [them, us]} finished head={head} bases="終場" last=""
+    <section ref={box} data-bleed aria-label={label ?? `最近一場 ${resultText(g.result)} ${g.runsUs}:${g.runsOpp}`}>
+      <ScoreBoard s={s} f={f} teams={away ? [us, them] : [them, us]} finished head={head} bases={word ?? '終場'} word={word} last=""
         side={link && <Link to={link.to} className="absolute inset-y-0 my-auto h-11 px-4 inline-flex items-center gap-1 rounded-[6px] text-[14px] font-bold whitespace-nowrap" style={{ right: s.lp, background: 'var(--board-ink)', color: 'var(--board)' }}>{link.text}<ChevronRight aria-hidden className="size-4 -mr-1" /></Link>} sideWidth={link ? 172 : undefined} />
     </section>
   )

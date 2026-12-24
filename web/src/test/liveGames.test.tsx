@@ -92,9 +92,11 @@ describe('比賽進行中 where 勝／敗 would be', () => {
     expect(within(head).queryByText('敗')).toBeNull()
     expect(head.textContent).toContain('2:1')
     expect(screen.getByRole('link', { name: '看即時比分' }).getAttribute('href')).toBe('/live')
-    // the recap card says so too
-    const recap = screen.getByRole('region', { name: '本場重點' })
-    expect(within(recap).getByRole('group', { name: `比賽進行中：2:1，${TEAM_NAME} 對 對手` })).toBeTruthy()
+    // the board says so too, with no 勝 on it and nobody's runs in grey
+    const board = screen.getByRole('region', { name: `${TEAM_NAME} 2:1 對手 比賽進行中` })
+    expect(within(board).getByText('進行中')).toBeTruthy()
+    expect(within(board).queryByText('終場')).toBeNull()
+    expect(within(board).queryByText('勝')).toBeNull()
     // 結束比賽: the draft is gone
     writeDraft(null)
     await act(() => refreshLiveGames())
@@ -129,10 +131,10 @@ describe('比賽進行中 where 勝／敗 would be', () => {
     cleanup()
     render(<MemoryRouter><Probe /></MemoryRouter>)
     page()
-    const board = screen.getAllByRole('table')[0]
-    // (the team name is the row's th; the tds are the innings, then R H E)
-    const cells = (name: string) => [...within(board).getByText(name, { exact: false }).closest('tr')!.querySelectorAll('td')].slice(0, 7).map((c) => c.textContent)
-    expect(cells(TEAM_NAME)).toEqual(['2', '', '', '', '', '', ''])
+    const board = screen.getByRole('table', { name: '逐局比分' })
+    // (the team name is the row's header; its cells are the innings, then R H E)
+    const cells = (name: string) => within(within(board).getByText(name, { exact: false }).closest<HTMLElement>('[role="row"]')!).getAllByRole('cell').slice(0, 7).map((c) => c.textContent)
+    expect(cells(TEAM_NAME)).toEqual(['2', ...Array(6).fill('還沒打')])   // (said to a screen reader; the plate itself is empty)
     cleanup()
     // the printed scoresheet: line score and the per-inning totals stop at the 1st
     const sheet = buildScoresheet(ds.batting.filter((r) => r.gameId === LIVE.id), 'bat', { innings: 7 })

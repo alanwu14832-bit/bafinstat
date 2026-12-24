@@ -1,9 +1,15 @@
-import { CalendarPlus, ClipboardList, MapPin, PenLine, X } from 'lucide-react'
-import { Badge } from '../ui/Badge'
+import { CalendarPlus, ClipboardList, List, PenLine } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { OppMark } from '../ui/GameCard'
+import { Seams } from '../ui/Lead'
+import { TeamLogo } from '../ui/TeamLogo'
+import { BarTitle } from '../layout/BarActions'
 import { GameMediaCard } from './GameMediaCard'
+import { QuickView } from './GameBar'
 import { canCoach, useAccess } from '../../hooks/useAccess'
+import { useIsMobile } from '../../hooks/useMediaQuery'
 import { usePageTitle } from '../../lib/pageTitle'
+import { md } from '../../lib/dates'
 import { cx } from '../../lib/format'
 import { calendarUrl, dayOf, daysUntil, whenLabel } from '../../data/schedule'
 import { TEAM_NAME } from '../../data/seed'
@@ -15,42 +21,51 @@ export const notPlayed = (ds: Pick<Dataset, 'batting' | 'pitching'>, game: Game,
 
 /**
  * The page of a game that has not been played, or was called off (2026-12-23): when and where, or that it is off. The
- * link people share of it (LINE shows 「12/26（六）14:00 … vs …」) used to open on 「0:0 和」 and an empty box score.
+ * link people share of it (LINE shows 「12/26（六）14:00 … vs …」) used to open on 「0:0 和」 and an empty box score. Its day is
+ * the page's one large figure (2026-12-24).
  */
 export function NotPlayed({ game: g, mode, onClose }: { game: Game; mode: 'sheet' | 'page'; onClose: () => void }) {
   const access = useAccess()
+  const phone = useIsMobile()
   const page = mode === 'page'
   const off = g.status === 'cancelled'
   const n = daysUntil(g.date)
   const Title = page ? 'h1' : 'h2'
+  const day = `${Number(g.date.slice(5, 7))}/${Number(g.date.slice(8, 10))}`
+  const heading = <span className="min-w-0 truncate text-[17px] font-bold">{md(g.date)} {g.opponent}</span>
   usePageTitle(`${TEAM_NAME} vs ${g.opponent}`)
-  return (
-    <div className={cx('flex flex-col gap-5', page ? '' : 'px-5 md:px-6 py-5')}>
-      <section aria-label="比賽時間與地點" className={cx('flex flex-col gap-3', page && 'bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] p-5 md:p-7')}>
-        <div className="flex items-start justify-between gap-3">
-          <Title className="min-w-0 text-[20px] md:text-[24px] font-semibold tracking-[-0.02em] leading-7 text-ink break-words">{TEAM_NAME} vs {g.opponent}</Title>
-          <span className="shrink-0 -mr-2 -mt-1"><Button variant="ghost" size="sm" onClick={onClose} aria-label={page ? '回比賽列表' : '關閉'} icon={<X />} /></span>
+  // the visitors on the left, as on the board
+  const us = { name: TEAM_NAME, mark: <TeamLogo size={36} /> }, them = { name: g.opponent, mark: <OppMark name={g.opponent} size={36} /> }
+  const sides = g.homeAway === '客' ? [us, them] : [them, us]
+  const body = (
+    <>
+      <section data-bleed aria-label="比賽時間與地點">
+        <div data-board className="lead @container/lead">
+          <Seams half={330} className="top-0 hidden @5xl/lead:block" />
+          <Seams w={820} h={300} half={218} r={560} gap={18} className="top-0 hidden @2xl/lead:block @5xl/lead:hidden" />
+          <Title className="sr-only">{TEAM_NAME} vs {g.opponent}</Title>
+          <div className="lead-in py-[18px] @2xl/lead:py-[26px]">
+            <p className="flex items-baseline justify-between gap-4 text-[14px] text-[var(--board-soft)]"><span className="min-w-0">{[g.tournament, g.venue || '場地未定'].filter(Boolean).join('　')}</span><span className={cx('shrink-0 font-bold', off ? 'text-[#ff8d80]' : 'text-[var(--board-ink)]')}>{off ? '已取消' : n < 0 ? '還沒紀錄' : '還沒開打'}</span></p>
+            <p aria-hidden className="mt-4 @2xl/lead:mt-6 flex items-center justify-between gap-3">
+              {sides.map((t, i) => <span key={i} className={cx('min-w-0 @2xl/lead:flex-1 flex items-center gap-2.5 @2xl/lead:gap-3 font-display text-[20px] @2xl/lead:text-[28px] font-bold leading-[1.25]', i ? 'order-3 flex-row-reverse text-right' : 'order-1')}>{t.mark}<span className="min-w-0 break-words">{t.name}</span></span>)}
+              <span className="order-2 shrink-0 figure text-[17px] text-[var(--board-soft)]">vs</span>
+            </p>
+            <p className={cx('mt-4 @2xl/lead:mt-5 flex flex-wrap items-end justify-center gap-x-5 gap-y-2 figure font-bold leading-[0.9]', off && 'line-through decoration-2 text-[var(--board-dim)]')}>
+              <span className="text-[88px] @5xl/lead:text-[136px]">{day}</span>
+              <span className="pb-1.5 @5xl/lead:pb-3 flex flex-col gap-1.5"><span className="text-[17px] font-medium" style={{ fontFamily: 'var(--font-body)' }}>（{dayOf(g.date)}）{!off && whenLabel(g.date)}</span>{g.time && <span className="text-[40px] @5xl/lead:text-[60px]">{g.time}</span>}</span>
+            </p>
+            {g.note && <p className="mt-4 text-center text-[14px] text-[var(--board-soft)]">{g.note}</p>}
+          </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {off ? <Badge variant="critical">已取消</Badge> : <Badge variant="accent">{n < 0 ? '還沒紀錄' : '還沒開打'}</Badge>}
-          <Badge>{g.homeAway === '主' ? '主場' : '客場'}</Badge>
-          {g.tournament && <span className="text-[13px] text-muted">{g.tournament}</span>}
-        </div>
-        <p className={cx('flex items-baseline gap-x-3 gap-y-1 flex-wrap', off && 'line-through decoration-1 text-muted')}>
-          <span className={cx('figure text-[34px] font-bold leading-none tnum', !off && 'text-accent-text')}>{Number(g.date.slice(5, 7))}/{Number(g.date.slice(8, 10))}（{dayOf(g.date)}）</span>
-          {g.time && <span className={cx('figure text-[26px] font-semibold leading-none tnum', !off && 'text-ink')}>{g.time}</span>}
-          {!off && <span className="text-[13px] text-ink-2">{whenLabel(g.date)}</span>}
-        </p>
-        <p className="text-[14px] text-ink-2 inline-flex items-center gap-1.5"><MapPin aria-hidden className="size-4 text-muted shrink-0" />{g.venue || '場地未定'}</p>
-        {g.note && <p className="text-[13px] text-muted">{g.note}</p>}
-        <div className="flex items-center gap-2 flex-wrap pt-1">
-          <Button variant="outline" to="/games?view=schedule">看賽程</Button>
-          {!off && n >= 0 && <Button variant="ghost" icon={<CalendarPlus />} href={calendarUrl(g)}>加到 Google 日曆</Button>}
-          {!off && n >= 0 && canCoach(access) && <Button variant="ghost" icon={<ClipboardList />} to={`/pregame?game=${encodeURIComponent(g.id)}`}>賽前近況</Button>}
-          {!off && n < 0 && access.level >= 2 && <Button variant="ghost" icon={<PenLine />} to={`/record?game=${encodeURIComponent(g.id)}`}>去紀錄</Button>}
+        <div className="flex items-center gap-2 flex-wrap px-[var(--row-x)] pt-3">
+          <Button variant="outline" icon={<List />} to="/games?view=schedule">看賽程</Button>
+          {!off && n >= 0 && <Button variant="outline" icon={<CalendarPlus />} href={calendarUrl(g)}>加到 Google 日曆</Button>}
+          {!off && n >= 0 && canCoach(access) && <Button variant="outline" icon={<ClipboardList />} to={`/pregame?game=${encodeURIComponent(g.id)}`}>賽前近況</Button>}
+          {!off && n < 0 && access.level >= 2 && <Button variant="outline" icon={<PenLine />} to={`/record?game=${encodeURIComponent(g.id)}`}>去紀錄</Button>}
         </div>
       </section>
       <GameMediaCard gameId={g.id} canEdit={false} />
-    </div>
+    </>
   )
+  return page ? <><BarTitle onBack={onClose} backLabel="回比賽列表">{heading}</BarTitle>{body}</> : <QuickView heading={heading} acts={[]} phone={phone} onClose={onClose}>{body}</QuickView>
 }

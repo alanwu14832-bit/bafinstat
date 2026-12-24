@@ -9,16 +9,17 @@ import { useLayoutEffect, type RefObject } from 'react'
 export function usePinned(bar: RefObject<HTMLElement | null>, scope: RefObject<HTMLElement | null>, page: boolean, layout: unknown) {
   useLayoutEffect(() => {
     const el = bar.current, to = scope.current
-    if (!el || !to) return
+    if (!to) return
     const measure = () => {
-      const css = getComputedStyle(el)
-      const end = (parseFloat(css.top) || 0) + (css.position === 'sticky' ? el.offsetHeight : 0) + 8
+      // (修改資料 has no chips: the bar over the page is all there is)
+      const css = el && getComputedStyle(el)
+      const end = (css ? parseFloat(css.top) || 0 : 56) + (el && css?.position === 'sticky' ? el.offsetHeight : 0) + 8
       const given = page ? parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0 : 0
       to.style.setProperty('--game-pin', `${Math.round(end - given)}px`)
     }
     measure()
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
-    ro?.observe(el)
+    if (el) ro?.observe(el)
     window.addEventListener('resize', measure)
     return () => { ro?.disconnect(); window.removeEventListener('resize', measure) }
   }, [bar, scope, page, layout])

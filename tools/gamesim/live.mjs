@@ -6,6 +6,7 @@
 // 文字轉播 tab after 結束比賽. Batch 16: the Box Score mid-game (beside the feed on a wide screen, behind the switch on a
 // phone) against a hand-scored box. Batch 13: mid-game the game page and the game list say 比賽進行中 (no 勝／敗) with the
 // current score, and once the game is finished they say 勝 again. Exit code 1 when anything does not match.
+import { lineScore } from './gamepage.mjs'
 import { createRequire } from 'node:module'
 const { chromium } = await import('playwright').catch(() => createRequire(`${process.cwd()}/`)('playwright'))
 import { writeFileSync } from 'node:fs'
@@ -291,13 +292,11 @@ const midText = (await midHead.innerText()).replace(/\s+/g, ' ')
 const mid = await badges(midHead)
 if (!mid['比賽進行中'] || mid['勝'] || mid['敗'] || mid['和']) fails.push(`比賽中的比賽頁標題應寫「比賽進行中」、不寫勝敗：${midText}`)
 if (!midText.includes('3:1') && !midText.includes('3 : 1')) fails.push(`比賽中的比賽頁比分不是目前的 3:1：${midText}`)
-if (!(await midHead.getByRole('link', { name: '看即時比分' }).count())) fails.push('比賽中的比賽頁沒有「看即時比分」連結')
+if (!(await lv.locator('main').getByRole('link', { name: '看即時比分' }).count())) fails.push('比賽中的比賽頁沒有「看即時比分」連結')
 // the innings not reached yet are blank on the game page's line score (not 0), as on 即時比分
-const midRows = lv.locator('main table').first().locator('tbody tr')
-for (let r = 0; r < Math.min(2, await midRows.count()); r++) {
-  const cells = await midRows.nth(r).locator('td').allInnerTexts()
-  const later = cells.slice(3, 7).map((t) => t.trim())   // innings 4–7
-  if (later.some((t) => t !== '')) fails.push(`比賽中的比賽頁局分表，還沒打到的局應空白：${cells.join(' ')}`)
+for (const line of (await lineScore(lv.locator('main'))).split('\n')) {
+  const cells = line.split('\t').slice(1)
+  if (cells.slice(3, 7).some((t) => t !== '')) fails.push(`比賽中的比賽頁局分表，還沒打到的局應空白：${cells.join(' ')}`)
 }
 await lv.screenshot({ path: `${S}/live-gamepage-midgame.png` })
 await lv.goto(`${URL}/games?view=results`, { waitUntil: 'networkidle' }); await lv.waitForTimeout(500)

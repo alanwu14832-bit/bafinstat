@@ -8,28 +8,27 @@ import { cx } from '../../lib/format'
  * simulations find the box score by its 打者／投手 header). A tap opens that half-inning's 逐球.
  */
 export function KeyPlays({ events, rows, onPick }: { events: GameEvent[]; rows: { bat: BattingPA[]; pit: PitchingPA[] }; onPick?: (e: GameEvent) => void }) {
-  if (!events.length) return <p className="text-[13px] text-muted">這場沒有逐打席紀錄。</p>
+  if (!events.length) return <p className="text-[14px] text-ink-2">這場沒有逐打席紀錄。</p>
   return (
-    <ol className="flex flex-col divide-y divide-[var(--border)] -my-1">
+    <ol className="m-0 p-0 list-none">
       {events.map((e, i) => {
         const body = (
           <>
-            <span className="size-6 shrink-0 rounded-full bg-surface-2 text-[12px] font-semibold text-ink-2 tnum inline-flex items-center justify-center mt-0.5">{i + 1}</span>
-            <span className="min-w-0 flex-1 flex flex-col gap-0.5 text-left">
-              <span className="text-[11px] text-muted tnum">{situationText(e)}</span>
-              <span className="text-[14px] text-ink leading-snug">{eventText(e, rows, { count: true })}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] leading-[1.4] font-medium text-ink">{eventText(e, rows, { count: true })}</span>
+              <span className="block text-[14px] leading-[1.5] text-ink-2">{situationText(e)}</span>
             </span>
-            <span className="shrink-0 flex flex-col items-end gap-0.5">
-              <span className={cx('text-[15px] font-semibold tnum', e.wpa > 0 ? 'text-good-text' : e.wpa < 0 ? 'text-critical-text' : 'text-ink-2')}>{signedPts(e.wpa)}</span>
-              <span className="text-[11px] text-muted tnum">LI {e.li.toFixed(1)}</span>
+            <span className="shrink-0 text-right">
+              <span className={cx('block figure text-[20px] font-bold leading-[1.2]', e.wpa > 0 ? 'text-good-text' : e.wpa < 0 ? 'text-critical-text' : 'text-ink-2')}>{signedPts(e.wpa)}</span>
+              <span className="block text-[14px] leading-[1.5] text-ink-2 tnum">LI {e.li.toFixed(1)}</span>
             </span>
           </>
         )
         return (
-          <li key={`${e.side}-${e.row}-${i}`}>
+          <li key={`${e.side}-${e.row}-${i}`} className="border-t border-border-strong">
             {onPick
-              ? <button type="button" onClick={() => onPick(e)} className="w-full min-h-11 py-2.5 flex items-start gap-3 cursor-pointer rounded-[6px] hover:bg-surface-2/60 transition-colors motion-reduce:transition-none" title={`看第 ${e.inning} 局${e.half === 'top' ? '上' : '下'}的逐球`}>{body}</button>
-              : <div className="py-2.5 flex items-start gap-3">{body}</div>}
+              ? <button type="button" onClick={() => onPick(e)} className="w-full py-2.5 flex items-center gap-3 text-left cursor-pointer hover:bg-surface-2 transition-colors motion-reduce:transition-none" title={`看第 ${e.inning} 局${e.half === 'top' ? '上' : '下'}的逐球`}>{body}</button>
+              : <div className="py-2.5 flex items-center gap-3">{body}</div>}
           </li>
         )
       })}

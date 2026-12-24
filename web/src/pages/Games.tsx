@@ -95,6 +95,7 @@ export function GamesPage() {
   return (
     <>
       <PageHeader scoped title="比賽"
+        aside={view === 'results' && rows.length > 0 && <Tabs size="sm" aria-label="比賽排列方式" value={layout} onChange={setLayout} items={[{ value: 'cards', label: '卡片' }, { value: 'table', label: '表格' }]} />}
         description={view === 'schedule' ? '接下來的比賽、還沒補記的場次與已取消的場次。' : `${listed.length} 場比賽${listed.some((x) => isIntra(x.game)) && filters.intra !== 'only' ? `（含 ${listed.filter((x) => isIntra(x.game)).length} 場隊內賽，不算進戰績）` : ''}符合篩選。點任一場查看逐局比分、Box Score 與逐打席的逐球紀錄。`}
         actions={<Tabs size="sm" aria-label="比賽頁分頁" value={view} onChange={setView} items={[{ value: 'schedule', label: '賽程' }, { value: 'results', label: '成績' }]} />} />
       {view === 'schedule' ? (
@@ -102,23 +103,18 @@ export function GamesPage() {
           {/* the week before a game the page was one row and an empty screen: the newest results stand under it (2026-12-22) */}
           {listed.length > 0 && (
             <section aria-label="近期比賽" className="flex flex-col gap-3 min-w-0">
-              <div className="flex items-end justify-between gap-3 px-1">
-                <h2 className="text-[16px] text-ink leading-6">近期比賽</h2>
+              <div className="flex items-end justify-between gap-3 px-[var(--card-x)] pt-3">
+                <h2 className="card-title text-ink">近期比賽</h2>
                 <Button variant="ghost" size="sm" onClick={() => { setView('results'); window.scrollTo({ top: 0 }) }}>看全部成績 →</Button>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 roomy:grid-cols-3 gap-4 md:gap-5">{listed.slice(-3).reverse().map(card)}</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 roomy:grid-cols-3 gap-[var(--page-gap)]">{listed.slice(-3).reverse().map(card)}</div>
             </section>
           )}
         </ScheduleSection>
       ) : (<>
         <DemoBanner />
-        {rows.length > 0 && (
-          <div className="flex items-center justify-between gap-3 -mb-1">
-            <Tabs size="sm" aria-label="比賽排列方式" value={layout} onChange={setLayout} items={[{ value: 'cards', label: '卡片' }, { value: 'table', label: '表格' }]} />
-          </div>
-        )}
         {layout === 'cards' && rows.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 roomy:grid-cols-3 gap-4 md:gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 roomy:grid-cols-3 gap-[var(--page-gap)]">
             {[...listed].reverse().map(card)}
           </div>
         ) : (
@@ -127,7 +123,7 @@ export function GamesPage() {
           </Card>
         )}
       </>)}
-      <Sheet open={!!current} onClose={close} confirmClose={confirmLeave} ariaLabel="逐場成績" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-5xl">
+      <Sheet open={!!current} onClose={close} confirmClose={confirmLeave} ariaLabel="逐場成績" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-5xl !bg-bg">
         {current && (notPlayed(s.full, current.game, liveIds)
           ? <NotPlayed key={current.game.id} game={current.game} mode="sheet" onClose={close} />
           : <GameView key={current.game.id} summary={current} mode="sheet" onClose={close} />)}

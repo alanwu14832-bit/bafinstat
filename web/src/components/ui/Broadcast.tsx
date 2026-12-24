@@ -131,27 +131,33 @@ function Item({ it, weTop, quiet, open, onToggle }: { it: FeedItem; weTop: boole
   }
   const right = 'outs' in it && it.outs ? <Outs n={it.outs} /> : undefined
   if (it.kind !== 'pa') return <PlayRow it={it} weTop={weTop} mark={<PlayMark it={it} />} right={right} />
-  const ball = it.ball && (it.ball.loc || it.ball.traj) ? it.ball : undefined
-  const detail = it.pitches.length > 0 || !!it.pitcher || !!ball || it.plays.length > 0
+  return <PlayRow it={it} weTop={weTop} mark={<PlayMark it={it} />} right={right} open={open} onToggle={hasDetail(it) ? onToggle : undefined}><PaDetail it={it} /></PlayRow>
+}
+
+type PaItem = Extract<FeedItem, { kind: 'pa' }>
+const ballOf = (it: PaItem) => (it.ball && (it.ball.loc || it.ball.traj) ? it.ball : undefined)
+/** Whether a play has more to show when it is opened. */
+export const hasDetail = (it: FeedItem): it is PaItem => it.kind === 'pa' && (it.pitches.length > 0 || !!it.pitcher || !!ballOf(it) || it.plays.length > 0)
+/** A plate appearance opened: every pitch with the count after it, where the ball went, the whole sentence, and who pitched. */
+export function PaDetail({ it }: { it: PaItem }) {
+  const ball = ballOf(it)
   return (
-    <PlayRow it={it} weTop={weTop} mark={<PlayMark it={it} />} right={right} open={open} onToggle={detail ? onToggle : undefined}>
-      <div className="flex flex-col gap-2 pb-3.5 pl-11">
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-          <Pitches it={it} />
-          {ball && <BattedBall loc={ball.loc} traj={ball.traj} quality={ball.quality} className="ml-auto flex items-end gap-3" />}
-        </div>
-        <p className="text-[14px] leading-[1.5] text-ink-2">{itemText(it)}</p>
-        {it.plays.map((p, i) => <p key={i} className="text-[14px] leading-[1.5] text-ink-2">{p}</p>)}
-        {it.pitcher && <p className="text-[14px] leading-[1.5] text-ink-2">投手<span className="ml-2 text-ink font-medium">{it.pitcher}</span></p>}
+    <div className="flex flex-col gap-2 pb-3.5 pl-11">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <Pitches it={it} />
+        {ball && <BattedBall loc={ball.loc} traj={ball.traj} quality={ball.quality} className="ml-auto flex items-end gap-3" />}
       </div>
-    </PlayRow>
+      <p className="text-[14px] leading-[1.5] text-ink-2">{itemText(it)}</p>
+      {it.plays.map((p, i) => <p key={i} className="text-[14px] leading-[1.5] text-ink-2">{p}</p>)}
+      {it.pitcher && <p className="text-[14px] leading-[1.5] text-ink-2">投手<span className="ml-2 text-ink font-medium">{it.pitcher}</span></p>}
+    </div>
   )
 }
 
 const BAR: Record<string, string> = { B: '#2f9e5f', HP: '#2f9e5f', S: '#d99a2b', CS: '#d99a2b', SS: '#d99a2b', F: '#d99a2b', T: '#d99a2b' }
 const SHORT: Record<string, string> = { B: '壞球', S: '好球', CS: '看好球', SS: '揮空', F: '界外', T: '擦棒', HP: '觸身球', IP: '擊出', CI: '捕手妨礙' }
 /** Every pitch of it, with the count after each and how it ended under the last, and its speed when one was measured. */
-function Pitches({ it }: { it: Extract<FeedItem, { kind: 'pa' }> }) {
+function Pitches({ it }: { it: PaItem }) {
   if (!it.pitches.length) return null
   const measured = it.pitches.some((p) => p.kmh), end = endWord({ result: it.result })
   return (
