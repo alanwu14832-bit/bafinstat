@@ -84,6 +84,10 @@
   --board-dim: #928f89;
   --board-plate: #25282c;
   --board-slot: #0b0c0d;
+  /* a player's photo on a white card (本打席): the ground he stands on, and his number where he has no photo */
+  --photo-pale: #ececf0; --photo-number: #d5d5dc;
+  /* the other side's figure in a score (「11:10」) */
+  --score-dim: #74747a;
   --board-lit: color-mix(in srgb, var(--accent-board) 80%, var(--board-ink));
   --board-lit-ink: var(--accent-board-ink);
 
@@ -146,6 +150,7 @@
     --surface: #1c1c1e;
     --surface-2: #2c2c2e;
     --surface-3: #3a3a3c;
+    --photo-pale: #2c2c30; --photo-number: #3d3d43; --score-dim: #98989d;
     --border: rgba(255, 255, 255, 0.10);
     --border-strong: rgba(255, 255, 255, 0.18);
     --ink: #f5f5f7;
@@ -209,6 +214,7 @@
   --surface: #1c1c1e;
   --surface-2: #2c2c2e;
   --surface-3: #3a3a3c;
+  --photo-pale: #2c2c30; --photo-number: #3d3d43; --score-dim: #98989d;
   --border: rgba(255, 255, 255, 0.10);
   --border-strong: rgba(255, 255, 255, 0.18);
   --ink: #f5f5f7;

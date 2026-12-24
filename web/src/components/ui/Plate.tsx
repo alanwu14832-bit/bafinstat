@@ -12,9 +12,9 @@ export function Plate({ tone = 'ink', className, style, children, ...rest }: { t
 }
 
 /** 三振牌: the K card hung on the outfield wall; turned round for a batter who took the third strike (沒揮棒). */
-export function KCard({ called = false, size = 'm', className }: { called?: boolean; size?: 's' | 'm' | 'l'; className?: string }) {
+export function KCard({ called = false, size = 'm', className, style }: { called?: boolean; size?: 's' | 'm' | 'l'; className?: string; style?: CSSProperties }) {
   return (
-    <span aria-hidden data-k={called ? 'called' : 'swinging'} className={cx('plate shrink-0 text-[20px]', { s: 'w-[18px] h-6 rounded-[3px]', m: 'w-6 h-8 rounded-[3px]', l: 'w-[30px] h-10 rounded-[4px] text-[28px]' }[size], className)}>
+    <span aria-hidden data-k={called ? 'called' : 'swinging'} className={cx('plate shrink-0 text-[20px]', { s: 'w-[18px] h-6 rounded-[3px]', m: 'w-6 h-8 rounded-[3px]', l: 'w-[30px] h-10 rounded-[4px] text-[28px]' }[size], className)} style={style}>
       <span className={cx('block', called && '-scale-x-100')}>K</span>
     </span>
   )

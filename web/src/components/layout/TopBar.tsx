@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Menu, SlidersHorizontal, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { AppearanceMenu } from './AppearanceMenu'
+import { BAR_SLOT } from './BarActions'
 import { findNavItem } from './nav'
 import { activeFilterCount, FilterBar } from './FilterBar'
 import { useUiStore } from '../../store/ui'
@@ -111,6 +112,8 @@ export function TopBar({ children: given }: TopBarProps) {
         {/* stays mounted (invisible) while cramped so a wider window or a collapsed sidebar brings the row back */}
         {children && <div ref={barRef} aria-hidden={cramped || undefined} className={cx('hidden xl:block min-w-0 flex-1 scroll-x -my-2 py-2', cramped && 'invisible')}>{children}</div>}
         <div className="flex items-center gap-2 ml-auto shrink-0">
+          {/* a page's own buttons (layout/BarActions) */}
+          <div id={BAR_SLOT} className="flex items-center gap-1 empty:hidden max-md:-mr-3" />
           {keys.length > 0 && <MobileFilters always={cramped} keys={keys} />}
           <CloudStatus />
           <div className="hidden side:flex items-center"><AppearanceMenu /></div>

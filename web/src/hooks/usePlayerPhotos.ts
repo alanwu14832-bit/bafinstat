@@ -14,10 +14,11 @@ const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
 function toPhoto(r: PlayerPhotoRow, whos: Record<string, unknown>): PlayerPhoto {
-  const look = cleanLook(r.look), who = r.bg ? look.who ?? cleanWho(whos[r.bg]) : undefined
-  return { bg: r.bg ? playerPhotoUrl(r.bg) : undefined, fg: r.fg ? playerPhotoUrl(r.fg) : undefined, look: { ...look, who } }
+  const look = cleanLook(r.look), who = r.bg ? look.who ?? cleanWho(whos[r.bg]) : undefined, bat = r.fg ? cleanWho(whos[r.fg]) : undefined
+  return { bg: r.bg ? playerPhotoUrl(r.bg) : undefined, fg: r.fg ? playerPhotoUrl(r.fg) : undefined, look: { ...look, who }, ...(bat ? { bat } : {}) }
 }
-/** Where the players stand in the photos saved before that was worked out on saving (data/photoWho.json); fetched with the rows. */
+/** Where the players stand in the photos saved before that was worked out on saving (data/photoWho.json; a front photo is in it only when
+ *  it shows him at bat); fetched with the rows. */
 const oldWhos = () => import('../data/photoWho.json').then((m) => m.default as Record<string, unknown>, () => ({} as Record<string, unknown>))
 
 export function refreshPlayerPhotos(): Promise<void> {

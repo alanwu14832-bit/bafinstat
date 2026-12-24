@@ -15,6 +15,8 @@ export interface TabsProps<T extends string = string> {
   value: T
   onChange: (value: T) => void
   size?: 'sm' | 'md'
+  /** 'title': the tabs are the card's own title (文字轉播｜Box Score), in the serif, the picked one underlined */
+  look?: 'title'
   className?: string
   'aria-label'?: string
 }
@@ -22,7 +24,7 @@ export interface TabsProps<T extends string = string> {
 /** Segmented control. One shared style for every "pick one of a few" control on the site. On a narrow screen the strip
  *  scrolls sideways: its right edge fades while tabs are hidden there, and the picked tab comes into view (the strip
  *  only: the page stays where it is). */
-export function Tabs<T extends string>({ items, value, onChange, size = 'md', className, ...rest }: TabsProps<T>) {
+export function Tabs<T extends string>({ items, value, onChange, size = 'md', look, className, ...rest }: TabsProps<T>) {
   const layoutId = useId()
   const reduced = usePrefersReducedMotion()
   const strip = useRef<HTMLDivElement>(null)
@@ -38,6 +40,17 @@ export function Tabs<T extends string>({ items, value, onChange, size = 'md', cl
     const by = t.right > b.right - 40 ? t.right - b.right + 40 : t.left < b.left + 40 ? t.left - b.left - 40 : 0
     if (by) box.scrollTo?.({ left: box.scrollLeft + by, behavior: first || reduced ? 'auto' : 'smooth' })
   }, [value, reduced])
+  if (look === 'title') return (
+    <div role="tablist" aria-label={rest['aria-label']} className={cx('flex gap-6', className)}>
+      {items.map((item) => (
+        <button key={item.value} role="tab" type="button" aria-selected={item.value === value} onClick={() => onChange(item.value)}
+          className={cx('relative h-11 p-0 font-display font-bold text-[20px] md:text-[28px] leading-[1.3] whitespace-nowrap cursor-pointer transition-colors motion-reduce:transition-none', item.value === value ? 'text-ink' : 'text-ink-2 hover:text-ink')}>
+          {item.label}
+          <span aria-hidden className={cx('absolute inset-x-0 bottom-0 h-[3px] bg-ink transition-opacity motion-reduce:transition-none', item.value !== value && 'opacity-0')} />
+        </button>
+      ))}
+    </div>
+  )
   return (
     <div className={cx('relative inline-flex min-w-0 max-w-full', className)}>
       <div ref={strip} role="tablist" aria-label={rest['aria-label']} className="inline-flex grow min-w-0 items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-surface-2 overflow-x-auto">

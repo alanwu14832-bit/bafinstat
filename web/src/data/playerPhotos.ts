@@ -23,7 +23,11 @@ export interface PhotoLook {
  */
 export interface PhotoWho { r: number; x: number; y: number; w: number; h: number; c: number; m: string }
 
-export interface PlayerPhoto { bg?: string; fg?: string; look: PhotoLook }
+export interface PlayerPhoto {
+  bg?: string; fg?: string; look: PhotoLook
+  /** his front photo is the one that shows him at bat, and where he stands in it: a page about his batting takes it (Portrait `batting`) */
+  bat?: PhotoWho
+}
 
 export const DEFAULT_LOOK: PhotoLook = { bg: { x: 50, y: 40, zoom: 1, dim: 0.15 }, fg: { x: 72, size: 0.94, bright: 1, soft: 0.5, px: 50 } }
 export const LOOK_LIMITS = {

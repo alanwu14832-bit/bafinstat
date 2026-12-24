@@ -214,6 +214,18 @@
   /* the opening of a page: dark, from edge to edge under the top bar, its words on the same left edge as the cards' */
   .lead { position: relative; overflow: clip; background: var(--board); color: var(--board-ink); }
   .lead-in { position: relative; width: 100%; max-width: calc(var(--content-max) + 2 * var(--page-x)); margin-inline: auto; padding-inline: calc(var(--page-x) + var(--card-x)); }
+  /* 即時比分 (2026-12-24): 本打席 hangs from the board as a strip on a phone and is the first card elsewhere; with room for two columns
+     the pitchers stand beside it and the scoring plays beside the text */
+  .live-grid { display: grid; grid-template: "bat" "text" "runs" "arms" / minmax(0, 1fr); gap: var(--page-gap); }
+  @container live (min-width: 1000px) { .live-grid { grid-template: "bat arms" auto "text runs" 1fr / minmax(0, 626fr) minmax(0, 522fr); } }
+  .live-atbat { --row-in: var(--card-x); grid-area: bat; border-radius: var(--radius); box-shadow: var(--shadow-card); }
+  @media (max-width: 599.98px) { .live-atbat { --row-in: calc(var(--page-x) + var(--card-x)); margin: calc(-1 * var(--page-gap)) calc(-1 * var(--page-x)) 0; border-radius: 0; box-shadow: none; } }
+  /* 大螢幕 on a screen held upright: the strip right under the board, edge to edge, in line with it */
+  [data-board-wall] .live-atbat { --row-in: var(--wall-in); margin: 0; border-radius: 0; box-shadow: none; }
+  /* the ground behind a player lit on a white card: his own photo, bleached */
+  .photo-pale { filter: grayscale(0.7) brightness(1.7) contrast(0.42); opacity: 0.34; }
+  :root[data-theme="dark"] .photo-pale { filter: grayscale(0.4) brightness(0.4); opacity: 0.7; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .photo-pale { filter: grayscale(0.4) brightness(0.4); opacity: 0.7; } }
   .eyebrow {
     font-size: 11px;
     font-weight: 500;

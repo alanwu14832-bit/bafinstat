@@ -1,0 +1,79 @@
+import { useMemo, useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
+import { finalBoard } from '../../data/boardPlay'
+import type { PlayWords } from '../../data/broadcast'
+import { bestBatter } from '../../data/recap'
+import { resultText, type GameSummary } from '../../data/stats'
+import { TEAM_NAME } from '../../data/seed'
+import type { Dataset, Game } from '../../data/types'
+import { rest } from '../../lib/scoreMotion'
+import { Button } from '../ui/Button'
+import { OppMark } from '../ui/GameCard'
+import { TeamLogo } from '../ui/TeamLogo'
+import { boardHeight } from './boardSize'
+import { ScoreBoard, useBoardSize, type BoardTeam } from './ScoreBoard'
+
+const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
+/** 「12/13（日）」 */
+export const dayText = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return `${d.getMonth() + 1}/${d.getDate()}（${WEEKDAY[d.getDay()]}）` }
+
+/** Between games (2026-11-27, drawn again 2026-12-24): how the last one ended on the board, and the next one under it. */
+export function IdleBoard({ last, ds, next, note }: { last?: GameSummary; ds: Dataset; next?: Game; note?: string | null }) {
+  return (
+    <>
+      <p className="sr-only">目前沒有進行中的比賽</p>
+      {last && <FinalBoard g={last} ds={ds} head={<><span className="shrink-0 font-bold" style={{ color: 'var(--board-ink)' }}>最近一場</span><span className="min-w-0 truncate">{[dayText(last.game.date), last.game.tournament, last.game.venue].filter(Boolean).join('　')}</span></>}
+        link={{ to: `/games?game=${encodeURIComponent(last.game.id)}`, text: '看這場的成績' }} />}
+      {note && <p className="px-[var(--card-x)] text-[14px] text-critical-text">{note}</p>}
+      <section aria-label="下一場" className="bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] px-[var(--card-x)] py-[var(--card-y)] flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <h2 className="card-title text-ink">下一場</h2>
+          {next ? (
+            <>
+              <p className="mt-1 font-display font-bold text-[20px] leading-[1.35] text-ink">vs {next.opponent}</p>
+              <p className="text-[14px] leading-[1.6] text-ink-2">{[next.tournament, next.venue].filter(Boolean).join('　')}</p>
+            </>
+          ) : <p className="mt-1 text-[17px] text-ink-2">還沒排定</p>}
+        </div>
+        <div className="flex items-end gap-5">
+          {next && <p className="flex items-baseline gap-3 figure font-bold leading-none text-ink whitespace-nowrap"><span className="text-[40px]">{dayText(next.date)}</span>{next.time && <span className="text-[28px]">{next.time}</span>}</p>}
+          <Button size="sm" variant="outline" to="/games?view=schedule">看賽程</Button>
+        </div>
+      </section>
+    </>
+  )
+}
+
+/** Who the last line of a finished game is about: the winning pitcher (and who saved it), else its best batter. */
+export function decidedBy(g: GameSummary, ds: Dataset): PlayWords {
+  const { winningPitcher: win, savePitcher: save, id } = g.game
+  if (g.result === 'W' && win) return { who: win, what: '勝投', back: save ? `${save} 救援成功` : '' }
+  const best = bestBatter(ds, ds.batting.filter((p) => p.gameId === id))
+  if (!best || !(best.h + best.rbi)) return { who: '', what: `${resultText(g.result, id)}　${g.runsUs}:${g.runsOpp}`, back: '' }
+  return { who: best.name, what: `${best.ab} 打數 ${best.h} 安`, back: [best.hr && `${best.hr} 支全壘打`, best.rbi && `${best.rbi} 分打點`, best.r && `${best.r} 分得分`].filter(Boolean).join('　') }
+}
+
+/** A finished game on the board. */
+export function FinalBoard({ g, ds, head, link }: { g: GameSummary; ds: Dataset; head: ReactNode; link?: { to: string; text: string } }) {
+  const box = useRef<HTMLDivElement>(null), s = useBoardSize(box), away = g.game.homeAway === '客'
+  const f = useMemo(() => rest(finalBoard(g, decidedBy(g, ds))), [g, ds])
+  const us: BoardTeam = { name: TEAM_NAME, mark: (size) => <TeamLogo size={size} /> }, them: BoardTeam = { name: g.game.opponent, mark: (size) => <OppMark name={g.game.opponent} size={size} /> }
+  return (
+    <section ref={box} data-bleed aria-label={`最近一場 ${resultText(g.result)} ${g.runsUs}:${g.runsOpp}`}>
+      <ScoreBoard s={s} f={f} teams={away ? [us, them] : [them, us]} finished head={head} bases="終場" last=""
+        side={link && <Link to={link.to} className="absolute inset-y-0 my-auto h-11 px-4 inline-flex items-center gap-1 rounded-[6px] text-[14px] font-bold whitespace-nowrap" style={{ right: s.lp, background: 'var(--board-ink)', color: 'var(--board)' }}>{link.text}<ChevronRight aria-hidden className="size-4 -mr-1" /></Link>} sideWidth={link ? 172 : undefined} />
+    </section>
+  )
+}
+
+/** The board's place while the first list of games is on its way: its plates, empty. */
+export function BoardWaiting() {
+  const box = useRef<HTMLDivElement>(null), s = useBoardSize(box), slot = 'absolute rounded-[6px] bg-[var(--board-plate)]'
+  return (
+    <div ref={box} data-bleed data-board aria-busy="true" aria-label="載入中" className="relative overflow-hidden bg-[var(--board)] animate-pulse motion-reduce:animate-none" style={{ height: boardHeight(s) }}>
+      {(['left', 'right'] as const).map((side) => <span key={side} className={slot} style={{ top: s.head + s.py, [side]: side === 'right' && s.layout === 'side' ? s.w - s.faceW + s.px : s.px, width: s.pw, height: s.ph }} />)}
+      <span className={slot} style={s.layout === 'side' ? { left: s.faceW + s.lsP, right: s.lsP, top: s.head + s.lsT + s.lh, height: s.ch * 2 } : { left: s.lsP, right: s.lsP, top: s.head + s.top + s.lsT + s.lh, height: s.ch * 2 }} />
+    </div>
+  )
+}
