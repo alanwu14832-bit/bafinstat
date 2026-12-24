@@ -8,7 +8,7 @@
  *   G4 11/01 機械  刺殺 21 助殺 7 失誤 1 on a fielder and one nobody was given, 1 unearned run
  *   the team: 63 + 29 putouts and assists, 9 errors → 101 chances, 92/101 = .911; 雙殺 1; 3 of 11 runners thrown out
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FILTERS, EMPTY_DATASET, type BattingPA, type Dataset, type FieldingLine, type Filters, type Game, type PitchingPA } from '../data/types'
@@ -154,6 +154,22 @@ describe('守備: 每個守位', () => {
     fireEvent.click(within(section('errors')).getByRole('button', { name: '還有 3 人' }))
     expect(cells('游擊：守過的人')).toHaveLength(8)
     expect(within(section('errors')).queryByRole('button', { name: /^還有/ })).toBeNull()
+  })
+  it('… and the keyboard goes on from the first of the rows that came', async () => {
+    const men = [...'甲乙丙丁戊己庚辛'].map((name, i): Line => [name, 'SS', 1, 0, 8 - i, 0])
+    open({ ...DATA, fielding: lines('G1', [...men, ['壬', 'CF', 7, 0, 0, 0]]) })
+    fireEvent.click(slice(/^游擊：/))
+    fireEvent.click(within(section('errors')).getByRole('button', { name: '還有 3 人' }))
+    const sixth = screen.getByRole('table', { name: '游擊：守過的人' }).querySelectorAll('tbody tr')[5]
+    await waitFor(() => expect(document.activeElement).toBe(sixth.querySelector('button')))
+  })
+  it('games of several seasons: a game with an error says its year', () => {
+    const listed = () => within(section('errors')).getAllByRole('button', { name: / 對 / }).map((b) => b.firstElementChild!.textContent)
+    open()
+    expect(listed()).toEqual(['10/10', '10/4'])
+    cleanup()
+    open({ ...DATA, games: DATA.games.map((x) => (x.id === 'G1' ? { ...x, date: '2025-10-04' } : x)) })
+    expect(listed()).toEqual(['2026/10/10', '2025/10/4'])
   })
 })
 

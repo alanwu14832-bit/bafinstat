@@ -39,8 +39,9 @@ const lead = () => document.querySelector<HTMLElement>('.lead .lead-in')!
 /** a game's row: 「11/22工海物治2:2 和…」 */
 const row = (name: string) => screen.getAllByRole('listitem').find((li) => li.textContent!.includes(name))!
 
-beforeEach(() => { localStorage.clear(); n = 0; Element.prototype.scrollIntoView = vi.fn(); useDataStore.setState({ cloud: cloud0, saveAlbum: save0, deleteAlbum: delete0 }) })
-afterEach(() => { cleanup(); act(() => { setLiveGameIds([]); setSuspendedGameIds([]) }); useDataStore.setState({ cloud: cloud0, saveAlbum: save0, deleteAlbum: delete0 }); vi.restoreAllMocks() })
+// (the clock stands still: a day more than half a year ago says its year)
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 1, 10, 0)); localStorage.clear(); n = 0; Element.prototype.scrollIntoView = vi.fn(); useDataStore.setState({ cloud: cloud0, saveAlbum: save0, deleteAlbum: delete0 }) })
+afterEach(() => { cleanup(); vi.useRealTimers(); act(() => { setLiveGameIds([]); setSuspendedGameIds([]) }); useDataStore.setState({ cloud: cloud0, saveAlbum: save0, deleteAlbum: delete0 }); vi.restoreAllMocks() })
 
 describe('開場：最新的一天', () => {
   it('its day, the opponent, the score, the link, and the man of that game', () => {
@@ -74,6 +75,18 @@ describe('開場：最新的一天', () => {
     fireEvent.click(within(lead()).getByRole('button', { name: '還有 2 個' }))
     expect(within(row('工海物治')).getAllByRole('link')).toHaveLength(7)   // five links, 看這場 (narrow and wide)
     await waitFor(() => expect(row('工海物治')).toContainElement(document.activeElement as HTMLElement))
+  })
+  it('the newest one is more than half a year old: its day says the year', () => {
+    vi.setSystemTime(new Date(2027, 5, 1, 10, 0))
+    at([link({ gameId: NEW })])
+    expect(lead()).toHaveTextContent('11/222026星期日')
+  })
+  it('a 隊內賽: the man of the game is picked from both sides, as on 比賽', () => {
+    const intra = game('G20261129-01', '2026-11-29', '白隊', { dayRoster: { starters: [], bench: [], reentry: false, intra: { team: '紅隊', opp: { starters: [], bench: [] } } } as unknown as Game['dayRoster'] })
+    // (乙 bats for the other side: his plate appearances are the ones our 丁 pitched)
+    const his = (code: string): PitchingPA => ({ ...pit(intra.id, '全壘打', code), oppBatter: '乙' })
+    at([link({ gameId: intra.id })], { games: [...ds.games, intra], batting: [...ds.batting, bat(intra.id, '甲', '一安')], pitching: [...ds.pitching, his('R'), his('R')] })
+    expect(within(lead()).getByRole('link', { name: /乙/ })).toHaveTextContent('乙8')
   })
   it('an outing: its own title, no opponent, no score, nobody', () => {
     at([link({ gameId: WIN }), link({ title: '迎新宿營', date: '2026-12-05' })])
@@ -179,5 +192,16 @@ describe('可以編輯的人', () => {
     fireEvent.click(screen.getByRole('button', { name: '移除' }))
     await waitFor(() => expect(remove).toHaveBeenCalledWith('l1'))
     expect(ask).toHaveBeenCalledTimes(2)
+  })
+  it('a link that was removed: the keyboard goes on from what is left of its row, else from its card', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    useDataStore.setState({ deleteAlbum: vi.fn(async (id: string) => useDataStore.setState((s) => ({ albums: s.albums.filter((a) => a.id !== id) }))) })
+    const drop = () => { fireEvent.click(screen.getAllByRole('button', { name: /^編輯/ })[0]); fireEvent.click(screen.getByRole('button', { name: '移除' })) }
+    at([link({ gameId: NEW }), link({ gameId: NEW, note: '全景' }), link({ title: '春訓', date: '2026-11-30' }), link({ title: '迎新', date: '2026-11-29' })])
+    drop()   // (春訓: a row of its own, gone with its link)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^其他活動/ })))
+    fireEvent.click(screen.getByRole('button', { name: '全部展開' }))
+    fireEvent.click(within(row('工海物治')).getAllByRole('button', { name: /^編輯/ })[0]); fireEvent.click(screen.getByRole('button', { name: '移除' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(row('工海物治')).getAllByRole('link')[0]))
   })
 })

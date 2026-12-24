@@ -8,7 +8,8 @@ import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
 import { FIELD_POS, POS_SMALL_TC, POS_WORD, type FieldPos, type PosPlayer, type PosStat } from '../../data/fieldingView'
 import { ipDisplay } from '../../data/stats'
-import { f3, shortDate } from '../../lib/fmt'
+import { pointDate } from '../../data/timeScale'
+import { f3 } from '../../lib/fmt'
 
 /* The site's field (FieldSlices: 400 wide, home plate at (200, 292)) with one outfield slice a fielder, and the catcher's own ground
    behind the plate, which that drawing has no room for. */
@@ -35,10 +36,10 @@ export interface GameName { date: string; opponent: string }
 /**
  * 每個守位 (2026-12-24, was 球場上的失誤): the field with what each position made of its chances, painted in our colour by its errors (or by its
  * chances), and beside it the position picked: its 守備率, who stood there and the games with an error. It opens on the position with
- * the most errors. `only`: a 守位 filter is on, and the rest of the field says nothing (nor does a position nobody has played). `uncharged`: the team's errors nobody was given.
+ * the most errors. `only`: a 守位 filter is on, and the rest of the field says nothing (nor does a position nobody has played). `uncharged`: the team's errors nobody was given. `multi`: the games are of several seasons, so a day says its year.
  */
-export function PositionFieldCard({ stats, id, className, only, uncharged = 0, onPlayer, onGame, gameOf }: {
-  stats: Record<FieldPos, PosStat>; id?: string; className?: string; only?: string[]; uncharged?: number
+export function PositionFieldCard({ stats, id, className, only, uncharged = 0, multi = false, onPlayer, onGame, gameOf }: {
+  stats: Record<FieldPos, PosStat>; id?: string; className?: string; only?: string[]; uncharged?: number; multi?: boolean
   onPlayer?: (name: string) => void; onGame?: (gameId: string) => void; gameOf: (gameId: string) => GameName | undefined
 }) {
   const [metric, setMetric] = useState<Metric>('e')
@@ -115,9 +116,9 @@ export function PositionFieldCard({ stats, id, className, only, uncharged = 0, o
                   const game = gameOf(g.gameId), who = g.by.map((x) => (x.n > 1 ? `${x.name} ×${x.n}` : x.name))
                   return (
                     <li key={g.gameId} className="border-t border-border-strong">
-                      <button type="button" onClick={() => onGame?.(g.gameId)} aria-label={`${game ? `${shortDate(game.date)} 對 ${game.opponent}` : g.gameId}：${g.by.map((x) => `${x.name} ${x.n} 次`).join('、')}`}
-                        className="w-full min-h-[41px] py-1.5 px-0 grid grid-cols-[2.9rem_minmax(0,1fr)_auto] items-center gap-x-1 bg-transparent text-left text-[17px] leading-[1.3] text-ink cursor-pointer hover:bg-surface-2">
-                        <span className="figure font-semibold">{game ? shortDate(game.date) : ''}</span>
+                      <button type="button" onClick={() => onGame?.(g.gameId)} aria-label={`${game ? `${pointDate(game.date, multi)} 對 ${game.opponent}` : g.gameId}：${g.by.map((x) => `${x.name} ${x.n} 次`).join('、')}`}
+                        className={cx('w-full min-h-[41px] py-1.5 px-0 grid items-center gap-x-1 bg-transparent text-left text-[17px] leading-[1.3] text-ink cursor-pointer hover:bg-surface-2', multi ? 'grid-cols-[5.6rem_minmax(0,1fr)_auto]' : 'grid-cols-[2.9rem_minmax(0,1fr)_auto]')}>
+                        <span className="figure font-semibold">{game ? pointDate(game.date, multi) : ''}</span>
                         <span className="truncate">{game?.opponent ?? g.gameId}</span>
                         <span className="font-display font-bold text-right max-w-[11rem]">{who.map((w, i) => <span key={w} className="whitespace-nowrap">{i > 0 && '、'}{w}<wbr /></span>)}</span>
                       </button>

@@ -19,11 +19,11 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Select } from '../components/ui/Select'
 import { isSuspendedGame } from '../data/liveGames'
 import { defaultPregameGame, pitchTimeline, pregameChoices, pregamePoints, pregameReport, RECENT_CHOICES, RECENT_GAMES, todayGame } from '../data/pregame'
-import { summarizeGame } from '../data/stats'
+import { resultText, summarizeGame } from '../data/stats'
 import type { Game } from '../data/types'
 import { useAccess } from '../hooks/useAccess'
 import { useLiveIds } from '../hooks/useLiveGames'
-import { localDate, mdw, monthDay } from '../lib/dates'
+import { localDate, mdw, monthDay, needsYear, readerDate } from '../lib/dates'
 import { cx } from '../lib/format'
 import { emptyLineup, readLineup, writeLineup } from '../record/lineup'
 import { useDataStore } from '../store/data'
@@ -81,7 +81,7 @@ export function PregamePage() {
   const toLineup = () => { const l = readLineup() ?? emptyLineup(); writeLineup({ ...l, gameId: game.id, regKey: '', updatedAt: new Date().toISOString() }); navigate('/lineup') }
   // the opponent's half: only once there is a game against them to tell of
   const meetings = report.meetings.games.length, few = report.oppPitchers.length <= 2
-  const options = [...(fallback && !fallback.id ? [{ value: '', label: '今天的狀況' }] : []), ...choices.map((g) => ({ value: g.id, label: `${mdw(g.date)}vs ${g.opponent}・${g.tournament}${g.status === 'scheduled' ? '' : '・已打完'}` }))]
+  const options = [...(fallback && !fallback.id ? [{ value: '', label: '今天的狀況' }] : []), ...choices.map((g) => ({ value: g.id, label: `${needsYear(g.date) ? readerDate(g.date) : mdw(g.date)}vs ${g.opponent}・${g.tournament}${g.status === 'scheduled' ? '' : `・${live.has(g.id) ? resultText('live', g.id) : '已打完'}`}` }))]
   // few arms threw lately: their chart comes before our batters, beside 賽前重點 where there is room (never a strip across the page)
   const short = points.length > 0 && points.length <= 2 && timeline.length <= 4
   const form = <FormCard key="form" id={FORM.id} className={cx(short && '@4xl:col-span-2')} report={report} recent={recent} onRecent={pickRecent} />
@@ -91,7 +91,7 @@ export function PregamePage() {
     <>
       <PregameLead report={report} state={state} result={state === 'played' ? summarizeGame(base, game, live) : undefined}
         onLineup={(state === 'next' || state === 'later') && level >= 2 ? toLineup : undefined}
-        onEarlier={() => goTo('/games', { opponent: [game.opponent] }, { keep: { view: 'results' } })} />
+        onEarlier={() => goTo('/games', { opponent: [game.opponent], from: '' /* every season: the board counts them all */ }, { keep: { view: 'results' } })} />
       <SectionNav items={[{ id: 'pre-points', label: '重點' }, ...(short ? [ARMS, FORM] : [FORM, ARMS]), { id: 'pre-them', label: '對手' }]} />
       <div className="scope-line flex items-center gap-x-4 gap-y-2 flex-wrap text-[14px] text-muted" aria-label="資料範圍">
         <Select aria-label="哪一場" value={game.id} onChange={(e) => pick(e.target.value)} options={options} className="w-full sm:w-[400px] max-w-full print:hidden" />

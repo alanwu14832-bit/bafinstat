@@ -44,6 +44,9 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((utcOf(b) - utcOf(a)) / 86400000)
 }
 
+/** 「12/1」 is read as the nearest one: a day more than half a year away needs its year said. */
+export const needsYear = (iso: string, today: string = localDate()): boolean => Math.abs(daysBetween(today, iso)) > 182
+
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 /** 星期: '一' … '日'. */
 export function weekday(iso: string): string {

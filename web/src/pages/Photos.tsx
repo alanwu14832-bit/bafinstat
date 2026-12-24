@@ -15,7 +15,7 @@ import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
 import { useDataStore } from '../store/data'
 import { albumEntries, albumGroups, ALBUMS_SETUP_NOTE, isVideoLink, newestEntry, usualPlace, type AlbumEntry, type AlbumLink } from '../data/albums'
 import { playedGames } from '../data/filters'
-import { isIntra, sideNames } from '../data/intrasquad'
+import { isIntra, sideNames, withMirrors } from '../data/intrasquad'
 import { isSuspendedGame } from '../data/liveGames'
 import { photoFor } from '../data/playerPhotos'
 import { daysUntil } from '../data/schedule'
@@ -61,21 +61,22 @@ export function PhotosPage() {
   const missing = useMemo(() => (canEdit ? playedGames(base).filter((g) => !albums.some((a) => a.gameId === g.id && !isVideoLink(a))) : []), [base, albums, canEdit])
   const cards = useMemo(() => albumGroups(albums, base.games, missing).map((group) => ({ group, entries: albumEntries(group, base.games) })), [albums, base.games, missing])
   const newest = useMemo(() => newestEntry(cards.flatMap((c) => c.entries)), [cards])
-  const star = useMemo(() => (newest?.game ? gameStar(base, newest.game.id) : undefined), [base, newest])
+  // (a 隊內賽 has two sides to pick him from)
+  const star = useMemo(() => (newest?.game ? gameStar(withMirrors(base), newest.game.id) : undefined), [base, newest])
   const [opened, setOpened] = useState(readOpen)
   const isOpen = (key: string, i: number) => opened[key] ?? i === 0
   const setOpen = (patch: Record<string, boolean>) => setOpened((o) => { const next = { ...o, ...patch }; writeOpen(next); return next })
   const allOpen = cards.every((c, i) => isOpen(c.group.key, i))
 
-  // the form opens where it was asked for; when it closes the keyboard goes back there, or to the link that was saved
+  // the form opens where it was asked for; when it closes the keyboard goes back there, or to the link that was saved (`to`)
   const asked = useRef<HTMLElement | null>(null)
   const ask = (e: Editing) => { asked.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(e) }
-  const close = (saved?: string) => {
+  const close = (to?: () => HTMLElement | null) => {
     const from = asked.current
     asked.current = null; setEditing(null)
     requestAnimationFrame(() => {
-      const el = saved ? document.querySelector<HTMLElement>(`[data-album="${CSS.escape(saved)}"] a`) : from
-      if (el?.isConnected) { el.focus({ preventScroll: true }); if (saved) el.scrollIntoView({ block: 'nearest' }) }
+      const el = to ? to() : from
+      if (el?.isConnected) { el.focus({ preventScroll: true }); if (to) el.scrollIntoView({ block: 'nearest' }) }
     })
   }
   const save = async (a: AlbumLink) => {
@@ -83,9 +84,14 @@ export function PhotosPage() {
     // (its card opens: a new link in a folded one could not be seen)
     const to = albumGroups([a], base.games)[0]
     if (to) setOpen({ [to.key]: true })
-    close(a.id)
+    close(() => document.querySelector(`[data-album="${CSS.escape(a.id)}"] a`))
   }
-  const remove = async (id: string) => { await deleteAlbum(id); close() }
+  const remove = async (id: string) => {
+    const row = formAt, card = cards.find((c) => c.entries.some((e) => e.key === row))?.group.key
+    await deleteAlbum(id)
+    // (its button is gone: on to what is left of its row, else its card's head, else the page)
+    close(() => (row && document.getElementById(rowId(row))?.querySelector<HTMLElement>('a, button')) || document.querySelector<HTMLElement>(`[data-group="${CSS.escape(card ?? '')}"]`) || document.getElementById('main'))
+  }
   const link = editing?.link, rows = cards.flatMap((c) => c.entries)
   const formAt = editing ? rows.find((e) => (link ? [...e.photos, ...e.videos].some((a) => a.id === link.id) : !!editing.gameId && e.game?.id === editing.gameId))?.key : undefined
   const form = editing && <AlbumForm key={link?.id ?? editing.gameId ?? 'new'} initial={link ?? null} gameId={editing.gameId} inCard={!formAt} onSave={save} onCancel={() => close()} onDelete={link ? () => remove(link.id) : undefined} />

@@ -126,6 +126,26 @@ describe('the opening: the meetings', () => {
     expect(where()).toContain('opp=資管')
     expect(where()).toContain('view=results')
   })
+  it('更早 N 場 lists the meetings of every season, though the site starts on the latest one', () => {
+    const past = ['G20251001-01', 'G20251002-01', 'G20251103-01'].map((id) => g(id, '資管'))
+    useDataStore.setState({ seasonFrom: '2026-01-01' })
+    try {
+      page(data([...past, HOME, AWAY, NEXT], homeGame, awayGame, { batting: past.map((x) => bat(x.id, 1, '乙', '一安', { run: 1 })) }))
+      fireEvent.click(screen.getByRole('button', { name: '更早 2 場' }))
+      expect(where()).toContain('from=all')
+    } finally { useDataStore.setState({ seasonFrom: '' }) }
+  })
+  it('the only one so far is on hold, or still being played: no record of nothing, and its line says so', () => {
+    const later = { ...NEXT, id: 'G20261211-01', date: '2026-12-11' }, ds = data([HOME, later], homeGame)
+    for (const [held, word] of [[[HOME.id], '保留中'], [[], '比賽進行中']] as const) {
+      setSuspendedGameIds(held); setLiveGameIds([HOME.id]); page(ds)
+      const games = screen.getByRole('region', { name: '交手紀錄' })
+      expect(within(games).queryByRole('img', { name: /勝/ })).toBeNull()
+      expect(within(games).getByRole('link')).toHaveTextContent(`10/1（四）${word}系際盃`)
+      expect(within(screen.getByRole('combobox', { name: '哪一場' })).getByRole('option', { name: /10\/1/ })).toHaveTextContent(`10/1（四）vs 資管・系際盃・${word}`)
+      cleanup()
+    }
+  })
   it('never met: said so, with our own last five games on the board and no half for the opponent', () => {
     const more = ['G20260901-01', 'G20260908-01', 'G20260915-01'].map((id, i) => g(id, `隊${i}`))
     page(data([...more, HOME, AWAY, OTHER, { ...NEXT, opponent: '政治' }], homeGame, awayGame, { batting: [...more, OTHER].map((x) => bat(x.id, 1, '乙', '一安')) }))
@@ -139,6 +159,14 @@ describe('the opening: the meetings', () => {
 })
 
 describe('which game', () => {
+  it('a day of another year says its year, in the list and over the page', () => {
+    const old = g('G20251201-01', '會計'), ds = data([old, HOME, NEXT], homeGame, { batting: [bat(old.id, 1, '乙', '一安', { run: 1 })] })
+    page(ds, { at: `/pregame?game=${old.id}` })
+    expect(within(screen.getByRole('combobox', { name: '哪一場' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['12/10（四）vs 資管・系際盃', '10/1（四）vs 資管・系際盃・已打完', '2025/12/01（一）vs 會計・系際盃・已打完'])
+    expect(document.querySelector('.lead time')).toHaveTextContent('12/12025星期一')
+    cleanup(); page(ds)
+    expect(document.querySelector('.lead time')).toHaveTextContent('12/10星期四14:30')
+  })
   it('another one is picked from the list: the page and the address follow, and what was picked in the last one does not stay', () => {
     page(MET)
     fireEvent.click(within(screen.getByRole('table', { name: '對方打線' })).getByRole('button', { name: /^35 號/ }))

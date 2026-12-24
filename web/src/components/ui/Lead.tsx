@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
-import { monthDay, weekday } from '../../lib/dates'
+import { monthDay, needsYear, weekday } from '../../lib/dates'
 import { cx } from '../../lib/format'
 
 /** One seam as a path: the thread is a circle far larger than the band, its stitches in pairs across it. */
@@ -60,13 +60,15 @@ export function useLeadBand(ref: RefObject<HTMLElement | null>, again?: unknown)
   return band
 }
 
-/** A day as the page's one large figure (賽前近況's game, 相簿's newest album): 「12/25」, the weekday and the time at its side. */
+/** A day as the page's one large figure (賽前近況's game, 相簿's newest album): 「12/25」, the weekday and the time at its side (and the year
+ *  of one that is not the nearest day of that name). */
 export function DayFigure({ date, time, className }: { date: string; time?: string; className?: string }) {
   return (
     <time dateTime={time ? `${date.slice(0, 10)}T${time}` : date.slice(0, 10)} className={cx('flex items-end gap-x-2.5 @5xl/lead:gap-x-4', className)}>
       {/* (a figure's own side bearing taken back, so it stands under the words) */}
       <span className="figure proportional-nums font-bold text-[88px] @5xl/lead:text-[136px] leading-[0.86] tracking-[-0.02em]" style={{ marginLeft: monthDay(date).startsWith('1') ? '-0.05em' : '-0.03em' }}>{monthDay(date)}</span>
       <span className="flex flex-col leading-none pb-[2px] @5xl/lead:pb-[5px]">
+        {needsYear(date) && <span className="figure proportional-nums font-semibold text-[17px] @5xl/lead:text-[20px] leading-[1.3] text-[var(--board-soft)]">{date.slice(0, 4)}</span>}
         <span className="font-display font-bold text-[20px] @5xl/lead:text-[28px] leading-[1.3]"><span className="sr-only">星期</span>{weekday(date)}</span>
         {time && <span className="figure proportional-nums font-bold text-[28px] @5xl/lead:text-[40px] leading-none">{time}</span>}
       </span>

@@ -30,7 +30,7 @@ export function AlbumCard({ group, entries, open, onToggle, nameOf, scoreOf, usu
   return (
     <Card flush>
       <h2 className="m-0 text-ink">
-        <button type="button" aria-expanded={open} aria-controls={body} onClick={onToggle}
+        <button type="button" data-group={group.key} aria-expanded={open} aria-controls={body} onClick={onToggle}
           className={cx('group/head w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-[var(--card-x)] pt-[22px] md:pt-6 text-left cursor-pointer', open ? 'pb-3.5' : 'pb-[22px] md:pb-6')}>
           <span className="min-w-0 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="card-title">{group.name}</span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, daysBetween, hhmm, localDate, mdw, weekday } from './dates'
+import { addDays, daysBetween, hhmm, localDate, mdw, needsYear, weekday } from './dates'
 
 describe('dates', () => {
   it('adds days across a month and a year', () => {
@@ -23,5 +23,11 @@ describe('dates', () => {
   it('gives the local clock time', () => {
     expect(hhmm(new Date(2026, 9, 9, 13, 7))).toBe('13:07')
     expect(hhmm(new Date(2026, 9, 9, 9, 5).toISOString())).toBe('09:05')
+  })
+  it('a day more than half a year away needs its year said', () => {
+    expect(needsYear('2026-12-01', '2027-01-05')).toBe(false)
+    expect(needsYear('2027-01-03', '2026-12-30')).toBe(false)
+    expect(needsYear('2025-12-01', '2026-05-20')).toBe(false)
+    expect(needsYear('2025-12-01', '2026-12-24')).toBe(true)
   })
 })

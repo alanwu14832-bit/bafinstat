@@ -75,7 +75,8 @@ export function MeetingsBoard({ meetings: m, opponent, year, onEarlier }: { meet
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="flex items-baseline gap-x-4 @5xl/lead:gap-x-5">
           <h2 className="font-display font-bold text-[20px] @5xl/lead:text-[28px] leading-[1.3]">交手</h2>
-          <Record w={m.w} l={m.l} t={m.t} />
+          {/* (the only one so far is still going on: there is no record yet, and its line says so) */}
+          {m.w + m.l + m.t > 0 && <Record w={m.w} l={m.l} t={m.t} />}
         </div>
         {!alone && <span className="text-[14px] text-[var(--board-soft)] whitespace-nowrap">{games(m.games.length)}合計</span>}
       </div>
@@ -87,6 +88,7 @@ export function MeetingsBoard({ meetings: m, opponent, year, onEarlier }: { meet
               aria-label={`${day(s.game.date)} ${s.runsUs}:${s.runsOpp} ${resultText(s.result, s.game.id)}，${s.game.tournament}`}>
               <span className={cx('figure font-semibold text-[17px] leading-none whitespace-nowrap', !alone && (full ? 'min-w-[130px]' : 'min-w-[95px]'))}>{day(s.game.date)}</span>
               {!alone && <span className="flex items-baseline gap-x-2 whitespace-nowrap"><span className="figure font-bold text-[20px] leading-none min-w-[50px]">{s.runsUs}:{s.runsOpp}</span><span className={cx('text-[14px] font-bold', s.result !== 'W' && 'text-[var(--board-soft)]')}>{resultText(s.result, s.game.id)}</span></span>}
+              {alone && s.result === 'live' && <span className="text-[14px] font-bold whitespace-nowrap">{resultText(s.result, s.game.id)}</span>}
               <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--board-soft)]">{[s.game.tournament, alone && s.game.venue].filter(Boolean).join('　')}</span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--board-soft)] transition-transform motion-reduce:transition-none group-hover/m:translate-x-0.5 print:hidden" />
             </Link>

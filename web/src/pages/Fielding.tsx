@@ -25,6 +25,7 @@ import { ErrorsByGameCard } from '../components/charts/ErrorsByGameCard'
 import { PositionFieldCard } from '../components/charts/PositionFieldCard'
 import { TEAM_NAME } from '../data/seed'
 import { catcherLines, FIELD_POS, gameErrors, mostAt, positionStats, unearnedRuns } from '../data/fieldingView'
+import { spansSeasons } from '../data/timeScale'
 import { opponentLabel, storedId } from '../data/intrasquad'
 import { doublePlayOn } from '../data/normalize'
 import { withNumbers } from '../data/rosterSort'
@@ -140,7 +141,7 @@ export function FieldingPage() {
       <SectionNav items={[{ id: 'errors', label: '守位' }, { id: 'stats', label: '成績表' }, { id: 'by-game', label: '每場' }, { id: 'catchers', label: '捕手' }, { id: 'leaders', label: '領先者' }]} />
       <FilterChips />
       <DemoBanner />
-      <PositionFieldCard id="errors" className={WHOLE} stats={posStats} only={pageFilters.position} uncharged={uncharged} onPlayer={pick} onGame={(id) => openGame({ id })} gameOf={(id) => gameOf.get(id)} />
+      <PositionFieldCard id="errors" className={WHOLE} stats={posStats} only={pageFilters.position} uncharged={uncharged} multi={spansSeasons(s.allSummaries.map((g) => g.game.date))} onPlayer={pick} onGame={(id) => openGame({ id })} gameOf={(id) => gameOf.get(id)} />
       <Card id="stats" flush className={WHOLE} title={<>守備成績{inferredAll && <span className="relative -top-[0.25em] ml-2 font-[family-name:var(--font-sans)] text-[12px] leading-none"><Inferred /></span>}</>}
         subtitle={`${inferredSome ? '「推定」：有比賽沒填守備紀錄，刺殺、助殺、阻殺等由投球紀錄推算（三振歸捕手；滾地歸守位助殺、一壘刺殺；飛球歸守位刺殺）。' : ''}被盜、阻殺、捕逸算給當時的捕手；球隊合計的雙殺一次只算一個${uncharged ? `，失誤多 ${uncharged} 次沒記是誰的` : ''}`}
         action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}</span>}>
