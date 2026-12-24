@@ -722,8 +722,11 @@ A database change needs a migration in both repos, and the user must run it in b
   back on 投球), 全隊第一 (`data/playerPlaces`, `PlayerPlacesCard`: good news only, the 看點's rules), 數據 as one card (`PlayerNumbersCard`),
   落點 beside 隊內百分位 (one line while the sample is small; bars and radar rank by the same ruler), 走勢, 每一場的每一個打席, the splits, and for
   a player who bats and pitches a dark block of his other half that opens that tab (`OtherHalf`).
-  Paper (index.css `@media print`): the board's halves one under the other, charts as wide as their card, no row cut between two sheets —
-  print a game after changing the board or a chart.
+  Paper (index.css `@media print`): the board's halves one under the other, charts as wide as their card, no row cut between two sheets,
+  比賽附註 on one sheet — print a game after changing the board or a chart.
+  A field chart's five depths (`DEPTHS` in charts/FieldSlices) are picked so the figure on a slice reads ≥ 4.5:1 in every team's colours,
+  light and dark (`nine.test` works it out from the tokens); what slides in from the side is cut at the page's own edge, or an iPad's
+  page could be dragged sideways until it had.
   `tools/gamesim/gamepage.mjs` reads a game's page back against the answer keys: rerun it with game1–4 after changes to that page.
 
 ## Security (docs/SECURITY.md)
