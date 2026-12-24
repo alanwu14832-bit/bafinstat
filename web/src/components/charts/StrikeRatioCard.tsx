@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Card } from '../ui/Card'
-import { NameCell, nameEms, RefHead } from '../ui/FigureTable'
+import { NameCell, nameEms, RefHead, ROW_DASH } from '../ui/FigureTable'
 import { cx } from '../../lib/format'
 
 export interface StrikeRatioRow { name: string; strikes: number; balls: number }
@@ -68,7 +68,7 @@ export function StrikeRatioCard({ rows, onPick, className }: { rows: StrikeRatio
                     <span className="absolute inset-y-0 left-0" data-bar={good ? 'ours' : 'pale'} style={{ width: `${share * 100}%`, background: good ? 'var(--ours)' : 'var(--ours-pale)' }} />
                     {/* the share on the bar; a sliver too thin for it gets it just after */}
                     <span className={cx('figure absolute inset-y-0 flex items-center px-2 text-[17px]', small ? 'font-medium' : 'font-bold', share >= 0.2 && 'left-0')} style={share >= 0.2 ? { color: good ? 'var(--ours-ink)' : 'var(--ink)' } : { left: `${share * 100}%` }}>{label}</span>
-                    <span className="absolute -top-[9px] -bottom-[9px] border-l-2 border-dashed border-ink -translate-x-px" style={{ left: `${team * 100}%` }} />
+                    <span className={cx('absolute -top-[9px] -bottom-[9px] -translate-x-px', ROW_DASH)} style={{ left: `${team * 100}%` }} />
                   </span>
                   <span className="pl-2.5 text-[14px] text-ink-2 whitespace-nowrap leading-tight"><span className="figure">{n}</span> 球{small && <span className="block">樣本少</span>}</span>
                 </>

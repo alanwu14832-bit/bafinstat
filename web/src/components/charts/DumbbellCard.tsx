@@ -1,6 +1,7 @@
 import { Card } from '../ui/Card'
 import { EmptyState } from '../ui/EmptyState'
-import { Fig, FigureTable, NameCell, nameWidth, RefHead } from '../ui/FigureTable'
+import { cx } from '../../lib/format'
+import { Fig, FigureTable, NameCell, nameWidth, RefHead, ROW_DASH } from '../ui/FigureTable'
 
 export interface DumbbellRow { name: string; a: number; b: number; n?: string; /** a sample still small: his figures in grey */ soft?: boolean }
 
@@ -31,7 +32,7 @@ export function DumbbellCard({ title, subtitle, rows, team, aLabel, bLabel, form
             { key: 'plot', align: 'left', head: team === null || team === undefined ? undefined : <span className="block mx-2"><RefHead line={share(team)} max={1}>全隊 <span className="figure">{format(team)}</span></RefHead></span>,
               cell: (r) => (
                 <span aria-hidden className="relative block h-[42px] mx-2">
-                  {team !== null && team !== undefined && <span className="absolute -top-px bottom-0 border-l-2 border-dashed border-ink -translate-x-px" style={{ left: at(team) }} />}
+                  {team !== null && team !== undefined && <span className={cx('absolute -top-px bottom-0 -translate-x-px', ROW_DASH)} style={{ left: at(team) }} />}
                   <span className="absolute top-5 h-0.5 bg-[var(--series-2)]" style={{ left: at(Math.min(r.a, r.b)), width: `${(Math.abs(share(r.a) - share(r.b)) * 100).toFixed(2)}%` }} />
                   <span className="absolute top-3.5 -translate-x-1/2" style={{ left: at(r.b) }}><Dot hollow className="block!" /></span>
                   <span className="absolute top-3.5 -translate-x-1/2" style={{ left: at(r.a) }}><Dot className="block!" /></span>

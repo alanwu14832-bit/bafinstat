@@ -89,8 +89,6 @@ function Overview() {
     return { id: summaries[i].game.id, name: multi ? pointDate(summaries[i].game.date, true) : monthDay(summaries[i].game.date), ops: Number((t.ops ?? 0).toFixed(3)), obp: Number((t.obp ?? 0).toFixed(3)) }
   }), [summaries, s.batting, s.dataset, win, multi])
   const opsBreaks = useMemo(() => (multi ? seasonBreaks(summaries.map((g) => ({ date: g.game.date, name: pointDate(g.game.date, true) }))) : undefined), [summaries, multi])
-  // (the seasons' names stand at the top of that chart: room for them over the line)
-  const opsRoom = useMemo<[number, number] | undefined>(() => (multi ? [0, Number((Math.ceil((Math.max(...opsTrend.map((p) => p.ops)) + 0.2) / 0.4) * 0.4).toFixed(1))] : undefined), [multi, opsTrend])
   const diffGames = useMemo(() => done.map((g) => ({ id: g.game.id, date: g.game.date, opponent: g.game.opponent, us: g.runsUs, opp: g.runsOpp, result: g.result })), [done])
   // 逐季戰績: the filtered games, one row per season
   const seasonRows = useMemo(() => (multi ? teamSeasons(summaries, s.batting, s.pitching, s.dataset, params) : []), [multi, summaries, s.batting, s.pitching, s.dataset, params])
@@ -142,7 +140,7 @@ function Overview() {
           <RunningDiffCard games={diffGames} onPick={(g) => openGame({ id: g.id })} className="flex-1" />
         </div>
       </Cols>
-      {summaries.length > 1 && <LineChartCard wipe className="print:break-inside-avoid" title="OPS / OBP 走勢" subtitle={summaries.length >= win ? `近 ${win} 場滾動平均${multi ? '（跨季時用 10 場，虛線是換季）' : ''}` : `目前 ${summaries.length} 場，為累計平均（滿 ${win} 場後改為近 ${win} 場滾動）`} onPointClick={openGame} data={opsTrend} breaks={opsBreaks} series={[{ key: 'ops', label: 'OPS', color: 'var(--ours)' }, { key: 'obp', label: 'OBP', color: 'var(--ink)' }]} formatValue={(v) => f3(v)} yWidth={52} yDomain={opsRoom} />}
+      {summaries.length > 1 && <LineChartCard wipe className="print:break-inside-avoid" title="OPS / OBP 走勢" subtitle={summaries.length >= win ? `近 ${win} 場滾動平均${multi ? '（跨季時用 10 場，虛線是換季）' : ''}` : `目前 ${summaries.length} 場，為累計平均（滿 ${win} 場後改為近 ${win} 場滾動）`} onPointClick={openGame} data={opsTrend} breaks={opsBreaks} series={[{ key: 'ops', label: 'OPS', color: 'var(--ours)' }, { key: 'obp', label: 'OBP', color: 'var(--ink)' }]} formatValue={(v) => f3(v)} yWidth={52} />}
       {multi && (
         <>
           <GameDiffCard games={diffGames} onPick={(g) => openGame({ id: g.id })} onMonth={(from, to) => setFilters({ from, to })} title="逐場得失分" className="print:break-inside-avoid" />

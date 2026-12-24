@@ -114,13 +114,12 @@ describe('投球: the numbers of the page', () => {
     ])
     expect(screen.getByText('也可以上場：己')).toBeInTheDocument()
   })
-  it('the trend: a point a game with pitching, two games of one day each its own, the points placed by their order', () => {
+  it('the trend: a point a game with pitching, two games of one day each its own', () => {
     open()
-    const line = last(charts.line) as { data: unknown[]; byOrder?: boolean }
+    const line = last(charts.line) as { data: unknown[] }
     expect(line.data).toEqual([
       { id: 'G1', name: '10/04', ERA: 1, WHIP: 0.14 }, { id: 'G2', name: '10/10', ERA: 2.5, WHIP: 0.64 }, { id: 'G3', name: '10/10', ERA: 2.67, WHIP: 0.57 }, { id: 'G5', name: '11/01', ERA: 2, WHIP: 0.43 },
     ])
-    expect(line.byOrder).toBe(true)
   })
   it('a game without an out yet has no rate: no 0.00 on the line', () => {
     open({ ...DATA, pitching: [...half('G1', 1, '甲', [HR]), ...G2, ...G3] })

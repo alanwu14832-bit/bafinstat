@@ -54,18 +54,21 @@ export const NameCell = ({ name, num, className }: { name: string; num?: string;
     {num !== undefined && <span className="inline-block w-8 figure text-[17px] font-semibold text-ink-2">{num}</span>}{name}
   </span>
 )
-/** A figure of the table; `lead`: the one the table is about; `soft`: a sample still small, or a count beside it. */
+/** A figure of the table; `lead`: the one the table is about (larger: a pixel up, so its foot stands on the line of the others); `soft`: a
+ *  sample still small, or a count beside it. */
 export const Fig = ({ children, lead, soft, className }: { children: ReactNode; lead?: boolean; soft?: boolean; className?: string }) => (
-  <span className={cx('figure leading-none', lead ? 'text-[20px] font-bold' : 'text-[17px] font-semibold', soft && 'text-ink-2 font-medium', className)}>{children}</span>
+  <span className={cx('figure leading-none', lead ? 'relative -top-px text-[20px] font-bold' : 'text-[17px] font-semibold', soft && 'text-ink-2 font-medium', className)}>{children}</span>
 )
 const at = (v: number, max: number) => `${Math.max(0, Math.min(100, (v / Math.max(max, 1e-9)) * 100)).toFixed(2)}%`
+/** A dashed line drawn a row at a time: the dashes come a whole number to a row (`round`), so down the table it is one line. */
+export const ROW_DASH = 'w-0.5 bg-[linear-gradient(var(--ink)_60%,transparent_0)] bg-[length:2px_7px] [background-repeat:no-repeat_round]'
 /** The bar of one row: in the team's colour from the team's own number up, pale under it (`low`: the other way round). */
 export function RefBar({ value, max, line, low, className }: { value: number; max: number; line?: number | null; low?: boolean; className?: string }) {
   const good = line === undefined || line === null || (low ? value <= line : value >= line)
   return (
     <span aria-hidden className={cx('relative block h-[42px]', className)}>
       <span data-bar={good ? 'ours' : 'pale'} className="absolute left-0 top-3 h-[18px]" style={{ width: at(value, max), background: good ? 'var(--ours)' : 'var(--ours-pale)' }} />
-      {line !== undefined && line !== null && <span className="absolute -top-px bottom-0 border-l-2 border-dashed border-ink" style={{ left: at(line, max) }} />}
+      {line !== undefined && line !== null && <span data-line="row" className={cx('absolute -top-px bottom-0', ROW_DASH)} style={{ left: at(line, max) }} />}
     </span>
   )
 }

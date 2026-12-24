@@ -297,7 +297,7 @@ export function PitchingPage() {
       <Cols className="@4xl:grid-cols-2">
         {!one && <DumbbellCard id="fip" className={trend.length > 1 ? undefined : '@4xl:col-span-2'} title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少。虛線是全隊（全隊 FIP＝全隊防禦率）`}
           rows={dumbbell} team={s.teamPitch.era} aLabel="防禦率" bLabel="FIP" format={(v) => f2(v).replace('-', '−')} onPick={pick} emptyText="還沒有投手投滿 3 局" />}
-        {trend.length > 1 && <LineChartCard title="ERA / WHIP 走勢" subtitle={trendGames.length >= trendWin ? `近 ${trendWin} 場滾動${multi ? '（跨季時用 10 場，虛線是換季）' : ''}；點一下看那一場` : `目前 ${trendGames.length} 場，為累計（滿 ${trendWin} 場後改為近 ${trendWin} 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} breaks={trendBreaks} byOrder series={[{ key: 'ERA', label: 'ERA', color: 'var(--ours)' }, { key: 'WHIP', label: 'WHIP', color: 'var(--ink-2)' }]} formatValue={(v) => v.toFixed(2)} yWidth={trendAxis} />}
+        {trend.length > 1 && <LineChartCard title="ERA / WHIP 走勢" subtitle={trendGames.length >= trendWin ? `近 ${trendWin} 場滾動${multi ? '（跨季時用 10 場，虛線是換季）' : ''}；點一下看那一場` : `目前 ${trendGames.length} 場，為累計（滿 ${trendWin} 場後改為近 ${trendWin} 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'ERA', label: 'ERA', color: 'var(--ours)' }, { key: 'WHIP', label: 'WHIP', color: 'var(--ink-2)' }]} formatValue={(v) => v.toFixed(2)} yWidth={trendAxis} />}
         <StrikeRatioCard rows={mix} onPick={pick} className={csw.length > 1 ? undefined : '@4xl:col-span-2'} />
         {/* (one name is no ranking: 過程指標 has his) */}
         {csw.length > 1 && <Card title="CSW% 排行" subtitle={`沒揮棒的好球＋揮空 ÷ 用球數；用球數 ≥ 20 的投手，前 12 名；灰字：不到 ${STRIKE_SMALL_SAMPLE} 球`}>

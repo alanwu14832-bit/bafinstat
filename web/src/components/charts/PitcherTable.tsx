@@ -42,7 +42,7 @@ export function PitcherTable({ rows, team, minOuts, minIP, inningsPerGame, seaso
                 {/* (a phone's bars are too short to be cut) */}
                 {(wide && r.seasons?.length ? r.seasons : [{ label: '', outs: 1, ip: '' }]).map((s) => <span key={s.label} title={s.label ? `${s.label}：${s.ip} 局` : undefined} className="block h-full min-w-px bg-[var(--ours)]" style={{ flex: `${s.outs} 1 0` }} />)}
               </span>}
-              <Fig>{r.ip}</Fig>
+              <Fig className="relative -top-0.5">{r.ip}</Fig>
             </span>
           ) },
           { key: 'era', head: '防禦率', width: w.era, cell: (r) => rate(r, r.era, true) },

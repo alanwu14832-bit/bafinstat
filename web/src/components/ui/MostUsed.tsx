@@ -10,7 +10,7 @@ const TOUCH_ROWS = 'pointer-coarse:[&_tbody_tr>*]:h-11 pointer-coarse:[&_tbody_b
 /** The name column's share: 23–24 holds four characters in the serif, a longer name (小野寺賢人, a full name in Latin letters) takes the
  *  room from the bars beside it, not from the figures. */
 const nameShare = (names: string[]) => { const long = Math.max(0, ...names.map((n) => [...n].reduce((a, c) => a + (c < '\u2e80' ? 0.55 : 1), 0))); return long <= 4.2 ? 0 : long <= 5.2 ? 6 : 10 }
-/** the larger figure of a row stands on the line of the others (centred, its foot is a pixel lower) */
+/** the figure beside a bar stands on the line of the others (centred, its foot is a pixel lower) */
 const LINE_UP = 'relative -top-px'
 /** a card's small note on its title's line; with no room for both, the note goes under the title, which stays in one piece */
 const NOTE_AT_TITLE = '[&>header]:flex-row [&>header]:flex-wrap [&>header]:items-baseline [&>header]:justify-between [&>header>div:first-child]:min-w-max'
@@ -34,9 +34,9 @@ export function TopBattersCard({ batters, team, onOpen, id, className }: { batte
           { key: 'name', width: 23 + wider, align: 'left', cell: (r) => <NameCell name={r.name} /> },
           { key: 'pa', head: '打席', width: 10, cell: (r) => <Fig soft>{r.pa}</Fig> },
           { key: 'avg', head: '打擊率', width: 13, hide: '@max-lg/table:hidden', cell: (r) => <Fig>{f3(r.avg)}</Fig> },
-          { key: 'ops', head: 'OPS', width: 15, cell: (r) => <Fig lead className={LINE_UP}>{f3(r.ops)}</Fig> },
+          { key: 'ops', head: 'OPS', width: 15, cell: (r) => <Fig lead>{f3(r.ops)}</Fig> },
           { key: 'bar', width: bar, align: 'left', head: team.ops !== null && <span className="block ml-3.5 @lg/table:ml-5"><RefHead line={team.ops} max={most}>全隊 {f3(team.ops)}</RefHead></span>,
-            cell: (r) => <RefBar value={r.ops ?? 0} max={most} line={team.ops} className="ml-3.5 @lg/table:ml-5 pointer-coarse:h-[43px]! [&>.border-dashed]:hidden" /> },
+            cell: (r) => <RefBar value={r.ops ?? 0} max={most} line={team.ops} className="ml-3.5 @lg/table:ml-5 pointer-coarse:h-[43px]! [&>[data-line]]:hidden" /> },
         ]} />
       {/* (as wide as the bar column is, less the space before the bars: with 打擊率 out the other columns' 87 share the table) */}
       {team.ops !== null && (
@@ -71,7 +71,7 @@ export function TopPitchersCard({ pitchers, inningsPerGame, onOpen, id, classNam
               <Fig className={LINE_UP}>{r.ipDisplay}</Fig>
             </span>
           ) },
-          { key: 'era', head: '防禦率', width: 16, cell: (r) => <Fig lead className={cx(LINE_UP, !enough(r) && 'text-ink-2 font-medium!')}>{f2(r.era)}</Fig> },
+          { key: 'era', head: '防禦率', width: 16, cell: (r) => <Fig lead className={enough(r) ? undefined : 'text-ink-2 font-medium!'}>{f2(r.era)}</Fig> },
           { key: 'whip', head: 'WHIP', width: 14, hide: '@max-md/table:hidden', cell: (r) => <Fig>{f2(r.whip)}</Fig> },
           { key: 'k', head: '三振', width: 11, cell: (r) => <Fig>{r.k}</Fig> },
         ]} />
