@@ -41,7 +41,7 @@ describe('the header', () => {
   it('文字轉播 is the second tab', () => { show(); expect(names().slice(0, 2)).toEqual(['摘要', '文字轉播']) })
   // (the board itself scrolls away; its score then stands in the bar over the page, 2026-12-24)
   const scrolledPastBoard = () => {
-    vi.stubGlobal('IntersectionObserver', class { constructor(private cb: (e: unknown[]) => void) {} observe(el: Element) { if (el.querySelector('[data-board-layout]')) act(() => this.cb([{ isIntersecting: false, boundingClientRect: { top: -400 } }])) } unobserve() {} disconnect() {} takeRecords() { return [] } })
+    vi.stubGlobal('IntersectionObserver', class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb } observe(el: Element) { if (el.querySelector('[data-board-layout]')) act(() => this.cb([{ isIntersecting: false, boundingClientRect: { top: -400 } }])) } unobserve() {} disconnect() {} takeRecords() { return [] } })
   }
   it('a phone pins the tabs, and in the bar the ×, 分享, 限動 and ⋯; none of it on a screen too short', () => {
     screens('max-width: 639px', 'max-width: 767px', 'max-width: 1023px'); show('sheet')

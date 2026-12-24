@@ -440,7 +440,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const heading = away && !editing
     ? <MiniScore sides={sides} decided={stage === 'over'} label={`${scoreText} ${word}`} onClick={() => top.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })} />
     : <span className="min-w-0 truncate text-[17px] font-bold text-ink">{md(g.date)} {intra ? `${names.us}－${names.opp}` : g.opponent}</span>
-  const where = [intra && '隊內賽', g.isDemo && '示範', g.tournament, g.venue].filter(Boolean).join('　')
+  const where = [intra && g.tournament !== '隊內賽' && '隊內賽', g.isDemo && '示範', g.tournament, g.venue].filter(Boolean).join('　')
   const start = g.time && g.endTime ? `${g.time}–${g.endTime}` : g.time ? `${g.time} 開始` : ''
   const boardHead = (
     <>
