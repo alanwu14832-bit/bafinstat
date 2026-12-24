@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Portrait } from './Portrait'
 import { viewTransitionActive } from '../../lib/viewTransition'
 import { photoSrc, pixels } from '../../lib/photoSrc'
@@ -22,8 +22,8 @@ const DRAWN = 900
  * left. A front photo keeps the place it was given (照片 dialog), the background behind it a shadow; a background alone is dark but
  * for the player himself, who stands where `look.lit` says; without a photo his number, huge and faint. As the page scrolls the far
  * plane and the near one travel at their own rates (`--hp`). When the player (or a photo) changes it waits for the pictures (at
- * most 1.5 s): the ground settles, the player comes up — a light on him, or the cut-out rising — and `words` slides in last. With
- * motion reduced, or `still` (球員快看, the dialog's preview), it is a still picture.
+ * most 1.5 s): the ground settles, the player comes up — a light on him, or the cut-out rising — and, for a new player, `words`
+ * slides in last. With motion reduced, or `still` (球員快看, the dialog's preview), it is a still picture.
  * `wide`: a computer's opening or a phone's (each has a place of its own for him); left out, the window says.
  */
 export function PlayerStage({ photo, number, playKey, words, wide: asked, still, onSlack }: { photo?: PlayerPhoto; number?: string; playKey: string; words?: RefObject<HTMLElement | null>; wide?: boolean; still?: boolean; onSlack?: (s: Slack) => void }) {
@@ -37,8 +37,12 @@ export function PlayerStage({ photo, number, playKey, words, wide: asked, still,
   const kind = stageKind(photo)
   const bg = photo?.bg, fg = photo?.fg, look = photo?.look
 
+  // the words come in with a new player, not with another photo of the same one (the list of photos arriving, 打擊 → 投球)
+  const whose = useRef<string | null>(null)
+
   useEffect(() => {
-    const root = ref.current, text = words?.current
+    const root = ref.current, text = whose.current === playKey ? null : words?.current
+    whose.current = playKey
     if (!root || (!bg && !fg)) return
     const show = () => { root.style.opacity = ''; if (text) text.style.opacity = '' }
     // (arriving inside a view transition, lib/viewTransition: the opening is carried in whole, no entrance of its own)
@@ -76,15 +80,19 @@ export function PlayerStage({ photo, number, playKey, words, wide: asked, still,
               )}
         </div>
       </div>
-      {/* near: his cut-out, where the maintainer put it */}
+      {/* near: his cut-out, where the maintainer put it. The file keeps a little of its own photo round him; where he is known in it
+          (`bat`) only he is drawn, so what stood behind him there (a sign, a fence) does not light up here */}
       {fg && look && (
-        <img ref={near} src={fg} alt="" decoding="async" className="pcard-fg absolute bottom-0 max-w-none w-auto"
-          style={{ left: `${wide ? look.fg.x : look.fg.px}%`, height: `${Math.round(look.fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -16px)', filter: look.fg.bright !== 1 ? `brightness(${look.fg.bright})` : undefined }} />
+        <img ref={near} src={fg} alt="" decoding="async" className={cx('absolute bottom-0 max-w-none w-auto', !photo.bat && 'pcard-fg')}
+          style={{ left: `${wide ? look.fg.x : look.fg.px}%`, height: `${Math.round(look.fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -16px)', filter: look.fg.bright !== 1 ? `brightness(${look.fg.bright})` : undefined, ...(photo.bat && onlyHim(photo.bat)) }} />
       )}
       {kind !== 'number' && <div className="pcard-wash absolute inset-0" />}
     </div>
   )
 }
+
+/** the soft mask of him over the whole of his photo */
+const onlyHim = (who: PhotoWho): CSSProperties => ({ maskImage: `url("${who.m}")`, WebkitMaskImage: `url("${who.m}")`, maskSize: '100% 100%', WebkitMaskSize: '100% 100%', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' })
 
 /** Which ways a background photo can move in its box: none when it fits that way exactly. */
 export interface Slack { x: boolean; y: boolean }

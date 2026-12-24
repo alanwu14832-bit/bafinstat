@@ -1,4 +1,5 @@
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { ChartFrame, chartName, ChartLegend, ChartTooltip, resolveSeries, useChartAnimation, type ChartFrameProps, type SeriesConfig } from './common'
 
 export interface RadarDatum {
@@ -20,13 +21,15 @@ export interface RadarCardProps extends Omit<ChartFrameProps, 'children' | 'lege
 
 const REF = '__ref'
 
-export function RadarCard({ data, series, max = 100, formatValue, reference, detail, height = 280, ...frame }: RadarCardProps) {
+export function RadarCard({ data, series, max = 100, formatValue, reference, detail, height, ...frame }: RadarCardProps) {
+  // (beside 落點 on a computer the card is some 560 px high: larger there)
+  const roomy = useMediaQuery('(min-width: 1024px)')
   const resolved = resolveSeries(series.slice(0, 2))
   const anim = useChartAnimation()
   const fmt = formatValue ?? ((v: number) => String(v))
   const rows = reference === undefined ? data : data.map((d) => ({ ...d, [REF]: reference }))
   return (
-    <ChartFrame height={height} legend={<ChartLegend series={resolved} />} {...frame}>
+    <ChartFrame height={height ?? (roomy ? 380 : 280)} legend={<ChartLegend series={resolved} />} {...frame}>
       <ResponsiveContainer width="100%" height="100%">
         <RadarChart data={rows} {...chartName(frame.title)} outerRadius="76%" margin={{ top: 8, right: 24, bottom: 8, left: 24 }}>
           <PolarGrid stroke="var(--grid)" />

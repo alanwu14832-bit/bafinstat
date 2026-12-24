@@ -11,6 +11,9 @@ import { cleanLit, cleanLook, DEFAULT_LIT, DEFAULT_LOOK, LOOK_VERSION, photoPath
 import { featherAlpha } from '../lib/cutoutMath'
 import { SEED_DATASET } from '../data/seed'
 import { DEFAULT_FILTERS } from '../data/types'
+import { battingLead } from '../data/playerLead'
+import whos from '../data/photoWho.json'
+import { PlayerLead } from '../components/ui/PlayerLead'
 
 const star = SEED_DATASET.roster[2].name
 let rows: { player: string; bg: string | null; fg: string | null; look: unknown; updated_at: string }[] | null = []
@@ -28,6 +31,7 @@ vi.mock('../data/supabase', async (orig) => ({
 const { PlayersPage } = await import('../pages/Players')
 const { useDataStore } = await import('../store/data')
 const { refreshPlayerPhotos, resetPlayerPhotos } = await import('../hooks/usePlayerPhotos')
+const { fetchPlayerPhotos } = await import('../data/supabase')
 
 /** the photo dialog once its own file is here (components/ui/lazy; until then a sheet of the same name waits) */
 const desk = async () => (await screen.findByRole('button', { name: '儲存' }, { timeout: 10_000 })).closest<HTMLElement>('[role="dialog"][aria-label="球員卡照片"]')!
@@ -127,6 +131,40 @@ describe('the 球員 card', () => {
     await waitFor(() => expect(again.querySelector('#p-card [data-stage="plain"]')).toBeTruthy())
     expect(again.querySelector<HTMLImageElement>('[data-stage] img')!.style.objectPosition).toBe('30% 40%')
   })
+  it('a front photo known to show him at bat leads on 打擊; on 投球 he is lit in the background he pitches in, and the 照片 dialog says so', async () => {
+    signIn('admin')
+    // (data/photoWho.json knows where he stands in the photos saved before 2026-12-24; a front photo is in it only when it shows him at bat)
+    const known = (kind: 'bg/' | 'fg/') => Object.keys(whos).find((k) => k.startsWith(kind))!
+    rows = [{ player: star, bg: known('bg/'), fg: known('fg/'), look: {}, updated_at: '2026-12-24' }]
+    const { container } = page(star)
+    await waitFor(() => expect(container.querySelector('#p-card [data-stage="front"]')).toBeTruthy())
+    // only he is drawn: what stood behind him in that photo stays out of this one
+    const srcs = () => [...new Set([...container.querySelectorAll<HTMLImageElement>('#p-card [data-stage] img')].map((i) => i.getAttribute('src')))]
+    expect(srcs()).toContain(`https://photos.test/${known('fg/')}`)
+    expect([...container.querySelectorAll<HTMLImageElement>('#p-card [data-stage] img')].at(-1)!.style.maskImage).toContain('data:image/')
+    fireEvent.click(screen.getByRole('tab', { name: /^投球/ }))
+    expect(container.querySelector('#p-card [data-stage="lit"]')).toBeTruthy()
+    expect(srcs()).toEqual([`https://photos.test/${known('bg/')}`])
+    fireEvent.click(screen.getByRole('button', { name: '照片' }))
+    const dialog = await desk()
+    expect(within(dialog).getByText(/投球頁改放背景照片裡的他/)).toBeInTheDocument()
+    fireEvent.click(within(within(dialog).getByRole('region', { name: '前景照片' })).getByRole('button', { name: '拿掉' }))
+    expect(within(dialog).queryByText(/投球頁改放背景照片裡的他/)).toBeNull()
+  })
+  it('the words come in with a new player, not with another photo of the same one', () => {
+    const lead = (name: string, bg: string) => <PlayerLead name={name} number="1" data={battingLead(undefined)} photo={{ bg, look: DEFAULT_LOOK }} />
+    const animate = vi.fn(() => ({}) as Animation), had = Element.prototype.animate
+    Element.prototype.animate = animate
+    try {
+      const view = render(lead('甲', 'https://photos.test/1.webp')), heldBack = () => view.getByRole('heading', { name: /^[甲乙]$/ }).closest<HTMLElement>('.flex-1')!.style.opacity
+      // (held back until his picture is here, at most 1.5 s)
+      expect(heldBack()).toBe('0')
+      view.rerender(lead('甲', 'https://photos.test/2.webp'))
+      expect(heldBack()).toBe('')
+      view.rerender(lead('乙', 'https://photos.test/3.webp'))
+      expect(heldBack()).toBe('0')
+    } finally { Element.prototype.animate = had }
+  })
   it('a player without photos has his number for a picture', async () => {
     signIn(null)
     const other = SEED_DATASET.roster[4]
@@ -190,6 +228,22 @@ describe('the 球員 card', () => {
     fireEvent.change(back.getByLabelText('位置'), { target: { value: '80' } })
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '儲存' })) })
     expect(saveRow).toHaveBeenCalledWith(expect.objectContaining({ fg: null, look: expect.objectContaining({ who, lit: { x: DEFAULT_LIT.x, px: 80, size: 1.1 }, v: LOOK_VERSION }) }))
+  })
+  it('照片 tapped before the list of photos is here: the dialog waits, then starts from what is saved', async () => {
+    signIn('admin')
+    // (the reading the test before this one left behind ends first)
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    resetPlayerPhotos()
+    let arrive = () => {}
+    vi.mocked(fetchPlayerPhotos).mockImplementationOnce(() => new Promise((done) => { arrive = () => done(rows as never) }))
+    page(star)
+    fireEvent.click(await screen.findByRole('button', { name: '照片' }))
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => { arrive() })
+    const dialog = await desk()
+    expect(within(dialog).getByLabelText('變暗')).toHaveValue('0.4')
+    expect(within(dialog).getByRole('button', { name: '儲存' })).toBeDisabled()
   })
   it('taking a photo away removes its file once saved', async () => {
     signIn('admin')

@@ -143,7 +143,7 @@ export function PlayerPicker({ open, onClose, anchor, rows, selected, onChoose, 
         return (
           <li key={r.name} role="none">
             <button type="button" role="option" id={`${listId}-${i}`} data-i={i} aria-selected={on} onClick={() => pick(r.name)} onPointerMove={() => wide && setAt(i)} tabIndex={-1}
-              className={cx('w-full text-left flex items-center gap-3 px-2.5 py-2 min-h-[52px] rounded-[10px] cursor-pointer', i === at ? 'bg-surface-2' : 'hover:bg-surface-2')}>
+              className={cx('w-full text-left flex items-center gap-3 px-2.5 py-2 min-h-[52px] rounded-[10px] cursor-pointer', i === at ? 'bg-surface-2' : 'hover:bg-surface-2', /* clear of the search above and the row of buttons below */ !wide && 'scroll-mt-44 scroll-mb-28')}>
               <PlateBadge size={30} active={on}>{r.number ?? r.name.slice(0, 1)}</PlateBadge>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 min-w-0">
@@ -177,7 +177,8 @@ export function PlayerPicker({ open, onClose, anchor, rows, selected, onChoose, 
   }
   return (
     <Sheet open={open} onClose={onClose} ariaLabel="換球員" desktopFrom="never" panelClassName="h-[85vh]" contentClassName="flex flex-col">
-      <div id="roster-panel" className="flex flex-col min-h-full">
+      {/* (shrink-0: as tall as its list, so the search stays pinned however far down the open player is) */}
+      <div id="roster-panel" className="flex flex-col min-h-full shrink-0">
         {head}
         <div className="flex-1">{body}</div>
         {foot && <div className="sticky bottom-0 bg-surface">{foot}</div>}

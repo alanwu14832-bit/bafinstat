@@ -21,11 +21,12 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
   const selCells = sel ? cells.get(sel.id) ?? [] : []
   const tallest = Math.max(1, ...shown.map((g) => (cells.get(g.id) ?? []).length))
   return (
-    <Card id={id} title="每一場的每一個打席" className={className} subtitle="一格一個打席，由下往上：實心是安打（安 二 三 全），框線是保送、觸身、失誤、野選上壘，灰色是出局（振＝三振）">
+    <Card id={id} title="每一場的每一個打席" className={className} subtitle="一格一個打席，由下往上：實心是安打（安 二 三 全），框線是保送、觸身、失誤、野選上壘，灰色是出局（振＝三振、殺＝雙殺、飛＝犧飛、犧＝犧觸）">
       {shown.length === 0 ? <EmptyState title="還沒有打席紀錄" /> : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-x-8 gap-y-4">
-          <ScrollX fromEnd>
-            <div className="flex gap-1.5 min-w-max" role="group" aria-label="每場打席">
+          <ScrollX fromEnd wrapClassName="-mx-0.5">
+            {/* (room for the ring round the picked game: the row clips what stands outside it) */}
+            <div className="flex gap-1 sm:gap-1.5 min-w-max p-0.5" role="group" aria-label="每場打席">
               {shown.map((g) => {
                 const c = cells.get(g.id) ?? []
                 const on = sel?.id === g.id
@@ -58,7 +59,7 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
                   </li>
                 ))}
               </ul>
-              {onGame && <button type="button" onClick={() => onGame(sel.id)} className="self-start text-[13px] text-accent-text hover:underline cursor-pointer bg-transparent p-0">打開這一場 →</button>}
+              {onGame && <button type="button" onClick={() => onGame(sel.id)} className="tap-44 self-start text-[13px] text-accent-text hover:underline cursor-pointer bg-transparent p-0">打開這一場 →</button>}
             </aside>
           )}
         </div>

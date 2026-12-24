@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { useSearchParams } from 'react-router-dom'
 import { useSwipeStep } from '../hooks/useSwipeStep'
@@ -12,6 +12,7 @@ import { opponentLabel } from '../data/intrasquad'
 import { ChevronLeft, ChevronRight, ClipboardList, Download, ImagePlus, Pencil, Share2, Smartphone, X } from 'lucide-react'
 import { PlayerPhotoDialog, StoryDialog } from '../components/ui/lazy'
 import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
+import { photoFor } from '../data/playerPhotos'
 import { useAccess } from '../hooks/useAccess'
 import { Section, SectionNav } from '../components/layout/SectionNav'
 import { Cols } from '../components/layout/Cols'
@@ -46,7 +47,7 @@ import { RadarCard } from '../components/charts/lazy'
 import { PercentileCard } from '../components/charts/PercentileBars'
 import { ComparePicker } from '../components/ui/ComparePicker'
 import { CompareGrid, type ComparePlayer } from '../components/ui/CompareGrid'
-import { BAT_METRICS, BAT_PCT, BAT_SAMPLE_LIKE, comparePr, compareRows, PCT_POOL_MIN, percentileRows, PIT_METRICS, PIT_PCT, PIT_SAMPLE_LIKE, teamPool, type Metric } from '../data/playerMetrics'
+import { BAT_METRICS, BAT_PCT, BAT_SAMPLE_LIKE, comparePr, compareRows, PCT_POOL_MIN, pctOf, percentileRows, PIT_METRICS, PIT_PCT, PIT_SAMPLE_LIKE, teamPool, type Metric } from '../data/playerMetrics'
 import { SprayChart } from '../components/charts/SprayChart'
 import { LineChartCard } from '../components/charts/lazy'
 import { useStats } from '../hooks/useStats'
@@ -59,7 +60,7 @@ import { battingLead, careerLead, pitchingLead, playerSub } from '../data/player
 import { battingPlaces, battingRuns, pitchingPlaces, pitchingRuns, placeCard } from '../data/playerPlaces'
 import { strikeoutCards } from '../data/strikeouts'
 import { playerGamePAs } from '../data/playerView'
-import { f2, f3, pct0, percentile, posLabel, shortDate } from '../lib/fmt'
+import { f2, f3, pct0, posLabel, shortDate } from '../lib/fmt'
 import { cx } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
 import { PlayerLead } from '../components/ui/PlayerLead'
@@ -98,6 +99,17 @@ const MAX_COMPARE = 8
 
 /** a real minus sign on a number below zero (a FIP of −3.02) */
 const minus = (t: string) => t.replace(/^-(?=[\d.])/, '−')
+
+/** 落點 and what stands beside it */
+const PAIR = '@4xl:grid-cols-2 @5xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'
+/** A card that is still waiting for more games: its name and what it waits for, in one line. */
+const Waiting = ({ id, title, until }: { id?: string; title: string; until: string }) => <Card id={id} title={title} bodyClassName="pb-[calc(var(--card-y)-var(--card-hb))]!" action={<span className="text-[14px] text-ink-2 sm:py-1.5">{until}</span>} />
+/** (an empty field says no more than this) */
+const NO_SPRAY = '還沒有記到落點'
+/** Beside 落點 while there are no percentiles yet: that note, and under it the chart that would come next. */
+const Beside = ({ note, children }: { note: ReactNode; children?: ReactNode }) => (
+  <div className="flex flex-col gap-[var(--page-gap)] [&>:last-child]:flex-1"><div id="p-pct" className="scroll-mt-28">{note}</div>{children}</div>
+)
 
 /** One side of a comparison row: the better number stands out (accent pill, bold, ▲ towards the label), the other fades. */
 function CompareValue({ text, state, side }: { text: string; state: 'win' | 'lose' | 'tie' | 'more'; side: 'a' | 'b' }) {
@@ -237,12 +249,11 @@ export function PlayersPage() {
     return { id: g.game.id, date: g.game.date, opponent: opponentLabel(g.game), pa: l.pa, ab: l.ab, h: l.h, h2: l.h2, h3: l.h3, hr: l.hr, rbi: l.rbi, bb: l.bb, so: l.so, sb: l.sb, avg: f3(l.avg), isDemo: !!g.game.isDemo }
   }).filter((r): r is GameLogRow => r !== null).reverse(), [s.allSummaries, s.batting, s.dataset, selected])
 
-  // Radar: this player's team percentile on six axes. The second shape is someone or something to compare
-  // with — never a flat 50; the median is the dashed ring. Every shape sits on the same ruler: PR against the
-  // qualified teammates in the current filter, so moving outward always means better than more of the team.
-  const AXES: Array<{ key: keyof BattingLine; label: string; invert?: boolean; fmt: (v: number | null) => string }> = [
+  // 雷達: six of the bars' numbers on the bars' own ruler (the same teammates), so one number has one PR whichever way it is drawn.
+  // The second shape is someone or something to compare with, never a flat 50; the median is the dashed ring.
+  const AXES: Array<{ key: keyof BattingLine; label: string; fmt: (v: number | null) => string }> = [
     { key: 'avg', label: '打擊率', fmt: f3 }, { key: 'obp', label: '上壘率', fmt: f3 }, { key: 'slg', label: '長打率', fmt: f3 },
-    { key: 'kPct', label: '避免三振', invert: true, fmt: (v) => `K% ${pct0(v)}` }, { key: 'bbPct', label: '選球', fmt: (v) => `BB% ${pct0(v)}` }, { key: 'hardPct', label: '強擊', fmt: (v) => `Hard% ${pct0(v)}` },
+    { key: 'kPct', label: '避免三振', fmt: (v) => `K% ${pct0(v)}` }, { key: 'bbPct', label: '選球', fmt: (v) => `BB% ${pct0(v)}` }, { key: 'hardPct', label: '強擊', fmt: (v) => `Hard% ${pct0(v)}` },
   ]
   const RECENT = 5
   const pool = useMemo(() => s.batters.filter((b) => b.pa >= 1), [s.batters])
@@ -272,48 +283,41 @@ export function PlayersPage() {
     {
       value: 'pos', label: group ? `同守位（${group.group}中位）` : '同守位中位', short: group ? `${group.group}中位` : '同守位',
       line: group && groupPool.length >= 3 ? Object.fromEntries(AXES.map((a) => [a.key, median(groupPool.map((b) => b[a.key] as number | null))])) : undefined,
-      why: group ? `${group.group}不到 3 人達 3 打席` : '名單沒填主守位', note: (v) => `${v}（${groupPool.length} 人中位）`,
+      why: group ? `有打席的${group.group}不到 3 人` : '名單沒填主守位', note: (v) => `${v}（${groupPool.length} 人中位）`,
     },
     { value: 'last', label: prev ? `上一季（${prev.label}）` : '上一季', short: prev ? prev.label : '上一季', line: lastBat, why: spansPrev ? (SEASON_START === 1 ? '篩選跨年，先在上方選單一年份' : `篩選跨${seasonHeader()}，先在上方選單一個${seasonHeader()}`) : '沒有上一季的資料', note: (v) => `${v}（${prev?.label}）` },
     { value: 'team', label: '全隊平均', short: '全隊平均', line: s.team, why: '', note: (v) => `全隊 ${v}` },
   ]
   const [basisPick, setBasisPick] = useState<Basis | ''>('')
   const basis = bases.find((b) => b.value === basisPick && b.line) ?? bases.find((b) => b.line)
-  const radar = (() => {
-    const vals = (a: (typeof AXES)[number]) => pool.map((x) => x[a.key] as number | null)
-    const pr = (v: number | null | undefined, a: (typeof AXES)[number]) => (v === undefined ? 0 : percentile(v, vals(a), a.invert))
-    // rank among qualified teammates, 1 = best
-    const rank = (v: number | null, a: (typeof AXES)[number]) => {
-      const xs = vals(a).filter((x): x is number => x !== null)
-      return v === null ? '' : `隊內第 ${xs.filter((x) => (a.invert ? x < v : x > v)).length + 1}／${xs.length}`
-    }
-    const second = cmpBat ?? basis?.line
-    return AXES.map((a) => {
-      const mine = bat ? (bat[a.key] as number | null) : null
-      const theirs = second ? ((second[a.key] as number | null | undefined) ?? null) : null
-      return {
-        axis: a.label, player: bat ? pr(mine, a) : 0, other: second ? pr(theirs, a) : 0,
-        playerDetail: `${a.fmt(mine)}（${rank(mine, a)}）`,
-        otherDetail: cmpBat ? `${a.fmt(theirs)}（${rank(theirs, a)}）` : basis ? basis.note(a.fmt(theirs)) : '',
-      }
-    })
-  })()
-
   // 隊內百分位 (bars): against the teammates with PA ≥ 10 / BF ≥ 10 in the filtered games (everyone who played when
   // fewer than 5 qualify)
   const batPool = useMemo(() => teamPool(s.batters, (l) => l.pa, PCT_POOL_MIN.bat), [s.batters])
   const pitPool = useMemo(() => teamPool(s.pitchers, (l) => l.bf, PCT_POOL_MIN.pit), [s.pitchers])
   const batPct = useMemo(() => (bat ? percentileRows(bat, batPool.pool, BAT_PCT) : []), [bat, batPool])
   const pitPct = useMemo(() => (pit ? percentileRows(pit, pitPool.pool, PIT_PCT) : []), [pit, pitPool])
+  const radar = (() => {
+    const second = cmpBat ?? basis?.line
+    const placed = (l: Partial<Record<keyof BattingLine, unknown>> | undefined, a: (typeof AXES)[number]) => (l ? { v: (l[a.key] as number | null | undefined) ?? null, ...pctOf(l as BattingLine, batPool.pool, BAT_PCT.find((m) => m.key === a.key)!) } : undefined)
+    const says = (x: NonNullable<ReturnType<typeof placed>>, a: (typeof AXES)[number]) => (x.rank === null ? a.fmt(null) : `${a.fmt(x.v)}（第 ${x.rank}／${x.of}）`)
+    return AXES.map((a) => {
+      const mine = placed(bat, a), theirs = placed(second, a)
+      return {
+        axis: a.label, player: mine?.pr ?? 0, other: theirs?.pr ?? 0,
+        playerDetail: mine ? says(mine, a) : '',
+        otherDetail: !theirs ? '' : cmpBat ? says(theirs, a) : basis ? basis.note(a.fmt(theirs.v)) : '',
+      }
+    })
+  })()
   // one head count everywhere (the percentile card, its image and the comparison): the whole pool, the player included,
   // the same N as 「隊內第 3／N」
+  const batAgainst = `和這段期間${batPool.relaxed ? '所有有打席' : ` PA ≥ ${PCT_POOL_MIN.bat} `}的 ${batPool.pool.length} 位打者比`
   const batPoolNote = batPool.relaxed
     ? `這段期間不到 5 位隊友達 ${PCT_POOL_MIN.bat} 打席，改和所有有打席的 ${batPool.pool.length} 位打者比；圓圈裡是 PR（100＝隊內最佳）`
     : `和這段期間 PA ≥ ${PCT_POOL_MIN.bat} 的 ${batPool.pool.length} 位打者比；圓圈裡是 PR（100＝隊內最佳），不是和其他球隊比`
   const pitPoolNote = pitPool.relaxed
     ? `這段期間不到 5 位投手面對 ${PCT_POOL_MIN.pit} 位打者，改和所有有投球的 ${pitPool.pool.length} 位投手比；圓圈裡是 PR（100＝隊內最佳）`
     : `和這段期間面對 ${PCT_POOL_MIN.pit} 位以上打者的 ${pitPool.pool.length} 位投手比；圓圈裡是 PR（100＝隊內最佳），不是和其他球隊比`
-  const PCT_FOOTNOTE = '灰色＝樣本太少'
 
   // 多人比較 (and the two-player table's image): the main player first, then the chosen teammates
   const comparePlayers = (kind: PlayerTab): ComparePlayer[] => [selected, ...compareList].map((n) => {
@@ -327,7 +331,7 @@ export function PlayersPage() {
     ? compareRows([selected, ...compareList].map((n) => byName.get(n)), BAT_METRICS, comparePr(batPool.pool, BAT_PCT, BAT_SAMPLE_LIKE))
     : compareRows([selected, ...compareList].map((n) => pitchByName.get(n)), PIT_METRICS, comparePr(pitPool.pool, PIT_PCT, PIT_SAMPLE_LIKE)))
   const comparePoolNote = (kind: PlayerTab) => (kind === 'batting'
-    ? `隊內百分位：和這段期間${batPool.relaxed ? '所有有打席' : ` PA ≥ ${PCT_POOL_MIN.bat} `}的 ${batPool.pool.length} 位打者比`
+    ? `隊內百分位：${batAgainst}`
     : `隊內百分位：和這段期間${pitPool.relaxed ? '所有有投球' : `面對 ${PCT_POOL_MIN.pit} 位以上打者`}的 ${pitPool.pool.length} 位投手比`)
   // the names the comparison picker offers: those with numbers on this tab, in the site's order
   const comparable = (kind: PlayerTab) => names.filter((n) => (kind !== 'pitching' ? (byName.get(n)?.pa ?? 0) >= 1 : (pitchByName.get(n)?.bf ?? 0) + (pitchByName.get(n)?.outs ?? 0) > 0))
@@ -486,29 +490,35 @@ export function PlayersPage() {
     { key: 'ab', header: 'AB', align: 'right' }, { key: 'h', header: 'H', align: 'right' }, { key: 'rbi', header: 'RBI', align: 'right' }, { key: 'bb', header: 'BB', align: 'right' }, { key: 'so', header: 'SO', align: 'right' }, { key: 'h2', header: '2B', align: 'right' }, { key: 'h3', header: '3B', align: 'right' }, { key: 'hr', header: 'HR', align: 'right' }, { key: 'sb', header: 'SB', align: 'right' }, { key: 'pa', header: 'PA', align: 'right' }, { key: 'avg', header: '單場 AVG', align: 'right' },
   ]
 
+  // under the sample 隊內百分位 asks for, the chart of his games stands beside the field in its place
+  const batSmall = !!bat && bat.pa < batFloor, pitSmall = !!pit && pit.bf < pitFloor
+  const batSprayed = useMemo(() => sprayCounts(splitBat).all.some(Boolean), [splitBat]), pitSprayed = pitchSpray.all.some(Boolean)
+  const batTrend = trend.length > 1 && <LineChartCard id="p-trend" title="AVG / OPS 累積走勢" subtitle={trendBreaks ? '每季從頭累計，虛線是換季' : '賽季至今'} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'AVG', label: 'AVG' }, { key: 'OPS', label: 'OPS' }]} formatValue={(v) => f3(v)} yWidth={52} />
+  const pitTrend = pitchTrend.length > 1 && <LineChartCard title="ERA / WHIP 累積走勢" subtitle={pitchTrendBreaks ? '每季從頭累計，虛線是換季' : '賽季至今'} onPointClick={openGame} data={pitchTrend} breaks={pitchTrendBreaks} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => f2(v)} yWidth={44} />
+
   // 數據: every figure is a dash while there is nothing to divide by (only walks, no outs), as in every table
   const batCells: NumberCell[] = bat ? [
     { label: '打擊率 AVG', value: f3(bat.avg), note: `${bat.h} H / ${bat.ab} AB`, to: rank('/batting?sort=avg') },
     { label: '上壘率 OBP', value: f3(bat.obp), note: `${bat.bb} BB・${bat.hbp} HBP`, to: rank('/batting?sort=obp') },
     { label: '長打率 SLG', value: f3(bat.slg), note: `${bat.h2} 2B・${bat.h3} 3B・${bat.hr} HR`, to: rank('/batting?sort=slg') },
-    { label: 'OPS', value: f3(bat.ops), note: `${bat.opsPlus === null ? '' : `OPS+ ${bat.opsPlus}・`}${bat.rbi} RBI`, to: rank('/batting?sort=ops') },
+    { label: 'OPS', value: f3(bat.ops), note: `${bat.opsPlus === null ? '' : `OPS+ ${minus(String(bat.opsPlus))}・`}${bat.rbi} RBI`, to: rank('/batting?sort=ops') },
     { label: 'wOBA', value: f3(bat.woba), to: rank('/batting?view=advanced&sort=woba') },
-    { label: 'wRC+', value: bat.wrcPlus === null ? '—' : String(bat.wrcPlus), note: '隊平均 = 100', to: rank('/batting?view=advanced&sort=wrcPlus') },
+    { label: 'wRC+', value: bat.wrcPlus === null ? '—' : minus(String(bat.wrcPlus)), note: '隊平均 = 100', to: rank('/batting?view=advanced&sort=wrcPlus') },
     { label: 'K% / BB%', value: `${pct0(bat.kPct)}/${pct0(bat.bbPct)}`, note: `${bat.so} K / ${bat.bb} BB`, to: rank('/batting?view=advanced&sort=kPct&dir=asc') },
     { label: '得點圈 AVG', value: f3(bat.rispAvg), note: `${bat.rispH} / ${bat.rispAB} RISP AB`, to: rank('/batting?view=advanced&sort=rispAvg') },
     { label: 'Whiff% / Hard%', value: `${pct0(bat.whiffPct)}/${pct0(bat.hardPct)}`, note: `揮空 ${bat.whiffs}/${bat.swings} 揮・強勁 ${bat.hard}/${bat.bipQuality} 球`, to: rank('/batting?view=process&sort=whiffPct&dir=asc') },
-    ...(fld && fld.tc > 0 ? [{ label: '守備率', value: f3(fld.fpct), note: `${fld.positions.join('、')}・${fld.tc} 次機會`, to: rank('/fielding?sort=fpct') }] : []),
+    ...(fld ? [{ label: '守備率', value: f3(fld.fpct), note: [fld.positions.join('、'), `${fld.tc} 次機會`].filter(Boolean).join('・'), to: rank('/fielding?sort=fpct') }] : []),
   ] : []
   const pitCells: NumberCell[] = pit ? [
     { label: '防禦率 ERA', value: f2(pit.era), note: `${pit.er} ER / ${pit.ipDisplay} IP`, to: rank('/pitching?view=basic&sort=era&dir=asc') },
-    { label: 'FIP', value: f2(pit.fip), note: '只看三振、保送、全壘打', to: rank('/pitching?view=advanced&sort=fip&dir=asc') },
+    { label: 'FIP', value: minus(f2(pit.fip)), note: '三振、保送、全壘打', to: rank('/pitching?view=advanced&sort=fip&dir=asc') },
     { label: 'WHIP', value: f2(pit.whip), note: `${pit.h} H + ${pit.bb} BB`, to: rank('/pitching?view=basic&sort=whip&dir=asc') },
     { label: 'K / BB', value: `${pit.k} / ${pit.bb}`, note: `K/7 ${f2(pit.k7)}・K/9 ${f2(pit.k9)}・BB/9 ${f2(pit.bb9)}`, to: rank('/pitching?view=advanced&sort=kbb') },
     { label: 'K% / BB%', value: `${pct0(pit.kPct)}/${pct0(pit.bbPct)}`, note: `面對 ${pit.bf} 位打者`, to: rank('/pitching?view=advanced&sort=kPct') },
     { label: '被打擊率', value: f3(pit.oppAvg), note: `${pit.h} H / ${pit.ab} AB・${pit.hr} HR`, to: rank('/pitching?view=advanced&sort=oppAvg&dir=asc') },
     { label: '好球率 / 首球好球', value: `${pct0(pit.strikePct)}/${pct0(pit.fStrikePct)}`, note: `${pit.pc} 球・每局 ${pit.pPerIP === null ? '—' : pit.pPerIP.toFixed(1)} 球`, to: rank('/pitching?view=process&sort=strikePct') },
-    { label: 'Whiff% / CSW%', value: `${pct0(pit.whiffPct)}/${pct0(pit.cswPct)}`, note: '揮空率 / 好球＋揮空占比', to: rank('/pitching?view=process&sort=cswPct') },
-    { label: '繼承失分', value: pit.ir ? `${pit.irs}/${pit.ir}` : '—', note: `${pit.ir ? `IRS% ${pct0(pit.irsPct)}・` : ''}救援 ${pit.g - pit.gs} 場`, to: rank('/pitching?view=advanced&sort=irsPct&dir=asc') },
+    { label: 'Whiff% / CSW%', value: `${pct0(pit.whiffPct)}/${pct0(pit.cswPct)}`, note: '揮空 / 好球＋揮空', to: rank('/pitching?view=process&sort=cswPct') },
+    { label: '繼承失分', value: pit.ir ? `${pit.irs}/${pit.ir}` : '—', note: `${pit.ir ? `IRS% ${pct0(pit.irsPct)}・` : ''}後援 ${pit.g - pit.gs} 場`, to: rank('/pitching?view=advanced&sort=irsPct&dir=asc') },
     { label: '救援失敗', value: String(pit.bs), note: `救援 ${pit.sv}・中繼 ${pit.hld}`, to: rank('/pitching?view=advanced&sort=bs') },
     { label: '三上三下', value: String(pit.inn123), note: `13 球內 ${pit.inn13}/${pit.pitchInn} 局`, to: rank('/pitching?view=process&sort=inn123') },
     { label: '首打出局', value: pct0(pit.leadoffOutPct), note: `${pit.leadoffOuts}/${pit.leadoffBf}・滾飛比 ${f2(pit.goAo)}`, to: rank('/pitching?view=process&sort=leadoffOutPct') },
@@ -564,7 +574,7 @@ export function PlayersPage() {
       {/* 球員卡, the page's opening (components/ui/PlayerLead): the name opens the list; on a phone it swipes sideways to the next
           and the previous player (hooks/useSwipeStep). Under it, on the same ground, what can be done with him. */}
       <div id="p-card" ref={swipeBox} data-bleed className="min-w-0">
-        <PlayerLead name={player?.name ?? '請選擇球員'} number={player?.number} sub={playerSub(player)} data={player ? lead : { facts: [] }} photo={photo} picker={{ button: nameBtn, open, toggle: () => setOpen((v) => !v) }} />
+        <PlayerLead name={player?.name ?? '請選擇球員'} number={player?.number} sub={playerSub(player)} data={player ? lead : { facts: [] }} photo={photoFor(photo, tab)} picker={{ button: nameBtn, open, toggle: () => setOpen((v) => !v) }} />
         <div data-board className="@container/lead on-photo [text-shadow:none] relative border-t border-[var(--board-line)] bg-[var(--board)] text-[var(--board-ink)]">
           <div className="lead-in flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 @2xl/lead:py-2.5">
             <div className="flex items-center -ml-3">
@@ -637,25 +647,23 @@ export function PlayersPage() {
           ) : tab === 'batting' ? (
             !bat ? <Card><EmptyState compact title="目前篩選條件下沒有打席" action={noDataActions} /></Card> : (
               <>
-          <div className="@container/pair"><div className={cx('grid grid-cols-1 gap-[var(--page-gap)] items-stretch [&>*]:min-w-0', (batPlaces || batRuns.length > 0) && '@min-[1100px]/pair:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]')}>
-            <PlayerPlacesCard id="p-first" card={batPlaces} runs={batRuns} rows={2} href={rank} />
-            <PlayerNumbersCard id="p-numbers" cells={batCells} rule={qualPA} columns="grid-cols-2 @xl:grid-cols-3 @2xl:grid-cols-5" />
-          </div></div>
-          <Cols className="@4xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-            <SprayFilterCard id="p-spray" rows={splitBat} />
-            <div id="p-pct" className="scroll-mt-28 grid">
-            {bat.pa < batFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（${bat.pa} 打席）`} description={`滿 ${batFloor} 個打席後顯示`} /></Card> : pctView === 'bars' ? (
-              <PercentileCard title="隊內百分位" rows={batPct} poolNote={batPoolNote} footnote={PCT_FOOTNOTE} toggle={pctToggle}
+          <PlayerPlacesCard id="p-first" card={batPlaces} runs={batRuns} href={rank} />
+          <PlayerNumbersCard id="p-numbers" cells={batCells} rule={qualPA} columns="grid-cols-2 @xl:grid-cols-5" />
+          <Cols className={cx(batSprayed && (!batSmall || batTrend) && PAIR)}>
+            {batSprayed ? <SprayFilterCard id="p-spray" rows={splitBat} /> : <Waiting id="p-spray" title="落點" until={NO_SPRAY} />}
+            {batSmall ? <Beside note={<Waiting title="隊內百分位" until={`${bat.pa} 打席，滿 ${batFloor} 打席才排`} />}>{batTrend}</Beside> : <div id="p-pct" className="scroll-mt-28 grid">
+            {pctView === 'bars' ? (
+              <PercentileCard title="隊內百分位" rows={batPct} poolNote={batPoolNote} toggle={pctToggle}
                 action={<Button variant="ghost" size="sm" icon={pictureIcon} onClick={() => sharePercentile('batting')}>{pictureText}</Button>} />
             ) : <RadarCard title="隊內百分位" data={radar} reference={50}
-              subtitle={`${compare ? `與 ${compare} 比較；` : multi ? '多人比較看下方表格；' : ''}越外圈越好，虛線 = 隊內中位（PR 50）；參照 ${pool.length} 位打者、${s.summary.games} 場`}
+              subtitle={`${compare ? `與 ${compare} 比較；` : multi ? '多人比較看下方表格；' : ''}越外圈越好，虛線 = 隊內中位（PR 50）；${batAgainst}`}
               action={<>{pctToggle}{!compare && (
                 <Select size="sm" label="比較" aria-label="雷達圖比較對象" value={basis?.value ?? ''} onChange={(e) => setBasisPick(e.target.value as Basis)}
                   options={bases.map((b) => ({ value: b.value, label: b.line ? b.label : `${b.label}・${b.why}`, disabled: !b.line }))} />
               )}</>}
               series={compare ? [{ key: 'player', label: player.name }, { key: 'other', label: compare }] : basis ? [{ key: 'player', label: player.name }, { key: 'other', label: basis.short }] : [{ key: 'player', label: player.name }]}
               formatValue={(v) => `PR ${Math.round(v)}`} detail={(d, k) => String(d[k === 'player' ? 'playerDetail' : 'otherDetail'] ?? '')} />}
-            </div>
+            </div>}
           </Cols>
           {(compare || multi) && <div id="p-compare" className="scroll-mt-28 min-w-0">
           {compare && cmpPlayer && (
@@ -667,7 +675,7 @@ export function PlayersPage() {
           {multi && <CompareGrid kind="batting" players={comparePlayers('batting')} rows={compareTableRows('batting')} onPick={(n) => choose(n, selected)}
             scope={scopeText(filters, s.games)} poolNote={comparePoolNote('batting')} footer={`${TEAM_NAME} 數據平台・底色是隊內百分位（紅好藍差），白框＝這一列最佳`} />}
           </div>}
-          {trend.length > 1 && <LineChartCard id="p-trend" title="AVG / OPS 累積走勢" subtitle={trendBreaks ? '每季從頭累計，虛線是換季' : '賽季至今'} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'AVG', label: 'AVG' }, { key: 'OPS', label: 'OPS' }]} formatValue={(v) => f3(v)} yWidth={52} />}
+          {!batSmall && batTrend}
           <PaGridCard id="p-pas" games={paGames} cells={paCells} onGame={(id) => openGame({ id })} />
           {bat.pa >= batFloor && <Section id="p-splits">
           {bat.bip > 0 && <BattedBallTable kind="bat" rows={[{ name: player.name, line: bat }, { name: '全隊', line: s.team }]} />}
@@ -682,16 +690,14 @@ export function PlayersPage() {
           ) : (
             !pit ? <Card><EmptyState compact title="目前篩選條件下沒有投球紀錄" action={noDataActions} /></Card> : (
               <>
-          <div className="@container/pair"><div className={cx('grid grid-cols-1 gap-[var(--page-gap)] items-stretch [&>*]:min-w-0', (pitPlaces || pitRuns.length > 0) && '@min-[1100px]/pair:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]')}>
-            <PlayerPlacesCard id="p-first" card={pitPlaces} runs={pitRuns} rows={3} href={rank} />
-            <PlayerNumbersCard id="p-numbers" cells={pitCells} rule={qualIP} columns="grid-cols-2 @xl:grid-cols-3 @2xl:grid-cols-4" />
-          </div></div>
-          <Cols className="@4xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-            <SprayChart id="p-spray" title="被擊球落點" subtitle="面對的打者打到哪裡" counts={pitchSpray.all} secondary={pitchSpray.hits} />
-            <div id="p-pct" className="scroll-mt-28 grid">
-            {pit.bf < pitFloor ? <Card title="隊內百分位"><EmptyState compact title={`樣本不足（面對 ${pit.bf} 名打者）`} description={`面對滿 ${pitFloor} 名打者後顯示`} /></Card> : <PercentileCard title="隊內百分位" rows={pitPct} poolNote={pitPoolNote} footnote={PCT_FOOTNOTE}
-              action={<Button variant="ghost" size="sm" icon={pictureIcon} onClick={() => sharePercentile('pitching')}>{pictureText}</Button>} />}
-            </div>
+          <PlayerPlacesCard id="p-first" card={pitPlaces} runs={pitRuns} href={rank} />
+          <PlayerNumbersCard id="p-numbers" cells={pitCells} rule={qualIP} columns="grid-cols-2 @xl:grid-cols-4 @5xl:grid-cols-6" />
+          <Cols className={cx(pitSprayed && (!pitSmall || pitTrend) && PAIR)}>
+            {pitSprayed ? <SprayChart id="p-spray" title="被擊球落點" subtitle="面對的打者打到哪裡" counts={pitchSpray.all} secondary={pitchSpray.hits} /> : <Waiting id="p-spray" title="被擊球落點" until={NO_SPRAY} />}
+            {pitSmall ? <Beside note={<Waiting title="隊內百分位" until={`面對 ${pit.bf} 位打者，滿 ${pitFloor} 位才排`} />}>{pitTrend && <div id="p-trend" className="scroll-mt-28 grid">{pitTrend}</div>}</Beside> : <div id="p-pct" className="scroll-mt-28 grid">
+              <PercentileCard title="隊內百分位" rows={pitPct} poolNote={pitPoolNote}
+                action={<Button variant="ghost" size="sm" icon={pictureIcon} onClick={() => sharePercentile('pitching')}>{pictureText}</Button>} />
+            </div>}
           </Cols>
           {(compare || multi) && <div id="p-compare" className="scroll-mt-28 min-w-0">
           {compare && cmpPlayer && (
@@ -703,15 +709,14 @@ export function PlayersPage() {
           {multi && <CompareGrid kind="pitching" players={comparePlayers('pitching')} rows={compareTableRows('pitching')} onPick={(n) => choose(n, selected)}
             scope={scopeText(filters, s.games)} poolNote={comparePoolNote('pitching')} footer={`${TEAM_NAME} 數據平台・底色是隊內百分位（紅好藍差），白框＝這一列最佳`} />}
           </div>}
-          <Section id="p-trend">
-          {pitchTrend.length > 1 ? <LineChartCard title="ERA / WHIP 累積走勢" subtitle={pitchTrendBreaks ? '每季從頭累計，虛線是換季' : '賽季至今'} onPointClick={openGame} data={pitchTrend} breaks={pitchTrendBreaks} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => f2(v)} yWidth={44} />
-            : <Card title="ERA / WHIP 累積走勢"><EmptyState compact title="投第二場之後會出現走勢" /></Card>}
+          {(!pitSmall || !pitTrend || speed) && <Section id={pitSmall && pitTrend ? 'p-speed' : 'p-trend'}>
+          {pitTrend ? !pitSmall && pitTrend : <Waiting title="ERA / WHIP 累積走勢" until="投第二場之後會出現" />}
           {speed && <SpeedCard summary={speed} games={speedGames} onGame={openGame} />}
-          </Section>
+          </Section>}
           {pit.bip > 0 && <BattedBallTable kind="pit" rows={[{ name: player.name, line: pit }, { name: '全隊投手', line: s.teamPitch }]} />}
           {pit.bf >= pitFloor && <Section id="p-splits">
           <SplitsCard side="pit" only="bats" title="對左打・對右打" subtitle="被打擊率、被OPS 越低越好；打席不到 10 個的列變淡" rows={splitPit} who={player.name} />
-          <SplitsCard side="pit" rows={splitPit} who={player.name} title="情境拆分（面對的打者）" />
+          <SplitsCard side="pit" rows={splitPit} who={player.name} />
           </Section>}
           <Card id="p-log" title="逐場投球" flush>
             <DataTable columns={pitchCols} rows={pitchLog} rowKey={(r) => r.id} onRowClick={openGame} dense maxHeight={360} emptyTitle="沒有逐場紀錄" />
@@ -725,7 +730,8 @@ export function PlayersPage() {
         </>
       )}
       {player && <StoryDialog open={story} onClose={() => setStory(false)} player={player.name} />}
-      {player && canPhoto && photoEdit && <PlayerPhotoDialog open onClose={() => setPhotoEdit(false)} player={player.name} number={player.number} sub={playerSub(player)} lead={lead} />}
+      {/* (not before the list of photos is read: the dialog starts from what is saved, and would save an empty look over it) */}
+      {player && canPhoto && photoEdit && photos.loaded && <PlayerPhotoDialog open onClose={() => setPhotoEdit(false)} player={player.name} number={player.number} sub={playerSub(player)} lead={photoFor(photo, tab) === photo ? lead : battingLead(bat)} />}
     </>
   )
 }

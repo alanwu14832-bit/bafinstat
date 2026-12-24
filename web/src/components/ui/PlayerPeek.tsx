@@ -11,7 +11,7 @@ import { useSwipeStep } from '../../hooks/useSwipeStep'
 import { useUiStore } from '../../store/ui'
 import { peekData, type PeekData, type PeekTab } from '../../data/peek'
 import { pctTitle, type PctRow } from '../../data/playerMetrics'
-import type { PlayerPhoto } from '../../data/playerPhotos'
+import { photoFor, type PlayerPhoto } from '../../data/playerPhotos'
 import { playerSub } from '../../data/playerLead'
 import { usePlayerPhotos } from '../../hooks/usePlayerPhotos'
 import { useHistory } from '../../hooks/useHistory'
@@ -354,7 +354,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   const history = useHistory()
   const data = useMemo(() => (name ? peekData({ ...s, history }, name, tab) : null), [s, history, name, tab])
   // 球員卡照片: where he has any, they are the summary's head
-  const photo = usePlayerPhotos().photos.get(name ?? '')
+  const photo = photoFor(usePlayerPhotos().photos.get(name ?? ''), tab)
   // what his page says under his name (on 守備: the positions these games have him at, from the summary itself)
   const sub = useMemo(() => (tab === 'fielding' ? '' : playerSub(s.full.roster.find((p) => p.name === name))), [s.full.roster, name, tab])
   const box = useRef<HTMLDivElement | null>(null)

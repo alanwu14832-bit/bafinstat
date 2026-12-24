@@ -20,16 +20,26 @@ export function PlayerNumbersCard({ id, cells, rule, columns }: { id?: string; c
 
 /** Figures side by side, a line over each: 數據, and 個人最佳 on 生涯. */
 export function FigureCells({ cells, columns }: { cells: NumberCell[]; columns: string }) {
-  return <ul className={cx('grid gap-x-5 @2xl:gap-x-7', columns)}>{cells.map((c) => <Cell key={c.label} c={c} />)}</ul>
+  // (the last row's own space is the card's)
+  return <ul className={cx('grid gap-x-5 @2xl:gap-x-7 -mb-3.5', columns)}>{cells.map((c) => <Cell key={c.label} c={c} />)}</ul>
 }
 
-/** A note that breaks between its facts, not inside one: after a 「・」, before 「對 工海物治」. */
+/** A note that breaks between its facts, not inside one (nor inside 「對 工海物治」). Each fact but the first brings its 「・」; at the start of
+ *  a line the dot falls outside the box and is not seen. */
 function Facts({ text }: { text: string }) {
-  const parts = text.split(/(・| (?=對 ))/)
-  return parts.filter((_, i) => i % 2 === 0).map((t, i) => {
-    const after = parts[i * 2 + 1]
-    return <Fragment key={i}><span className="inline-block">{t}{after === '・' && after}</span>{after === ' ' ? ' ' : <wbr />}</Fragment>
-  })
+  return (
+    <span className="block overflow-hidden"><span className="block -ml-[1em]">
+      {text.split('・').map((fact, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          <span className="relative inline-block pl-[1em]">
+            {i > 0 && <span className="absolute left-0">・</span>}
+            {fact.split(/ (?=對 )/).map((t, k) => <Fragment key={k}>{k > 0 && ' '}<span className="inline-block">{t}</span></Fragment>)}
+          </span>
+        </Fragment>
+      ))}
+    </span></span>
+  )
 }
 
 function Cell({ c }: { c: NumberCell }) {
@@ -37,7 +47,7 @@ function Cell({ c }: { c: NumberCell }) {
   return (
     <li className="relative min-w-0 border-t border-border-strong pt-2.5 pb-3.5">
       {/* (the link lies over the cell, its name above it: a tap on the name says what it means and stays here) */}
-      {c.to && <Link to={c.to} aria-label={`${c.label} ${c.value}${c.unit ? ` ${c.unit}` : ''}，${c.opens ?? '全隊排行'}`} className="absolute inset-0 z-[1] rounded-[4px] hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]" onFocus={(e) => setKeyed(e.currentTarget.matches(':focus-visible'))} onBlur={() => setKeyed(false)} />}
+      {c.to && <Link to={c.to} aria-label={`${c.label} ${c.value}${c.unit ? ` ${c.unit}` : ''}，${c.opens ?? '全隊排行'}`} className="absolute -inset-x-2 inset-y-0 z-[1] rounded-[4px] hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]" onFocus={(e) => setKeyed(e.currentTarget.matches(':focus-visible'))} onBlur={() => setKeyed(false)} />}
       <span className="block text-[14px]"><span className="figure font-bold text-[28px] leading-[1.15]">{c.value}</span>{c.unit && <span className="ml-1">{c.unit}</span>}</span>
       <span className="relative z-[2] inline-block text-[14px] leading-[1.5]"><StatHint label={c.label} tab={!c.to} show={keyed}>{c.label}</StatHint></span>
       {c.note && <span className="block text-[14px] leading-[1.45] text-ink-2"><Facts text={c.note} /></span>}

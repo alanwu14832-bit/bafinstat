@@ -16,7 +16,7 @@ export function LeadFigures({ data, small, figureClass, factClass, children }: {
         <div>
           <div className="flex items-baseline gap-2.5 text-[14px] leading-[1.4]">
             <span className="font-bold">{data.figure.label}</span>
-            <span className="text-[var(--board-soft)]">{data.figure.note}</span>
+            <span className="text-[color-mix(in_srgb,var(--board-ink)_86%,transparent)]">{data.figure.note}</span>
           </div>
           <div className={cx('figure -ml-[0.04em] font-bold leading-[0.92] tracking-[-0.02em]', figureClass, grey(data.figure))}><RollingNumber text={data.figure.value} /></div>
         </div>
@@ -56,7 +56,7 @@ export function PlayerLead({ name, number, sub, data, photo, wide, still, picker
       <div ref={words} className="flex-1 flex flex-col items-start">
         <div className="relative max-w-full">
           <div className="flex flex-wrap items-baseline gap-x-2.5">
-            <h2 className="m-0 font-display font-black text-[40px] leading-[1.25]" style={travels('player-name')}>{name}</h2>
+            <h2 className="m-0 font-display font-black text-[40px] leading-[1.25] [word-break:keep-all] [overflow-wrap:anywhere]" style={travels('player-name')}>{name}</h2>
             {number && <span className="figure font-bold text-[40px] leading-none text-[color-mix(in_srgb,var(--board-ink)_86%,transparent)]" style={travels('player-number')}>{number}</span>}
           </div>
           {sub && <p className="m-0 text-[14px] leading-[1.6] text-[color-mix(in_srgb,var(--board-ink)_90%,transparent)]">{sub}</p>}

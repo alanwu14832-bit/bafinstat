@@ -35,6 +35,10 @@ export interface PlayerPhoto {
   bat?: PhotoWho
 }
 
+/** The photos for a page about his pitching: a front photo known to show him at bat steps back, and he is lit in the background. */
+export const photoFor = (photo: PlayerPhoto | undefined, about: 'batting' | 'pitching' | 'career' | 'fielding'): PlayerPhoto | undefined =>
+  (about === 'pitching' && photo?.bat && photo.bg && photo.look.who ? { bg: photo.bg, look: photo.look } : photo)
+
 export const DEFAULT_LOOK: PhotoLook = { bg: { x: 50, y: 40, zoom: 1, dim: 0.15 }, fg: { x: 72, size: 1, bright: 1, soft: 0.5, px: 64 } }
 export const DEFAULT_LIT: PhotoLit = { x: 72, px: 70, size: 0.9 }
 export const LOOK_LIMITS = {

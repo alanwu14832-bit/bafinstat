@@ -8,7 +8,7 @@ import { stageKind, type Slack } from './PlayerArt'
 import { PlayerLead } from './PlayerLead'
 import { canCutout, featherCut, removeBackground, whoOf, type CutoutProgress } from '../../lib/cutout'
 import { loadPhoto } from '../../lib/storyImage'
-import { DEFAULT_LIT, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, LOOK_VERSION, photoPath, type PhotoLit, type PhotoLook, type PhotoWho, type PlayerPhoto } from '../../data/playerPhotos'
+import { photoFor, DEFAULT_LIT, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, LOOK_VERSION, photoPath, type PhotoLit, type PhotoLook, type PhotoWho, type PlayerPhoto } from '../../data/playerPhotos'
 import { battingLead, type PlayerLeadData } from '../../data/playerLead'
 import { deletePlayerPhotoRow, removePlayerPhotoFiles, savePlayerPhotoRow, uploadPlayerPhoto } from '../../data/supabase'
 import { refreshPlayerPhotos, usePlayerPhotos } from '../../hooks/usePlayerPhotos'
@@ -102,7 +102,9 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
 
   const bgUrl = bg?.url ?? (bgGone ? undefined : saved?.bg)
   const fgUrl = front?.url ?? (fgGone ? undefined : saved?.fg)
-  const preview: PlayerPhoto = useMemo(() => ({ bg: bgUrl, fg: fgUrl, look }), [bgUrl, fgUrl, look])
+  // (the saved front photo known to show him at bat is drawn as the page draws it; a new one has no such note yet)
+  const bat = front || fgGone ? undefined : saved?.bat
+  const preview: PlayerPhoto = useMemo(() => ({ bg: bgUrl, fg: fgUrl, look, ...(bat && { bat }) }), [bgUrl, fgUrl, look, bat])
   const changed = !!bg || !!front || bgGone || fgGone || JSON.stringify(look) !== JSON.stringify(saved?.look ?? DEFAULT_LOOK)
   const phone = !wide || view === 'phone'
 
@@ -265,7 +267,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
               <Range label="明亮" value={look.fg.bright} min={L.bright[0]} max={L.bright[1]} step={0.01} onChange={(v) => setFgLook({ bright: v })} />
               {front?.mask && <Range label="暈開" value={look.fg.soft} min={L.soft[0]} max={L.soft[1]} step={0.01} onChange={setSoft} />}
             </>}
-            <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。{fgUrl && placeNote}</p>
+            <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。{fgUrl && placeNote}{photoFor(preview, 'pitching') !== preview && '這張是他打擊的樣子：投球頁改放背景照片裡的他。'}</p>
           </section>
         </div>
 
