@@ -711,6 +711,10 @@ A database change needs a migration in both repos, and the user must run it in b
   bar, 成績表, 落點 + 擊球型態, the rankings. 投球 = ERA over the pitcher with the most innings, the K wall (`KWall`, `data/strikeouts`:
   a K turned round = took the third strike), 投手, 最近四場的用球數, 誰可以投. 比賽 = the board, 得分經過 (`ScoringPlays`), who decided it
   (`data/gameStars`), `data/gameLayout` decides what stands beside what. An opponent written by his number reads 「35 號」 (`spoken`).
+  球員 = his OPS (防禦率 on 投球; `data/playerLead`, `PlayerLead`) over his 球員卡照片 (`photoFor`: a front photo that shows him at bat steps
+  back on 投球), 全隊第一 (`data/playerPlaces`, `PlayerPlacesCard`: good news only, the 看點's rules), 數據 as one card (`PlayerNumbersCard`),
+  落點 beside 隊內百分位 (one line while the sample is small; bars and radar rank by the same ruler), 走勢, 每一場的每一個打席, the splits, and for
+  a player who bats and pitches a dark block of his other half that opens that tab (`OtherHalf`).
   `tools/gamesim/gamepage.mjs` reads a game's page back against the answer keys: rerun it with game1–4 after changes to that page.
 
 ## Security (docs/SECURITY.md)
