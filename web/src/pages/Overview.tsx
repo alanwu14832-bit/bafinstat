@@ -112,7 +112,8 @@ function Overview() {
           <h2 className="text-[28px] text-ink leading-[1.35]">近期比賽</h2>
           <Button variant="ghost" size="sm" to="/games?view=results" aria-label="近期比賽：全部比賽">全部比賽 →</Button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-[var(--page-gap)]">
+        {/* (they come in from the side: cut at the page's own edge, or a tablet's page could be dragged sideways until they had) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-[var(--page-gap)] -mx-[var(--page-x)] px-[var(--page-x)] overflow-x-clip">
           {[...summaries].reverse().slice(0, 4).map((g, i) => (
             <Reveal key={g.game.id} x={28} y={0} delay={0.07 * i} className={cx('min-w-0 flex', i === 3 && 'hidden sm:flex')}>
               <GameCard s={g} teamName={TEAM_NAME} star={gameStar(s.dataset, g.game.id)} onOpen={() => openGame({ id: g.game.id })} className="w-full" />
