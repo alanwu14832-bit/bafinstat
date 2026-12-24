@@ -98,17 +98,20 @@ describe('比賽 in the week before a game', () => {
   })
 })
 
+// 2026-12-24: the page in the new art direction. The meetings are plates (a line score) instead of bars, 對手 is a region of the page, a
+// batter's days are dots on one scale, drawn from five plate appearances on. What each of these tests guards has stayed.
 describe('賽前近況', () => {
   const page = (path = '/pregame') => render(<MemoryRouter initialEntries={[path]}><PregamePage /></MemoryRouter>)
   it('a first meeting: no opponent half and no counts of meetings; with one they are there', () => {
     as('coach'); page()
     expect(screen.getByText('vs 政治')).toBeInTheDocument()
     expect(screen.getByText(/還沒交手過/)).toBeInTheDocument()
-    for (const t of ['交手紀錄', '交手的逐局得失分', '對方打線', '守備參考', '對方投手']) expect(screen.queryByText(t)).toBeNull()
-    expect(screen.queryByRole('heading', { name: /^對手/ })).toBeNull()
+    const theirs = () => ({ parts: ['對方打線', '守備參考', '對方投手'].map((t) => screen.queryByText(t)), record: screen.queryByRole('region', { name: '交手紀錄' }), innings: screen.queryByRole('table', { name: '交手的逐局比分' }), half: screen.queryByRole('region', { name: /^對手/ }) })
+    expect(theirs()).toEqual({ parts: [null, null, null], record: null, innings: null, half: null })
     expect(screen.getByText('投手可用度')).toBeInTheDocument()
     cleanup(); as('coach', { ...base, games: [...PLAYED, { ...NEXT, opponent: '資管' }] }); page()
-    for (const t of ['交手紀錄', '交手的逐局得失分', '對方打線', '守備參考', '對方投手']) expect(screen.getByText(t)).toBeInTheDocument()
+    const met = theirs()
+    for (const e of [...met.parts, met.record, met.innings, met.half]) expect(e).toBeInTheDocument()
     // their batters nobody named, by their spot
     const lineup = screen.getByRole('table', { name: '對方打線' })
     fireEvent.click(within(lineup).getByRole('button', { name: /^第 3 棒/ }))
@@ -123,9 +126,9 @@ describe('賽前近況', () => {
     expect(pregameReport(now, todayGame(TODAY)).rest.resting.map((s) => s.name).sort()).toEqual(['乙', '甲'].sort())
     as('coach', ds); page()
     const head = screen.getByRole('region', { name: '今天的狀況' })
-    expect(within(head).getByText('12/22（二）')).toBeInTheDocument()
+    expect(within(head).getByText('12/22').closest('time')).toHaveAttribute('dateTime', TODAY)
     expect(screen.queryByText(/24:00/)).toBeNull()
-    expect(screen.queryByRole('heading', { name: /^對手/ })).toBeNull()
+    expect(screen.queryByRole('region', { name: /^對手/ })).toBeNull()
     cleanup(); page(`/pregame?game=${PLAYED[3].id}`)
     expect(screen.getByText('vs 電機')).toBeInTheDocument()
   })
@@ -145,15 +148,16 @@ describe('賽前近況', () => {
     expect(['強', '弱', '冷', '熱'].map((n) => at(n).trend)).toEqual([null, null, 'cold', 'hot'])
   })
   it('no line where one of the two numbers is missing', () => {
-    // a sacrifice bunt is a plate appearance with no OPS
-    const batting = [bat(PLAYED[0].id, '丁', '一安'), bat(PLAYED[3].id, '丁', '犧觸'), ...PLAYED.map((x) => bat(x.id, '甲', '一安'))]
+    // a sacrifice bunt is a plate appearance with no OPS (five in these games: a dot stands from the fifth on)
+    const five = (id: string, name: string, result: string) => Array.from({ length: 5 }, () => bat(id, name, result))
+    const batting = [...five(PLAYED[0].id, '丁', '一安'), ...five(PLAYED[3].id, '丁', '犧觸'), ...five(PLAYED[0].id, '甲', '內滾'), ...five(PLAYED[3].id, '甲', '一安'), ...PLAYED.map((x) => bat(x.id, '乙', '一安'))]
     as('coach', { ...base, batting })
     localStorage.setItem('bafin.pregame.recent.v1', '3')
     page()
-    const cell = (name: string) => within(screen.getByRole('table', { name: '我隊近況' })).getByRole('link', { name }).closest('[role=row]')!.querySelector('[aria-label^="本季"]')!
-    expect(cell('甲').querySelector('.h-0\\.5')).not.toBeNull()
+    const cell = (name: string) => within(screen.getByRole('table', { name: '我隊近況' })).getByRole('link', { name }).closest('tr')!.querySelector('[aria-label^="本季"]')!
+    expect(cell('甲').querySelector('[data-joins]')).not.toBeNull()
     expect(cell('丁').getAttribute('aria-label')).toMatch(/近 3 場 —/)
-    expect(cell('丁').querySelector('.h-0\\.5')).toBeNull()
+    expect(cell('丁').querySelector('[data-joins]')).toBeNull()
   })
   it('who is offered as a pitcher: the roster\'s and whoever threw this season, most pitches first; on a 報名名單 only its players', () => {
     expect(restBoard(base, TODAY).idle).toEqual(['乙', '丁', '丙'])
