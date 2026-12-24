@@ -35,16 +35,6 @@ export function HeroPlanes({ photo }: { photo?: ReactNode }) {
   )
 }
 
-/** The card the opening sits in. */
-export const HERO_SECTION = 'bg-surface shadow-[var(--shadow-card)]'
 /** The stage's height without a photo: tall enough on a phone for the words to start under the logo tile (top-right, 76px). */
 export const HERO_STAGE_DRAWN = 'min-h-[340px] lg:min-h-[380px]'
 export const HERO_TITLE_DRAWN = ''
-/** The scrim under the words when they sit on the photo (r,g,b). */
-export const HERO_SCRIM = '9,10,13'
-/** The colours of the opening's text: it always sits on a dark ground (the photo's scrim or the drawn backdrop), in either theme. */
-export const HERO_INK = 'text-[#f7f5f0]'
-export const HERO_INK_SOFT = 'text-[rgba(247,245,240,0.74)]'
-/** the team name's small line and the record figure */
-export const HERO_KICKER = 'text-[var(--accent-board)]'
-export const HERO_RECORD = 'text-[#f7f5f0]'

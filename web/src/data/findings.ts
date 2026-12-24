@@ -6,7 +6,7 @@
  * at something, a weakness or a loss; when the number is not good the card is simply not drawn.
  */
 import type { PointPart } from './pregame'
-import type { BattingLine, GameSummary, PitchingLine, TeamSummary } from './stats'
+import type { BattingLine, PitchingLine } from './stats'
 import { f2, f3, pct0 } from '../lib/fmt'
 import { POS_WORD, type FieldPos, type PosStat } from './fieldingView'
 
@@ -30,7 +30,6 @@ export interface Finding {
 }
 const t = (s: string): PointPart => ({ t: s })
 const b = (s: string): PointPart => ({ t: s, b: true })
-const names = (l: string[]) => l.join('、')
 const share = (a: number, whole: number) => (whole > 0 ? Math.round((100 * a) / whole) : 0)
 const word = (pos: string) => POS_WORD[pos as FieldPos] ?? pos
 
@@ -38,101 +37,13 @@ const word = (pos: string) => POS_WORD[pos as FieldPos] ?? pos
 export const INSIGHT_PA = 10
 export const INSIGHT_OUTS = 9
 
-/* ------------------------------------------------------------------ 總覽 */
-
-export interface OverviewInput { summaries: GameSummary[]; summary: TeamSummary; teamPitch: PitchingLine; errors: number }
-
-export function overviewFindings({ summaries, summary }: OverviewInput): Finding[] {
-  const out: Finding[] = []
-  const done = summaries.filter((s) => s.result === 'W' || s.result === 'L' || s.result === 'T')
-  if (done.length >= 3) {
-    const last = done.slice(-5)
-    const w = last.filter((s) => s.result === 'W').length, l = last.filter((s) => s.result === 'L').length
-    const rs = last.reduce((a, s) => a + s.runsUs, 0)
-    if (w > l) out.push({ tag: '近況', name: `最近 ${last.length} 場`, figure: `${w} 勝 ${l} 敗${last.length - w - l ? ` ${last.length - w - l} 和` : ''}`, rail: { lo: 0, hi: 1, value: w / last.length, ...(summary.winPct !== null ? { avg: summary.winPct } : {}) }, facts: [t('得 '), b(String(rs)), t(' 分'), ...(summary.winPct !== null ? [t('・全季勝率 '), b(pct0(summary.winPct))] : [])] })
-  }
-  if (summary.games >= 3 && summary.runsPerGame !== null && summary.runsAllowedPerGame !== null && summary.runsPerGame >= summary.runsAllowedPerGame) {
-    const big = done.filter((s) => s.runsUs >= 10).length
-    out.push({ tag: '得分', name: '每場得分', figure: summary.runsPerGame.toFixed(1), facts: [t('累積淨勝 '), b(String(summary.diff)), ...(big ? [t(`・${big} 場 10 分以上`)] : [])] })
-  }
-  if (summary.games >= 3) {
-    const us = summary.runsByInningUs.reduce((m, v, i, arr) => (v > arr[m] ? i : m), 0)
-    const u = summary.runsByInningUs[us]
-    if (u >= 3 && summary.rs > 0) out.push({ tag: '局數', name: '得分最多', figure: `第 ${us + 1} 局`, facts: [b(`${u} 分`), t('・占全季得分 '), b(`${share(u, summary.rs)}%`)] })
-  }
-  return out
-}
-
-/* ------------------------------------------------------------------ 打擊 */
-
-export interface BattingInput {
-  /** the batters worth ranking (達門檻, or the small pool said so on the page) */
-  pool: BattingLine[]
-  team: BattingLine
-  /** our pitching staff's line: its K% and BB% are the opponents' batters' */
-  teamPitch: PitchingLine
-  /** the team against lefties / righties (OPS, plate appearances), when the recorder picked the hand */
-  platoon?: { L: { pa: number; ops: number | null }; R: { pa: number; ops: number | null } }
-}
-
-/** the best of a sorted list, 「等 N 人」 when others have the same number (as 領先者 says it) */
-const tied = <T extends { name: string }>(xs: T[], key: (x: T) => number | null) => {
-  const n = xs.filter((x) => key(x) === key(xs[0])).length
-  return n > 1 ? `${xs[0].name} 等 ${n} 人` : xs[0].name
-}
+/** the team (or a batter) against lefties / righties, when the recorder picked the hand */
+type Platoon = { L: { pa: number; ops: number | null }; R: { pa: number; ops: number | null } }
 
 /** the hand the batters do better against, when the gap is real (a card about a strength, never 「比較弱」) */
-function strongerSide(platoon: BattingInput['platoon'], gap: number) {
+function strongerSide(platoon: Platoon | undefined, gap: number) {
   if (!platoon || platoon.L.pa < INSIGHT_PA || platoon.R.pa < INSIGHT_PA || platoon.L.ops === null || platoon.R.ops === null || Math.abs(platoon.L.ops - platoon.R.ops) < gap) return null
   return platoon.L.ops > platoon.R.ops ? { word: '左投', ops: platoon.L.ops, pa: platoon.L.pa } : { word: '右投', ops: platoon.R.ops, pa: platoon.R.pa }
-}
-
-export function battingFindings({ pool, team, teamPitch, platoon }: BattingInput): Finding[] {
-  const out: Finding[] = []
-  const ranked = pool.filter((p) => p.ops !== null).sort((a, c) => (c.ops ?? 0) - (a.ops ?? 0))
-  if (ranked.length >= 4 && team.rbi >= 5) {
-    const top = ranked.slice(0, 3)
-    const rbi = top.reduce((a, p) => a + p.rbi, 0)
-    out.push({ tag: '火力', name: `OPS 前 3 名`, figure: `${share(rbi, team.rbi)}%`, unit: '的全隊打點', facts: [t(names(top.map((p) => p.name))), t('・最高 '), b(f3(top[0].ops))], to: 'ranks' })
-  }
-  const ks = pool.filter((p) => p.pa >= INSIGHT_PA && p.kPct !== null).sort((a, c) => (a.kPct ?? 0) - (c.kPct ?? 0))
-  if (ks.length >= 3 && team.kPct !== null && (ks[0].kPct ?? 1) <= team.kPct) {
-    out.push({ tag: '選球', name: tied(ks, (p) => p.kPct), figure: pct0(ks[0].kPct), unit: '三振率', rail: { lo: 0, hi: Math.max(0.4, team.kPct * 1.5), value: ks[0].kPct ?? 0, avg: team.kPct }, facts: [t('全隊最低・全隊 '), b(pct0(team.kPct))], to: 'ranks' })
-  }
-  const side = strongerSide(platoon, 0.1)
-  if (side && team.ops !== null) out.push({ tag: '左右投', name: `對${side.word} OPS`, figure: f3(side.ops), rail: { lo: 0.3, hi: Math.max(1.2, side.ops + 0.1), value: side.ops, avg: team.ops }, facts: [b(String(side.pa)), t(' 打席・全隊 OPS '), b(f3(team.ops))], to: 'platoon' })
-  if (team.pa >= 30 && team.bbPct !== null && team.kPct !== null && teamPitch.bf >= 30 && teamPitch.bbPct !== null && teamPitch.kPct !== null && team.bbPct - team.kPct > teamPitch.bbPct - teamPitch.kPct) {
-    out.push({ tag: '紀律', name: '保送率／三振率', figure: `${pct0(team.bbPct)}／${pct0(team.kPct)}`, facts: [t('比對手好・對手 '), b(`${pct0(teamPitch.bbPct)}／${pct0(teamPitch.kPct)}`)], to: 'charts' })
-  }
-  return out
-}
-
-/* ------------------------------------------------------------------ 投球 */
-
-export interface PitchingInput { pitchers: PitchingLine[]; teamPitch: PitchingLine }
-
-export function pitchingFindings({ pitchers, teamPitch }: PitchingInput): Finding[] {
-  const out: Finding[] = []
-  const used = pitchers.filter((p) => p.outs >= INSIGHT_OUTS)
-  if (used.length >= 2 && teamPitch.outs > 0) {
-    const ace = [...used].sort((a, c) => c.outs - a.outs)[0]
-    const s = share(ace.outs, teamPitch.outs)
-    if (s >= 25) {
-      const lowest = used.every((p) => p === ace || (p.era ?? 99) >= (ace.era ?? 99))
-      const goodEra = ace.era !== null && teamPitch.era !== null && ace.era <= teamPitch.era
-      out.push({ tag: '王牌', name: ace.name, figure: `${s}%`, unit: '的局數', facts: [b(ace.ipDisplay), t(' 局'), ...(goodEra ? [t('・防禦率 '), b(f2(ace.era)), t(lowest ? '（最低）' : '')] : [])], to: 'workload' })
-    }
-  }
-  const faced = pitchers.filter((p) => p.bf >= 20)
-  const ks = faced.filter((p) => p.kPct !== null).sort((a, c) => (c.kPct ?? 0) - (a.kPct ?? 0))
-  if (ks.length >= 2 && teamPitch.kPct !== null && (ks[0].kPct ?? 0) >= teamPitch.kPct) {
-    out.push({ tag: '三振', name: tied(ks, (p) => p.kPct), figure: pct0(ks[0].kPct), unit: '三振率', rail: { lo: 0, hi: Math.max(0.4, (ks[0].kPct ?? 0) * 1.25), value: ks[0].kPct ?? 0, avg: teamPitch.kPct }, facts: [b(String(ks[0].k)), t(' 次三振・全隊 '), b(pct0(teamPitch.kPct))], to: 'stats' })
-  }
-  const bbs = faced.filter((p) => p.bbPct !== null).sort((a, c) => (a.bbPct ?? 1) - (c.bbPct ?? 1))
-  if (bbs.length >= 2 && teamPitch.bbPct !== null && (bbs[0].bbPct ?? 1) <= teamPitch.bbPct) {
-    out.push({ tag: '控球', name: tied(bbs, (p) => p.bbPct), figure: pct0(bbs[0].bbPct), unit: '保送率', rail: { lo: 0, hi: Math.max(0.25, teamPitch.bbPct * 1.5), value: bbs[0].bbPct ?? 0, avg: teamPitch.bbPct }, facts: [t('全隊最低・全隊 '), b(pct0(teamPitch.bbPct))], to: 'stats' })
-  }
-  return out
 }
 
 /* ------------------------------------------------------------------ 守備 */
@@ -163,7 +74,7 @@ export interface PlayerBatInput {
   bat: BattingLine; team: BattingLine
   /** the batters worth comparing with (the page's 隊內百分位 pool) */
   pool: BattingLine[]
-  platoon?: { L: { pa: number; ops: number | null }; R: { pa: number; ops: number | null } }
+  platoon?: Platoon
   field?: { positions: string[]; tc: number; e: number; fpct: number | null }
   teamFpct?: number | null
 }

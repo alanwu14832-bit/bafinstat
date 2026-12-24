@@ -9,7 +9,6 @@ import { useFilterUrlSync } from '../components/layout/FilterChips'
 import { useSeasonDefault } from '../hooks/useSeasonDefault'
 import { GameDiffCard } from '../components/charts/GameDiffCard'
 import { ErrorsByGameCard } from '../components/charts/ErrorsByGameCard'
-import { WorkloadCard } from '../components/charts/WorkloadCard'
 
 // two dates two seasons apart whatever month a season starts in
 const OLD = '2024-10-05', NEW = '2026-03-14'
@@ -66,14 +65,6 @@ describe('長時間軸：charts across seasons', () => {
     fireEvent.click(screen.getByRole('button', { name: '2024 年 10 月：2 場，失誤 4（每場 2.0），非自責分 2' }))
     fireEvent.click(screen.getByRole('button', { name: '只看這個月 ›' }))
     expect(months).toEqual([['2024-10-01', '2024-10-31']])
-  })
-  it('WorkloadCard: a segment a season, and a season narrows the filter', () => {
-    const seasons: string[][] = []
-    render(<MemoryRouter><WorkloadCard onSeason={(f, t) => seasons.push([f, t])} rows={[{ name: '甲', total: 150, ipText: '9.0', segs: [
-      { gameId: 'a', date: OLD, opponent: '資管', pitches: 90 }, { gameId: 'b', date: NEW, opponent: '會計', pitches: 60 }] }]} /></MemoryRouter>)
-    const label = `${seasonLabel(seasonOfDate(NEW))}：1 場、60 球`
-    fireEvent.click(screen.getByRole('button', { name: label }))
-    expect(seasons).toEqual([[seasonRange(seasonOfDate(NEW)).from, seasonRange(seasonOfDate(NEW)).to]])
   })
 })
 

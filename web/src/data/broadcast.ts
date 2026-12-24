@@ -222,8 +222,6 @@ export function batterLabel(row: Row, side: FeedSide): string {
   const p = row as PitchingPA
   return oppBatterName(p.oppBatter) || (p.oppOrder ? `對方第 ${p.oppOrder} 棒` : '對方打者')
 }
-/** The batter beside his order chip: an opponent known only by his order is 「對方打者」 (the chip already says 第 7 棒). */
-export const chipWho = (who: string, order?: number): string => (order && who === `對方第 ${order} 棒` ? '對方打者' : who)
 /** The runner of a row: his pinch runner once there is one (ours by name; theirs by name or 「代跑」), else the batter. */
 export function runnerLabel(row: Row, side: FeedSide): string {
   if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : row.runner
