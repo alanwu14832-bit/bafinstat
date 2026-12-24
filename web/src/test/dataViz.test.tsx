@@ -1,14 +1,13 @@
 /**
- * 數據呈現改版 (2026-12-02): the sentences each page opens with (a line only when the numbers carry it), the small
- * summaries behind the new charts (positions, a batter's plate appearances), the charts themselves, and the pages that hold them.
+ * 數據呈現改版 (2026-12-02): the small summaries behind the charts (positions, a batter's plate appearances), the charts themselves,
+ * and the pages that hold them. (The number cards each page opened with, 重點數字, are gone since 2026-12-24: 守備 was the last page to
+ * have them, and its opening and cards say those numbers now: test/fieldingPage.test.tsx.)
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { fieldingFindings } from '../data/findings'
 import { gameErrors, positionStats } from '../data/fieldingView'
 import { paCell, paSummary, playerGamePAs } from '../data/playerView'
-import { FindingTiles } from '../components/ui/FindingTiles'
 import { RankGrid } from '../components/charts/RankGrid'
 import { GameDiffCard } from '../components/charts/GameDiffCard'
 import { VersusCard } from '../components/charts/VersusCard'
@@ -30,39 +29,6 @@ import { DEFAULT_FILTERS, type BattingPA, type FieldingLine } from '../data/type
 const L = (o: Record<string, unknown>) => o as never
 const game = (id: string, us: number, opp: number, result: 'W' | 'L' | 'T', errorsUs = 1, errorsOpp = 1) => L({ game: { id, date: `2026-10-0${id}`, opponent: '資管' }, runsUs: us, runsOpp: opp, result, errorsUs, errorsOpp, lineUs: [], lineOpp: [] })
 
-const facts = (f: { facts: Array<{ t: string }> }) => f.facts.map((x) => x.t).join('')
-const byTag = (list: Array<{ tag: string }>) => Object.fromEntries(list.map((f) => [f.tag, f])) as Record<string, ReturnType<typeof fieldingFindings>[number] | undefined>
-
-describe('the number cards each page opens with: good news only', () => {
-  it('守備: the steadiest position, an error-free fielder, double plays and a good throwing arm; never the errors', () => {
-    const posStats = positionStats([
-      { gameId: 'G1', player: '甲', pos: 'SS', po: 8, a: 12, e: 4, dp: 2, pb: 0, sb: 0, cs: 0 },
-      { gameId: 'G1', player: '乙', pos: '1B', po: 40, a: 2, e: 1, dp: 3, pb: 0, sb: 0, cs: 0 },
-      { gameId: 'G1', player: '丙', pos: 'CF', po: 18, a: 1, e: 0, dp: 0, pb: 0, sb: 0, cs: 0 },
-    ])
-    const fielders = [{ name: '甲', tc: 24, e: 4, dp: 2, positions: ['SS'] }, { name: '乙', tc: 43, e: 1, dp: 3, positions: ['1B'] }, { name: '丙', tc: 19, e: 0, dp: 0, positions: ['CF'] }]
-    const by = byTag(fieldingFindings({ posStats, fielders, sb: 7, cs: 3, dp: 5 }))
-    expect(by['最穩']).toMatchObject({ name: '一壘', figure: '.977' })
-    expect(by['零失誤']).toMatchObject({ name: '丙', figure: '19' })
-    expect(by['雙殺']).toMatchObject({ figure: '5' })
-    expect(facts(by['雙殺']!)).toBe('乙 3 次')
-    expect(by['阻殺']).toMatchObject({ figure: '30%' })
-    for (const bad of ['範圍', '代價', '外野']) expect(by[bad]).toBeUndefined()
-    // a weak throwing arm is no card
-    expect(byTag(fieldingFindings({ posStats, fielders, sb: 9, cs: 1, dp: 0 }))['阻殺']).toBeUndefined()
-  })
-  it('FindingTiles: figure first, a card with a target jumps there, nothing to show draws nothing', () => {
-    const el = document.createElement('div'); el.id = 'workload'; el.scrollIntoView = vi.fn(); document.body.appendChild(el)
-    render(<FindingTiles title="投手群重點" items={[{ tag: '王牌', name: '甲', figure: '50%', unit: '的局數', facts: [{ t: '18.0', b: true }, { t: ' 局' }], to: 'workload' }, { tag: '控球', figure: '5%', facts: [{ t: '全隊 10%' }] }]} />)
-    fireEvent.click(screen.getByRole('button', { name: /王牌：甲 50%的局數/ }))
-    expect(el.scrollIntoView).toHaveBeenCalled()
-    expect(screen.getByRole('group', { name: /控球：5%/ })).toBeInTheDocument()
-    el.remove(); cleanup()
-    const { container } = render(<FindingTiles items={[]} />)
-    expect(container).toBeEmptyDOMElement()
-  })
-})
-
 describe('what sits behind the charts', () => {
   const lines: FieldingLine[] = [
     { gameId: 'G1', player: '甲', pos: 'SS', po: 3, a: 4, e: 2, dp: 0, pb: 0, sb: 0, cs: 0 },
@@ -82,9 +48,10 @@ describe('what sits behind the charts', () => {
     expect(s['3B'].tc).toBe(0)
     expect(s['3B'].fpct).toBeNull()
   })
-  it('gameErrors: both sides and the unearned runs of a game', () => {
+  it('gameErrors: our errors and the unearned runs of a game', () => {
+    // (the other side's errors are 打擊's since 2026-12-04; this list no longer carries them)
     const sm = [game('1', 5, 3, 'W', 2, 1)]
-    expect(gameErrors(sm, new Map([['1', 3]]))[0]).toMatchObject({ us: 2, opp: 1, unearned: 3 })
+    expect(gameErrors(sm, new Map([['1', 3]]))[0]).toEqual({ id: '1', date: '2026-10-01', opponent: '資管', result: 'W', us: 2, unearned: 3 })
   })
   it('paCell and playerGamePAs: hits filled, walks and errors outlined, outs grey', () => {
     const pa = (result: string, extra: Partial<BattingPA> = {}): BattingPA => ({ gameId: 'G1', inning: 1, batter: '甲', pitches: ['B', 'IP'], result, sb: 0, cs: 0, advOnError: 0, outOnBase: 0, run: 0, rbi: 0, ...extra })
@@ -134,28 +101,37 @@ describe('the charts', () => {
     render(<MemoryRouter><AvailabilityCard available={[]} resting={[]} idle={['甲', '乙']} today="2026-12-01" /></MemoryRouter>)
     expect(screen.getByText('可以上場：甲、乙')).toBeInTheDocument()
   })
+  // (2026-12-24, the new layout: the slices are buttons of their own, the figures say 守備率／機會／失誤, and the games stand in a list)
   it('PositionFieldCard: opens on the position with the most errors; a click moves to another; 守備機會 recolours', () => {
     const stats = positionStats([
       { gameId: 'G1', player: '甲', pos: 'SS', po: 3, a: 4, e: 2, dp: 0, pb: 0, sb: 0, cs: 0 },
       { gameId: 'G1', player: '乙', pos: '1B', po: 20, a: 1, e: 1, dp: 0, pb: 0, sb: 0, cs: 0 },
     ])
-    const { container } = render(<PositionFieldCard stats={stats} gameLabel={(id) => `比賽 ${id}`} />)
-    const zone = (text: string) => [...container.querySelectorAll('title')].find((t) => t.textContent === text)!.parentElement!
+    render(<PositionFieldCard stats={stats} gameOf={() => ({ date: '2026-10-04', opponent: '資管' })} />)
+    const slice = (name: string) => screen.getByRole('button', { name })
     expect(screen.getByRole('heading', { name: '游擊' })).toBeInTheDocument()
-    expect(screen.getByText('2 次失誤出在')).toBeInTheDocument()
-    fireEvent.click(zone('一壘：1 次失誤'))
+    expect(slice('游擊：失誤 2，守備機會 9')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '10/4 對 資管：甲 2 次' })).toBeInTheDocument()
+    fireEvent.click(slice('一壘：失誤 1，守備機會 22'))
     expect(screen.getByRole('heading', { name: '一壘' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '守備機會' }))
-    expect(zone('一壘：22 次守備機會')).toBeInTheDocument()
+    expect(slice('一壘：失誤 1，守備機會 22')).toHaveAttribute('aria-pressed', 'true')
+    expect(slice('游擊：失誤 2，守備機會 9')).toHaveAttribute('aria-pressed', 'false')
+    // the figures on the field follow the switch, and the deepest colour with them
+    const paint = (name: string) => slice(name).getAttribute('fill')
+    const deepest = paint('游擊：失誤 2，守備機會 9')
+    expect(paint('一壘：失誤 1，守備機會 22')).not.toBe(deepest)
+    fireEvent.click(screen.getByRole('tab', { name: '守備機會' }))
+    expect(paint('一壘：失誤 1，守備機會 22')).toBe(deepest)
   })
   it('ErrorsByGameCard: our errors a game (no opponent), the unearned runs, a click picks a game and its card opens it', () => {
     const onPick = vi.fn()
-    render(<MemoryRouter><ErrorsByGameCard usName="我隊" onPick={onPick} games={[{ id: 'a', date: '2026-10-04', opponent: '資管', us: 3, opp: 1, unearned: 2, result: 'L' }, { id: 'b', date: '2026-10-18', opponent: '會計', us: 1, opp: 0, unearned: 0, result: 'W' }]} /></MemoryRouter>)
+    render(<MemoryRouter><ErrorsByGameCard onPick={onPick} games={[{ id: 'a', date: '2026-10-04', opponent: '資管', us: 3, unearned: 2, result: 'L' }, { id: 'b', date: '2026-10-18', opponent: '會計', us: 1, unearned: 0, result: 'W' }]} /></MemoryRouter>)
     const a = screen.getByRole('button', { name: /2026-10-04 對 資管：失誤 3，非自責分 2/ })
     expect(screen.queryByText('對手')).toBeNull()
-    expect(screen.getByText('非自責分', { selector: 'span.block' })).toBeInTheDocument()
+    // the red line's figure is its key as well: 2 in all, 1.0 a game
+    expect(screen.getByText('非自責分', { selector: 'span' })).toHaveTextContent('非自責分每場 1.0')
     fireEvent.click(a)
-    fireEvent.click(screen.getByRole('button', { name: '看這場 ›' }))
+    fireEvent.click(screen.getByRole('button', { name: '看這場' }))
     expect(onPick).toHaveBeenCalledWith('a')
   })
   it('PaGridCard: opens on the latest game; a click shows that day\'s plate appearances', () => {
@@ -225,7 +201,8 @@ describe('the pages that hold them', () => {
   })
   it('守備 shows the field with its errors and the errors of each game', () => {
     at('/fielding')
-    expect(screen.getByRole('heading', { name: '球場上的失誤' })).toBeInTheDocument()
+    // (球場上的失誤 is 每個守位 since 2026-12-24)
+    expect(screen.getByRole('heading', { name: '每個守位' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '每場失誤' })).toBeInTheDocument()
   })
   it('球員 shows his plate appearances game by game', () => {

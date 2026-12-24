@@ -1,6 +1,9 @@
 /**
  * 賽前近況 (2026-12-01): what the page works out for a game (data/pregame.ts) and who may open it — 教練、紀錄員、管理者
  * on the sites that keep it closed (the tests run with VITE_TEAM_OPEN_PREGAME=0); 系隊 opens it to everyone.
+ * 2026-12-24: the page has the new art direction (the game as a poster, the meetings on plates, the days a pitcher threw as cells).
+ * What is guarded here is as before; where a test names a part of the page, it names the part as it is now. The page itself is in
+ * pregamePage.test.tsx.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -103,7 +106,8 @@ describe('賽前近況: what the page works out', () => {
     const pts = pregamePoints({ ...r, form: [{ ...yi, trend: 'hot' }, { ...jia, trend: 'cold' }], rest: resting })
     const lines = (tag: string) => pts.find((p) => p.tag === tag)!.lines.map((l) => l.map((x) => x.t).join(''))
     expect(lines('手感')).toEqual(['手感熱：乙', '手感冷：甲'])
-    expect(lines('投手')).toEqual(['休息中：甲（12/08 投 80 球，12/13（日）起可投）', '可以投：丙、丁'])
+    // (「12/8」: a day reads the same as everywhere on the site, not the file's 12-08)
+    expect(lines('投手')).toEqual(['休息中：甲（12/8 投 80 球，12/13（日）起可投）', '可以投：丙、丁'])
     for (const p of pts) for (const l of p.lines) expect(l.map((x) => x.t).join('')).not.toMatch(/；/)
   })
   it('投手可用度: the last 14 days up to the game, the pitches each day and the days to rest', () => {
@@ -121,8 +125,8 @@ describe('賽前近況: what the page works out', () => {
     // (甲 last threw on 11/01; the timeline draws 14 days, the rest table looks back 30)
     useDataStore.setState({ base: { ...ds, games: [G1, G2, G3, { ...NEXT, id: 'G20261121-01', date: '2026-11-21' }] } })
     render(<MemoryRouter><PregamePage /></MemoryRouter>)
-    expect(screen.getByText('近 14 天沒有投手出賽。')).toBeInTheDocument()
-    expect(screen.getByText(/^最近沒出賽、也可以投：/)).toHaveTextContent('最近沒出賽、也可以投：甲')
+    expect(screen.getByText('近 14 天沒有投手出賽')).toBeInTheDocument()
+    expect(screen.getByText((_, e) => e?.tagName === 'P' && /^可以上場：/.test(e.textContent ?? ''))).toHaveTextContent('可以上場：甲')
   })
   it('a new season before its first game: 本季 is still the last one', () => {
     const jan = g('G20270103-01', '2027-01-03', '資管', { status: 'scheduled' })
@@ -173,16 +177,14 @@ describe('賽前近況: who may open it', () => {
     expect(screen.getByRole('link', { name: '賽前近況' })).toBeInTheDocument()
     cleanup()
     render(<MemoryRouter><RequireCoach title="賽前近況"><PregamePage /></RequireCoach></MemoryRouter>)
-    const game = screen.getByRole('region', { name: '這場比賽' })
-    expect(within(game).getByText('vs 資管')).toBeInTheDocument()
-    expect(within(game).getByText('1 勝 1 敗')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: '這場比賽' })).getByRole('heading', { name: 'vs 資管' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: '交手紀錄' })).getByRole('img', { name: '1 勝 1 敗' })).toBeInTheDocument()
     // 我隊 above 對手 (the user's call: the page is about our team first)
-    const ours = screen.getByRole('heading', { level: 2, name: '我隊' }), theirs = screen.getByRole('heading', { level: 2, name: '對手：資管' })
-    expect(ours.compareDocumentPosition(theirs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('table', { name: '我隊近況' }).compareDocumentPosition(theirs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const theirs = screen.getByRole('region', { name: '對手：資管' })
+    for (const ours of [screen.getByRole('table', { name: '我隊近況' }), screen.getByRole('heading', { level: 2, name: /^投手可用度/ })]) expect(ours.compareDocumentPosition(theirs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // their lineup: where each batter hits it, left · centre · right
     const lineup = screen.getByRole('table', { name: '對方打線' })
-    expect(within(lineup).getByLabelText('左 2、中 1、右 0')).toBeInTheDocument()
+    expect(within(lineup).getByRole('button', { name: /^陳.*左 2、中 1、右 0$/ })).toBeInTheDocument()
     // the field follows the batter picked, and goes back to the whole lineup
     expect(screen.getByRole('img', { name: /^對方整條打線的擊球落點：左外野 3、中外野 1/ })).toBeInTheDocument()
     fireEvent.click(within(lineup).getByRole('button', { name: /^陳/ }))
@@ -192,8 +194,10 @@ describe('賽前近況: who may open it', () => {
     expect(screen.queryByRole('list', { name: '陳的每個打席' })).toBeNull()
     // their pitchers: how our plate appearances against each ended
     expect(screen.getByRole('img', { name: '我隊對王：安打 2、保送 0、三振 1、其他 0' })).toBeInTheDocument()
-    // 近 3／5／10 場: the table's heading follows the pick, and this device keeps it
-    fireEvent.click(within(screen.getByRole('group', { name: '近況看幾場' })).getByRole('button', { name: '近 3 場' }))
+    // 近 3／5／10 場: the pick stands, and this device keeps it (its three games here are all there were: the table says 近 3 場 either way)
+    const counts = screen.getByRole('tablist', { name: '近況看幾場' })
+    fireEvent.click(within(counts).getByRole('tab', { name: '近 3 場' }))
+    expect(within(counts).getByRole('tab', { name: '近 3 場' })).toHaveAttribute('aria-selected', 'true')
     expect(within(screen.getByRole('table', { name: '我隊近況' })).getByRole('columnheader', { name: '近 3 場' })).toBeInTheDocument()
     expect(localStorage.getItem('bafin.pregame.recent.v1')).toBe('3')
     // a coach does not write: no 排先發陣容 (that page is the recorders')

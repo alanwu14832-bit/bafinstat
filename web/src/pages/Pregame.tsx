@@ -1,328 +1,57 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ClipboardList, Printer } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { CalendarDays, ClipboardList, Printer } from 'lucide-react'
+import { BarActions, BarButton } from '../components/layout/BarActions'
+import { Cols } from '../components/layout/Cols'
+import { useNavigateWithFilters } from '../components/layout/FilterChips'
 import { PageHeader } from '../components/layout/PageHeader'
-import { Card } from '../components/ui/Card'
-import { Badge } from '../components/ui/Badge'
+import { SectionNav } from '../components/layout/SectionNav'
+import { ArmsCard } from '../components/pregame/ArmsCard'
+import { FormCard } from '../components/pregame/FormCard'
+import { OppFieldCard } from '../components/pregame/OppFieldCard'
+import { OppLineupCard } from '../components/pregame/OppLineupCard'
+import { OppPitchersCard } from '../components/pregame/OppPitchersCard'
+import { PointsCard } from '../components/pregame/PointsCard'
+import { PregameLead, type GameState } from '../components/pregame/PregameLead'
 import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Select } from '../components/ui/Select'
-import { useDataStore } from '../store/data'
+import { isSuspendedGame } from '../data/liveGames'
+import { defaultPregameGame, pitchTimeline, pregameChoices, pregamePoints, pregameReport, RECENT_CHOICES, RECENT_GAMES, todayGame } from '../data/pregame'
+import { resultText, summarizeGame } from '../data/stats'
+import type { Game } from '../data/types'
 import { useAccess } from '../hooks/useAccess'
-import {
-  defaultPregameGame, FIELD_ZONES, pitchTimeline, pregameChoices, pregamePoints, pregameReport, RECENT_CHOICES, RECENT_GAMES, PREGAME_SMALL, SIDE_WORD, todayGame,
-  type FieldCounts, type FieldSide, type FieldZone, type FormRow, type OppBatterScout, type OppPitcherScout, type PregameReport, type TimelineRow,
-} from '../data/pregame'
-import { backOn, md, mdWeek } from '../data/pitchRest'
-import { resultText, type BattingLine } from '../data/stats'
-import { daysBetween, localDate } from '../lib/dates'
-import { f3 } from '../lib/fmt'
+import { useLiveIds } from '../hooks/useLiveGames'
+import { localDate, mdw, monthDay, needsYear, readerDate } from '../lib/dates'
 import { cx } from '../lib/format'
-import { FieldSlices, ZONE_AT, fillOf, inkOf } from '../components/charts/FieldSlices'
 import { emptyLineup, readLineup, writeLineup } from '../record/lineup'
-import type { Game, OppHand } from '../data/types'
-
-const HAND: Record<OppHand, string> = { L: '左投', R: '右投' }
-const when = (iso: string, today: string) => { const n = daysBetween(today, iso); return n === 0 ? '今天' : n === 1 ? '明天' : n === 2 ? '後天' : n > 0 ? `${n} 天後` : `${-n} 天前` }
-/** 「2-7」: hits − at bats */
-const hAb = (l: BattingLine) => `${l.h}-${l.ab}`
-const pct0 = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`)
-const small = <Badge variant="outline" className="shrink-0">樣本小</Badge>
+import { useDataStore } from '../store/data'
 
 /** the count of games 近況 is over, kept on this device */
 const RECENT_KEY = 'bafin.pregame.recent.v1'
 const readRecent = () => { try { return localStorage.getItem(RECENT_KEY) } catch { return null } }
 const writeRecent = (n: number) => { try { localStorage.setItem(RECENT_KEY, String(n)) } catch { /* none */ } }
 
-
-/* ------------------------------------------------------------------ small parts */
-
-function Segmented<T extends number | string>({ label, value, options, onChange }: { label: string; value: T; options: Array<{ value: T; text: string }>; onChange: (v: T) => void }) {
-  return (
-    <div role="group" aria-label={label} className="inline-flex rounded-full bg-surface-2 p-0.5 print:hidden">
-      {options.map((o) => (
-        <button key={String(o.value)} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={cx('tap-44 h-8 px-3 rounded-full text-[13px] tnum cursor-pointer whitespace-nowrap', value === o.value ? 'bg-surface text-ink font-semibold shadow-[var(--shadow-card)]' : 'text-ink-2 hover:text-ink')}>{o.text}</button>
-      ))}
-    </div>
-  )
-}
-const Key = ({ color, ring, children }: { color: string; ring?: boolean; children: ReactNode }) => (
-  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-    <span aria-hidden className={cx('size-2.5 shrink-0', ring ? 'rounded-full' : 'rounded-[3px]')} style={ring ? { background: 'var(--surface)', boxShadow: `inset 0 0 0 2px ${color}` } : { background: color }} />{children}
-  </span>
-)
-function SectionHead({ title, note }: { title: string; note?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 pt-4 md:pt-6">
-      <h2 className="font-display text-[22px] md:text-[26px] text-ink leading-tight">{title}</h2>
-      {note && <span className="text-[13px] text-muted">{note}</span>}
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ the field */
-
-function FieldChart({ field, label }: { field: FieldCounts; label: string }) {
-  return <FieldSlices zones={field.zones} label={label} unit="顆" />
-}
-const leanText = (f: FieldCounts) => {
-  if (!f.bip) return null
-  const side = (['L', 'C', 'R'] as const).reduce((a, b) => (f.sides[b] > f.sides[a] ? b : a), 'L' as FieldSide)
-  return { side, pct: Math.round((f.sides[side] / f.bip) * 100) }
-}
-
-/* ------------------------------------------------------------------ our side */
-
-/** 手感熱 in the hot red, 手感冷 in the cold blue (the 百分位 colours), each with its arrow so it never rests on colour alone */
-const TrendChip = ({ hot }: { hot: boolean }) => {
-  const c = hot ? 'var(--pr-hot)' : 'var(--pr-cold)'
-  return <span className="inline-flex items-center h-5 px-2 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: `color-mix(in srgb, ${c} 14%, var(--surface))`, color: `color-mix(in srgb, ${c} 72%, var(--ink))` }}>{hot ? '▲ 手感熱' : '▼ 手感冷'}</span>
-}
-
-function FormCard({ rows, teamOps, recent, onRecent, games }: { rows: FormRow[]; teamOps: number | null; recent: number; onRecent: (n: number) => void; games: Game[] }) {
-  const top = Math.max(1.6, ...rows.flatMap((r) => [r.recent.ops ?? 0, r.season.ops ?? 0]))
-  const scale = Math.ceil(top / 0.4) * 0.4
-  const at = (v: number | null) => `${(Math.max(0, v ?? 0) / scale) * 100}%`
-  const ticks = Array.from({ length: Math.round(scale / 0.4) + 1 }, (_, i) => i * 0.4)
-  const span = games.length ? `${md(games[0].date)}–${md(games[games.length - 1].date)}` : '—'
-  return (
-    <Card title="我隊近況" flush
-      subtitle={`近 ${recent} 場（${span}）和本季的 OPS；差 0.150 以上標手感熱／冷（近況至少 ${PREGAME_SMALL * 2} 個打席；熱要高於全隊 OPS ${f3(teamOps)}，冷要低於）。對左投／對右投是本季打擊率（打席）。`}
-      action={<Segmented label="近況看幾場" value={recent} onChange={onRecent} options={RECENT_CHOICES.map((n) => ({ value: n, text: `近 ${n} 場` }))} />}>
-      {rows.length ? (
-        <div className="px-5 pb-4">
-          <div className="flex flex-wrap gap-x-4 gap-y-1 pt-3 pb-2 text-[12px] text-ink-2">
-            <Key color="var(--muted)" ring>本季 OPS</Key><Key color="var(--ink)">近 {recent} 場 OPS</Key><Key color="var(--pr-hot)">手感熱</Key><Key color="var(--pr-cold)">手感冷</Key>
-          </div>
-          <div role="table" aria-label="我隊近況" className="tnum text-[14px]">
-            <div role="row" className="grid grid-cols-[64px_minmax(0,1fr)_64px] md:grid-cols-[84px_88px_minmax(0,1fr)_96px_104px_104px] gap-x-3 items-end text-[12px] text-muted pb-1">
-              <span role="columnheader">打者</span>
-              <span role="columnheader" className="hidden md:block">狀態</span>
-              <span role="columnheader" className="relative h-4" aria-label="OPS">{ticks.map((t) => <span key={t} className="absolute -translate-x-1/2 figure" style={{ left: `${(t / scale) * 100}%` }}>{t === 0 ? '0' : t.toFixed(1)}</span>)}</span>
-              <span role="columnheader" className="text-right">近 {recent} 場</span>
-              <span role="columnheader" className="hidden md:block text-right">對左投</span>
-              <span role="columnheader" className="hidden md:block text-right">對右投</span>
-            </div>
-            {rows.map((r) => {
-              const tone = r.trend === 'hot' ? 'var(--pr-hot)' : r.trend === 'cold' ? 'var(--pr-cold)' : 'var(--ink)'
-              // the line joins two numbers: with one missing there is none (it used to start from zero)
-              const both = r.recent.ops !== null && r.season.ops !== null
-              const a = Math.min(r.recent.ops ?? 0, r.season.ops ?? 0), b = Math.max(r.recent.ops ?? 0, r.season.ops ?? 0)
-              return (
-                <div role="row" key={r.name} className="grid grid-cols-[64px_minmax(0,1fr)_64px] md:grid-cols-[84px_88px_minmax(0,1fr)_96px_104px_104px] gap-x-3 items-center border-t border-[var(--border)] min-h-10">
-                  <span role="cell" className="font-medium truncate"><Link to={`/players?player=${encodeURIComponent(r.name)}`} className="text-ink hover:underline underline-offset-2">{r.name}</Link></span>
-                  <span role="cell" className="hidden md:block">{r.trend ? <TrendChip hot={r.trend === 'hot'} /> : <span className="text-muted">—</span>}</span>
-                  <span role="cell" className="relative h-10" aria-label={`本季 ${f3(r.season.ops)}，近 ${recent} 場 ${f3(r.recent.ops)}`}
-                    style={{ backgroundImage: ticks.slice(1, -1).map(() => 'linear-gradient(var(--grid), var(--grid))').join(','), backgroundSize: ticks.slice(1, -1).map(() => '1px 100%').join(','), backgroundPosition: ticks.slice(1, -1).map((t) => `${(t / scale) * 100}% 0`).join(','), backgroundRepeat: 'no-repeat' }}>
-                    {both && <span aria-hidden className="absolute top-1/2 -translate-y-1/2 h-0.5" style={{ left: at(a), width: `calc(${at(b)} - ${at(a)})`, background: r.trend ? tone : 'var(--muted)' }} />}
-                    {r.season.ops !== null && <span aria-hidden className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-surface" style={{ left: at(r.season.ops), boxShadow: 'inset 0 0 0 2px var(--muted)' }} />}
-                    {r.recent.ops !== null && <span aria-hidden className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full" style={{ left: at(r.recent.ops), background: tone, boxShadow: '0 0 0 2px var(--surface)' }} />}
-                  </span>
-                  <span role="cell" className="text-right whitespace-nowrap"><span className="hidden md:inline text-ink-2 mr-1.5">{hAb(r.recent)}</span><b className="figure text-[15px]">{f3(r.recent.ops)}</b>{r.trend && <span className="md:hidden ml-0.5" style={{ color: tone }}>{r.trend === 'hot' ? '▲' : '▼'}</span>}</span>
-                  <span role="cell" className="hidden md:block text-right">{r.vsL.pa ? <>{f3(r.vsL.avg)} <span className="text-muted">({r.vsL.pa})</span></> : '—'}</span>
-                  <span role="cell" className="hidden md:block text-right">{r.vsR.pa ? <>{f3(r.vsR.avg)} <span className="text-muted">({r.vsR.pa})</span></> : '—'}</span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      ) : <p className="px-5 py-4 text-[13px] text-muted">這場之前還沒有比賽紀錄。</p>}
-    </Card>
-  )
-}
-
-function TimelineCard({ rows, idle, date, today }: { rows: TimelineRow[]; idle: string[]; date: string; /** no game: the last column is today */ today: boolean }) {
-  const dates = rows[0]?.cells.map((c) => c.date) ?? []
-  return (
-    <Card title="投手可用度" subtitle={`近 14 天每天的球數和建議休息日，最右邊是${today ? '今天' : '比賽日'}（${mdWeek(date)}）。${today ? '' : '只算這場之前的出賽。'}`}
-      action={<Link to="/pitching/rest" className="text-[13px] text-accent-text hover:underline underline-offset-2 print:hidden">投手休息表</Link>}>
-      <div className="flex flex-col gap-3">
-        {rows.length ? (
-          <div className="figure grid gap-y-2 gap-x-[3px] items-center text-[12px] grid-cols-[60px_repeat(7,minmax(0,1fr))_auto] sm:grid-cols-[72px_repeat(14,minmax(0,1fr))_auto]">
-            <span />
-            {dates.map((d, i) => {
-              const last = i === dates.length - 1
-              // a date every few days (on a phone only the first of its seven), the game's day as 比賽
-              const show = last || i === 7 || (i % 3 === 0 && i < dates.length - 2)
-              return <span key={d} className={cx('text-center text-[11px] text-muted whitespace-nowrap', i < 7 && 'hidden sm:block', !last && i !== 7 && 'max-sm:invisible', last && 'text-accent-text font-bold')}>{show ? (last ? (today ? '今天' : '比賽') : md(d)) : ''}</span>
-            })}
-            <span />
-            {rows.map((r) => (
-              <TimelineLine key={r.name} r={r} />
-            ))}
-          </div>
-        ) : <p className="text-[13px] text-muted">近 14 天沒有投手出賽。</p>}
-        {idle.length > 0 && <p className="text-[13px] text-ink-2">最近沒出賽、也可以投：{idle.join('、')}</p>}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
-          <span className="inline-flex items-center gap-1.5"><span className="figure inline-flex items-center justify-center w-6 h-4 rounded-[4px] bg-ink text-bg text-[10px] font-bold">86</span>當天球數</span>
-          <Key color="color-mix(in srgb, var(--warning) 28%, var(--surface))">建議休息日</Key>
-        </div>
-      </div>
-    </Card>
-  )
-}
-function TimelineLine({ r }: { r: TimelineRow }) {
-  const last = r.cells.length - 1
-  return (
-    <>
-      <span className="text-[14px] font-medium font-sans text-ink truncate">{r.name}</span>
-      {r.cells.map((c, i) => (
-        <span key={c.date} title={`${md(c.date)}${c.pitches !== undefined ? ` 投 ${c.pitches} 球` : c.rest ? ' 建議休息' : ''}`}
-          className={cx('h-7 rounded-[5px] flex items-center justify-center font-bold text-[11px]', i < 7 && 'hidden sm:flex', c.pitches !== undefined ? 'bg-ink text-bg' : !c.rest && 'bg-surface-2')}
-          style={c.pitches === undefined && c.rest ? { background: 'color-mix(in srgb, var(--warning) 28%, var(--surface))' } : i === last ? { boxShadow: `inset 0 0 0 2px ${r.available ? 'var(--good)' : 'var(--warning-text)'}` } : undefined}>
-          {c.pitches ?? ''}
-        </span>
-      ))}
-      <span className="justify-self-end pl-2">{r.available ? <Badge variant="good">✓ 可以投</Badge> : <Badge variant="warning">{backOn({ earliest: r.earliest } as never).replace('起可投', ' 起')}</Badge>}</span>
-    </>
-  )
-}
-
-/* ------------------------------------------------------------------ their side */
-
-function SideChips({ f, max }: { f: FieldCounts; max: number }) {
-  return (
-    <span className="inline-flex gap-[3px]" aria-label={`左 ${f.sides.L}、中 ${f.sides.C}、右 ${f.sides.R}`}>
-      {(['L', 'C', 'R'] as const).map((s) => (
-        <span key={s} aria-hidden className="figure inline-flex items-center justify-center w-8 h-6 rounded-[6px] text-[13px] font-semibold" style={{ background: fillOf(f.sides[s], max), color: f.sides[s] ? inkOf(f.sides[s], max) : 'var(--muted)' }}>{f.sides[s] || '·'}</span>
-      ))}
-    </span>
-  )
-}
-
-function LineupCard({ list, pick, onPick }: { list: OppBatterScout[]; pick: string | null; onPick: (name: string | null) => void }) {
-  const max = Math.max(0, ...list.flatMap((b) => [b.field.sides.L, b.field.sides.C, b.field.sides.R]))
-  return (
-    <Card title="對方打線" flush subtitle="上次的棒次、對我隊投手的成績和擊球方向（左・中・右，顏色越深越多）">
-      {list.length ? (
-        <div className="overflow-x-auto">
-          <table aria-label="對方打線" className="w-full text-[14px] tnum">
-            <thead><tr className="text-muted text-[12px]">
-              <th scope="col" className="font-normal text-left pl-5 pr-2 py-2 w-10">棒</th>
-              <th scope="col" className="font-normal text-left px-2 py-2">打者</th>
-              <th scope="col" className="font-normal text-right px-2 py-2">安打-打數</th>
-              <th scope="col" className="font-normal text-right px-2 py-2">打擊率</th>
-              <th scope="col" className="font-normal text-right px-2 py-2 hidden sm:table-cell">長打</th>
-              <th scope="col" className="font-normal text-right px-2 py-2 hidden sm:table-cell">三振</th>
-              <th scope="col" className="font-normal text-right px-2 py-2 hidden sm:table-cell">保送</th>
-              <th scope="col" className="font-normal text-center pl-2 pr-5 py-2">左・中・右</th>
-            </tr></thead>
-            <tbody>
-              {list.map((b) => {
-                const on = pick === b.name
-                return (
-                  <tr key={b.name} className={cx('border-t border-[var(--border)]', on && 'bg-accent-soft')}>
-                    <td className="pl-5 pr-2 py-1.5 text-muted">{b.lastOrder ?? '—'}</td>
-                    <th scope="row" className="px-2 py-1.5 text-left font-medium">
-                      <button type="button" aria-pressed={on} onClick={() => onPick(on ? null : b.name)} className="tap-44 inline-flex items-center gap-1.5 min-h-8 text-ink hover:underline underline-offset-2 cursor-pointer whitespace-nowrap">{b.name}{b.small && small}</button>
-                    </th>
-                    <td className="px-2 py-1.5 text-right">{hAb(b.line)}</td>
-                    <td className={cx('px-2 py-1.5 text-right', (b.line.avg ?? 0) >= 0.4 && !b.small && 'font-bold')}>{f3(b.line.avg)}</td>
-                    <td className="px-2 py-1.5 text-right hidden sm:table-cell">{b.line.xbh}</td>
-                    <td className="px-2 py-1.5 text-right hidden sm:table-cell">{b.line.so}</td>
-                    <td className="px-2 py-1.5 text-right hidden sm:table-cell">{b.line.bb + b.line.hbp}</td>
-                    <td className="pl-2 pr-5 py-1.5 text-center whitespace-nowrap"><SideChips f={b.field} max={max} /></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : <p className="px-5 py-4 text-[13px] text-muted">還沒有對方打者的紀錄</p>}
-    </Card>
-  )
-}
-
-function FieldCard({ report, pick, onPick }: { report: PregameReport; pick: string | null; onPick: (name: string | null) => void }) {
-  const b = pick ? report.oppBatters.find((x) => x.name === pick) : undefined
-  const f = b ? b.field : report.oppField
-  const lean = leanText(f)
-  return (
-    <Card title="守備參考" subtitle="對方的球打到哪裡，顏色越深越多"
-      action={b ? <Button variant="ghost" size="sm" onClick={() => onPick(null)} className="print:hidden">看整條打線</Button> : undefined}>
-      <div className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[17px] font-semibold text-ink">{b ? <>{b.lastOrder && !b.unnamed ? <span className="figure text-muted mr-1.5">{b.lastOrder} 棒</span> : null}{b.name}</> : '整條打線'}</span>
-          <span className="text-[13px] text-muted tnum">{f.bip} 顆場內球</span>
-        </div>
-        <div className="w-full max-w-[34rem] mx-auto"><FieldChart field={f} label={b ? `${b.name}的擊球落點` : '對方整條打線的擊球落點'} /></div>
-        {lean && f.bip >= 3 ? (
-          <p className="m-0 rounded-[var(--radius-sm)] bg-accent-soft px-3.5 py-2.5 text-[14px] leading-relaxed text-ink">
-            <b>{SIDE_WORD[lean.side]} {lean.pct}%</b>
-            {(() => { const z = FIELD_ZONES.reduce((a, c) => (f.zones[c] > f.zones[a] ? c : a), 'LF' as FieldZone); return f.zones[z] ? `・${ZONE_AT[z].name}最多（${f.zones[z]} 顆）` : '' })()}
-          </p>
-        ) : <p className="m-0 text-[13px] text-muted">{f.bip ? '球數太少，看不出方向。' : '沒有記到落點。'}</p>}
-        {b && (
-          <>
-            <div className="grid grid-cols-3 gap-2 text-center tnum">
-              <div className="rounded-[10px] bg-surface-2 py-2"><div className="figure text-[20px] font-bold">{b.line.paPitched ? `${b.line.firstPitchSwing}/${b.line.paPitched}` : '—'}</div><div className="text-[12px] text-muted">首球就揮</div></div>
-              <div className="rounded-[10px] bg-surface-2 py-2"><div className="figure text-[20px] font-bold">{b.line.pPerPA === null ? '—' : b.line.pPerPA.toFixed(1)}</div><div className="text-[12px] text-muted">每打席球數</div></div>
-              <div className="rounded-[10px] bg-surface-2 py-2"><div className="figure text-[20px] font-bold">{b.line.so}</div><div className="text-[12px] text-muted">三振</div></div>
-            </div>
-            <ul aria-label={`${b.name}的每個打席`} className="flex flex-col gap-1.5">
-              {[...new Set(b.pas.map((p) => p.gameId))].map((gid) => {
-                const pas = b.pas.filter((p) => p.gameId === gid)
-                return (
-                  <li key={gid} className="flex items-start gap-2">
-                    <span className="figure text-[12px] text-muted w-10 shrink-0 pt-1.5">{md(pas[0].date)}</span>
-                    <span className="flex flex-wrap gap-1.5">{pas.map((p, i) => <span key={i} className={cx('inline-flex items-center h-7 px-2 rounded-[8px] text-[13px] whitespace-nowrap', p.hit ? 'bg-accent-soft text-accent-text font-medium' : 'bg-surface-2 text-ink-2')}>{p.where ? `${p.where}・` : ''}{p.result}</span>)}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          </>
-        )}
-      </div>
-    </Card>
-  )
-}
-
-const MIX: Array<{ key: keyof OppPitcherScout['mix']; label: string; color: string }> = [
-  { key: 'h', label: '安打', color: 'var(--accent)' }, { key: 'bb', label: '保送', color: 'var(--series-7)' }, { key: 'so', label: '三振', color: 'var(--series-5)' }, { key: 'other', label: '其他', color: 'var(--axis)' },
-]
-function PitcherBlock({ p }: { p: OppPitcherScout }) {
-  const total = MIX.reduce((a, m) => a + p.mix[m.key], 0)
-  return (
-    <div className="flex flex-col gap-2 min-w-0">
-      <div className="flex items-baseline gap-2 flex-wrap">
-        <span className="text-[16px] font-semibold text-ink">{p.name}</span>
-        {p.hand && <Badge>{HAND[p.hand]}</Badge>}
-        {p.small && small}
-        <span className="text-[13px] text-muted tnum">{p.games} 場・我隊 {p.line.pa} 個打席</span>
-        <span className="figure ml-auto text-[22px] font-bold text-ink">{f3(p.line.avg)}</span>
-      </div>
-      {total > 0 && (
-        <div role="img" aria-label={`我隊對${p.name}：${MIX.map((m) => `${m.label} ${p.mix[m.key]}`).join('、')}`} className="flex gap-[2px] h-5">
-          {MIX.filter((m) => p.mix[m.key] > 0).map((m, i, arr) => <span key={m.key} style={{ flex: p.mix[m.key], background: m.color }} className={cx(i === 0 && 'rounded-l-[4px]', i === arr.length - 1 && 'rounded-r-[4px]')} />)}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-2 tnum">{MIX.map((m) => <Key key={m.key} color={m.color}>{m.label} {p.mix[m.key]}</Key>)}</div>
-      <div className="flex flex-wrap gap-x-4 text-[13px] text-ink-2 tnum">
-        <span>好球率 <b className="figure text-[15px] text-ink">{pct0(p.strikePct)}</b></span>
-        <span>首球好球 <b className="figure text-[15px] text-ink">{pct0(p.firstStrikePct)}</b></span>
-        <span>每打席 <b className="figure text-[15px] text-ink">{p.pPerPA === null ? '—' : p.pPerPA.toFixed(1)}</b> 球</span>
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ the page */
+const FORM = { id: 'pre-form', label: '我隊' }, ARMS = { id: 'pre-arms', label: '投手' }
+/** on paper one card under the other, each on one sheet where it fits (a grid's rows do not grow when a table is broken over two) */
+const PAPER = 'print:block! print:[&>*+*]:mt-[var(--page-gap)]'
 
 /**
- * 賽前近況 (/pregame; 2026-12-01, laid out again the same day: the canvas's A＋C, our side first): the game and our
- * record against them with runs by inning, 賽前重點 in sentences, then our batters (OPS lately against the season, vs
- * 左投／右投) and our pitchers' last 14 days, then the opponent: their lineup with where each batter hits the ball, a
- * field that follows the batter picked, and their pitchers (how our plate appearances ended, strike rates).
- * data/pregame.ts works it out; 系隊 opens it to everyone (teamDefaults.openPregame), the other sites keep it for 教練以上.
+ * 賽前近況 (/pregame; 2026-12-01, in the art direction since 2026-12-24): one game, by default the next on the schedule, as a coach reads
+ * it the evening before — its day and what the meetings brought (never met: our last five games), 賽前重點, our batters lately against
+ * their season, which arms are back, then the other side: their batting order and where each of them hits the ball, and their pitchers.
+ * data/pregame.ts works it out, from the games before that one only; 系隊 opens it to everyone (teamDefaults.openPregame), the other
+ * sites keep it for 教練以上. It is printed as well: components/pregame/* and index.css's print rules.
  */
 export function PregamePage() {
   const base = useDataStore((s) => s.base)
   const regs = useDataStore((s) => s.registrations)
   const today = localDate()
   const [params, setParams] = useSearchParams()
-  const navigate = useNavigate()
+  const navigate = useNavigate(), goTo = useNavigateWithFilters()
   const { level } = useAccess()
+  const live = useLiveIds()
   const choices = useMemo(() => pregameChoices(base), [base])
   // nothing on the schedule: today's stand-in, not the last game as it stood before it (2026-12-22)
   const fallback = useMemo(() => defaultPregameGame(base, today) ?? (choices.length ? todayGame(today) : undefined), [base, today, choices])
@@ -330,109 +59,66 @@ export function PregamePage() {
   const game: Game | undefined = choices.find((g) => g.id === picked) ?? fallback
   const [recent, setRecent] = useState<number>(() => { const n = Number(readRecent()); return (RECENT_CHOICES as readonly number[]).includes(n) ? n : RECENT_GAMES })
   const [batter, setBatter] = useState<{ game: string; name: string | null }>({ game: '', name: null })
-  const report = useMemo(() => (game ? pregameReport(base, game, recent, regs) : null), [base, game, recent, regs])
+  const report = useMemo(() => (game ? pregameReport(base, game, recent, regs, live) : null), [base, game, recent, regs, live])
   const points = useMemo(() => (report ? pregamePoints(report) : []), [report])
   const timeline = useMemo(() => (report ? pitchTimeline(report.rest, report.game.date) : []), [report])
   // everyone else who may pitch: those whose last outing is older than the 14 days drawn (the rest table looks back 30),
   // then those with none at all — on the card either way
   const rested = useMemo(() => (report ? [...report.rest.available.map((r) => r.name).filter((n) => !timeline.some((r) => r.name === n)), ...report.rest.idle] : []), [report, timeline])
 
-  if (!game || !report) {
-    return (
-      <>
-        <PageHeader title="賽前近況" description="下一場比賽的我隊狀況、投手可用度和對手資料。" />
-        <Card><EmptyState icon={<ClipboardList />} title="還沒有排定的比賽" description="到「比賽 → 賽程」新增下一場" /></Card>
-      </>
-    )
-  }
+  if (!game || !report) return (
+    <>
+      <PageHeader title="賽前近況" />
+      <Card><EmptyState icon={<ClipboardList />} title="還沒有排定的比賽" action={<Button icon={<CalendarDays />} to="/games?view=schedule">看賽程</Button>} /></Card>
+    </>
+  )
   const pick = (id: string) => { setPicked(id); setParams((p) => { if (id) p.set('game', id); else p.delete('game'); return p }, { replace: true }) }
   const pickRecent = (n: number) => { setRecent(n); writeRecent(n) }
   const chosen = batter.game === game.id ? batter.name : null
   const pickBatter = (name: string | null) => setBatter({ game: game.id, name })
   const scheduled = game.status === 'scheduled', standIn = !game.id
+  const state: GameState = standIn ? 'none' : live.has(game.id) ? (isSuspendedGame(game.id) ? 'held' : 'live') : !scheduled ? 'played' : game.date < today ? 'late' : game.id === fallback?.id ? 'next' : 'later'
   const toLineup = () => { const l = readLineup() ?? emptyLineup(); writeLineup({ ...l, gameId: game.id, regKey: '', updatedAt: new Date().toISOString() }); navigate('/lineup') }
-  const { meetings: m } = report
-  // the opponent half and the header's two parts about them: only once there is a game against them to tell of
-  const met = m.games.length > 0
-  const options = [...(fallback && !fallback.id ? [{ value: '', label: '今天的狀況' }] : []), ...choices.map((g) => ({ value: g.id, label: `${mdWeek(g.date)}vs ${g.opponent}・${g.tournament}${g.status === 'scheduled' ? '' : '・已打完'}` }))]
-  const maxRuns = Math.max(1, ...report.byInning.flatMap((x) => [x.us, x.opp]))
+  // the opponent's half: only once there is a game against them to tell of
+  const meetings = report.meetings.games.length, few = report.oppPitchers.length <= 2
+  const options = [...(fallback && !fallback.id ? [{ value: '', label: '今天的狀況' }] : []), ...choices.map((g) => ({ value: g.id, label: `${needsYear(g.date) ? readerDate(g.date) : mdw(g.date)}vs ${g.opponent}・${g.tournament}${g.status === 'scheduled' ? '' : `・${live.has(g.id) ? resultText('live', g.id) : '已打完'}`}` }))]
+  // few arms threw lately: their chart comes before our batters, beside 賽前重點 where there is room (never a strip across the page)
+  const short = points.length > 0 && points.length <= 2 && timeline.length <= 4
+  const form = <FormCard key="form" id={FORM.id} className={cx(short && '@4xl:col-span-2')} report={report} recent={recent} onRecent={pickRecent} />
+  const arms = <ArmsCard key="arms" id={ARMS.id} rows={timeline} idle={rested} today={standIn} />
 
   return (
     <>
-      <PageHeader title="賽前近況" description={`只算${standIn ? '' : '這場之前'}打完的比賽${met ? `；交手不到 ${PREGAME_SMALL} 個打席的會標「樣本小」` : ''}。`}
-        actions={<div className="flex flex-wrap items-center gap-2 print:hidden">
-          <Select aria-label="哪一場" value={game.id} onChange={(e) => pick(e.target.value)} options={options} className="w-[300px] max-w-full" />
-          {scheduled && !standIn && level >= 2 && <Button variant="outline" size="sm" onClick={toLineup}>排先發陣容</Button>}
-          <Button variant="ghost" size="sm" icon={<Printer />} onClick={() => window.print()}>列印</Button>
-        </div>} />
-
-      {/* the game, the record against them, runs by inning */}
-      <section aria-label={standIn ? '今天的狀況' : '這場比賽'} className={cx('bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] grid grid-cols-1', met && 'lg:grid-cols-[1.1fr_0.9fr_1.2fr]')}>
-        <div className="px-6 py-5 flex flex-col gap-1">
-          <span className="text-[13px] font-semibold text-accent-text">{standIn ? '下一場還沒排定' : scheduled ? `下一場・${when(game.date, today)}` : '已打完的比賽（看當時的賽前資料）'}</span>
-          <span className="font-display text-[32px] leading-tight text-ink">{standIn ? '今天的狀況' : `vs ${game.opponent}`}</span>
-          <span className="text-[14px] text-ink-2 tnum">{standIn ? mdWeek(game.date) : [`${mdWeek(game.date)}${game.time ? ` ${game.time}` : ''}`, game.tournament, game.homeAway === '主' ? '主場' : '客場', game.venue, !met && '還沒交手過'].filter(Boolean).join('・')}</span>
-        </div>
-        {met && (<>
-        <div className="px-6 py-5 border-t lg:border-t-0 lg:border-l border-[var(--border)] flex flex-col gap-2">
-          <span className="text-[13px] text-muted">交手紀錄</span>
-          <span className="figure text-[34px] font-bold leading-none text-ink">{m.w} 勝 {m.l} 敗{m.t ? ` ${m.t} 和` : ''}</span>
-          <ul className="flex flex-col gap-1">
-            {m.games.slice(0, 3).map((s) => (
-              <li key={s.game.id} className="flex items-center gap-2 text-[13px] tnum">
-                <Badge variant={s.result === 'W' ? 'good' : s.result === 'L' ? 'critical' : 'neutral'}>{resultText(s.result)}</Badge>
-                <Link to={`/games?game=${encodeURIComponent(s.game.id)}`} className="figure text-[15px] font-semibold text-ink hover:underline underline-offset-2">{s.runsUs} : {s.runsOpp}</Link>
-                <span className="text-muted">{md(s.game.date)}・{s.game.tournament}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="px-6 py-5 border-t lg:border-t-0 lg:border-l border-[var(--border)] flex flex-col gap-2 min-w-0">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-[13px] text-muted">交手的逐局得失分</span>
-            <span className="flex gap-3 text-[12px] text-ink-2"><Key color="var(--accent)">我隊得分</Key><Key color="var(--series-2)">對方得分</Key></span>
-          </div>
-          {report.byInning.length ? (
-            <div role="img" aria-label={`逐局得失分：${report.byInning.map((x) => `第 ${x.inning} 局 我隊 ${x.us} 對方 ${x.opp}`).join('，')}`}
-              className="grid items-center gap-x-1.5" style={{ gridTemplateColumns: `repeat(${report.byInning.length}, minmax(0, 1fr))` }}>
-              {report.byInning.map((x) => <div key={`u${x.inning}`} className="h-10 flex flex-col justify-end items-center gap-0.5">{x.us > 0 && <><span className="figure text-[11px] font-semibold">{x.us}</span><span className="w-full rounded-t-[4px] bg-accent" style={{ height: `${(x.us / maxRuns) * 28}px` }} /></>}</div>)}
-              <div className="figure col-span-full grid gap-x-1.5 text-center text-[11px] text-muted py-0.5 border-y border-[var(--axis)]" style={{ gridTemplateColumns: `repeat(${report.byInning.length}, minmax(0, 1fr))` }}>{report.byInning.map((x) => <span key={x.inning}>{x.inning}</span>)}</div>
-              {report.byInning.map((x) => <div key={`o${x.inning}`} className="h-10 flex flex-col items-center gap-0.5">{x.opp > 0 && <><span className="w-full rounded-b-[4px]" style={{ height: `${(x.opp / maxRuns) * 28}px`, background: 'var(--series-2)' }} /><span className="figure text-[11px] font-semibold">{x.opp}</span></>}</div>)}
-            </div>
-          ) : <span className="text-[13px] text-muted">沒有逐局比分</span>}
-        </div>
-        </>)}
-      </section>
-
-      {points.length > 0 && (
-        <Card title="賽前重點" subtitle="依下面的數字自動產生">
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-3">
-            {points.map((p) => (
-              <li key={p.tag} className="flex gap-3 items-start">
-                <Badge variant="accent" className="mt-0.5 shrink-0">{p.tag}</Badge>
-                <p className="m-0 text-[15px] leading-relaxed text-ink flex flex-col gap-0.5">{p.lines.map((line, k) => <span key={k}>{line.map((x, i) => (x.b ? <b key={i}>{x.t}</b> : <span key={i}>{x.t}</span>))}</span>)}</p>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      <SectionHead title="我隊" note={`近 ${recent} 場與本季`} />
-      <FormCard rows={report.form} teamOps={report.teamOps} recent={recent} onRecent={pickRecent} games={report.recentGames} />
-      <TimelineCard rows={timeline} idle={rested} date={game.date} today={standIn} />
-
-      {met && (<>
-      <SectionHead title={`對手：${game.opponent}`} note={`${m.games.length} 場交手的紀錄`} />
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] gap-4 md:gap-6 items-start">
-        <LineupCard list={report.oppBatters} pick={chosen} onPick={pickBatter} />
-        <div className="order-first lg:order-none"><FieldCard report={report} pick={chosen} onPick={pickBatter} /></div>
+      <PregameLead report={report} state={state} result={state === 'played' ? summarizeGame(base, game, live) : undefined}
+        onLineup={(state === 'next' || state === 'later') && level >= 2 ? toLineup : undefined}
+        onEarlier={() => goTo('/games', { opponent: [game.opponent], from: '' /* every season: the board counts them all */ }, { keep: { view: 'results' } })} />
+      <SectionNav items={[{ id: 'pre-points', label: '重點' }, ...(short ? [ARMS, FORM] : [FORM, ARMS]), { id: 'pre-them', label: '對手' }]} />
+      <div className="scope-line flex items-center gap-x-4 gap-y-2 flex-wrap text-[14px] text-muted" aria-label="資料範圍">
+        <Select aria-label="哪一場" value={game.id} onChange={(e) => pick(e.target.value)} options={options} className="w-full sm:w-[400px] max-w-full print:hidden" />
+        {report.counted.games > 0 && <span>{[!standIn && '這場之前', `${report.seasonWord} ${report.counted.games} 場`, report.counted.last && `資料截至 ${monthDay(report.counted.last)}`].filter(Boolean).join('・')}</span>}
       </div>
-      <Card title="對方投手" subtitle="我隊對他的打擊率、打席怎麼結束（安打、保送含觸身、三振、其他）、他的好球率、首球好球率、每打席球數">
-        {report.oppPitchers.length ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">{report.oppPitchers.map((p) => <PitcherBlock key={p.name} p={p} />)}</div>
-        ) : <p className="text-[13px] text-muted">還沒有對方投手的紀錄</p>}
-      </Card>
-      </>)}
+      <BarActions><BarButton icon={<Printer />} label="列印" onClick={() => window.print()} /></BarActions>
+
+      <Cols className={cx(PAPER, short && '@4xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]')}>
+        <PointsCard id="pre-points" points={points} />
+        {short ? [arms, form] : [form, arms]}
+      </Cols>
+
+      {meetings > 0 && (
+        <section id="pre-them" aria-label={`對手：${game.opponent}`} className="scroll-mt-28 min-w-0 flex flex-col gap-[var(--page-gap)] print:break-before-page">
+          <div className="flex items-baseline justify-between gap-x-4 px-[var(--card-x)] pt-4 @2xl:pt-5">
+            <h2 className="card-title text-ink min-w-0 [overflow-wrap:anywhere]">{game.opponent}</h2>
+            <span className="shrink-0 text-[14px] text-ink-2">{meetings} 場交手的紀錄</span>
+          </div>
+          {/* the field beside the batters it is picked in; where only two cards of a phone's width fit (an iPad upright, paper: the
+              other team is one sheet), beside the pitchers, unless they are many: then one under the other */}
+          <Cols className={cx('@4xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]', few ? '@2xl:grid-cols-2 print:grid-cols-2!' : PAPER)}>
+            <OppLineupCard list={report.oppBatters} pick={chosen} onPick={pickBatter} className={cx(few && '@2xl:col-span-2 @4xl:col-span-1 print:col-span-2!')} />
+            <OppFieldCard report={report} pick={chosen} onPick={pickBatter} />
+            <OppPitchersCard list={report.oppPitchers} className={cx('@4xl:col-span-2', few && 'print:col-span-1!')} />
+          </Cols>
+        </section>
+      )}
     </>
   )
 }

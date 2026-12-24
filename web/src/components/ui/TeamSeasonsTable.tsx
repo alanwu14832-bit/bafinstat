@@ -49,9 +49,9 @@ export function TeamSeasonsTable({ title, subtitle, rows, total, onPick, action,
       avg: total ? f3(total.avg) : '', ops: total ? f3(total.ops) : '', era: total ? f2(total.era) : '',
     } as Partial<Record<keyof TeamSeasonRow & string, ReactNode>>
   }, [rows, total])
-  const csv = <Button size="sm" variant="ghost" icon={<Download />} title="把逐季戰績下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`${title}.csv`, cols, rows, csvMeta)}>CSV</Button>
+  const csv = <Button size="sm" variant="ghost" className="print:hidden" icon={<Download />} title="把逐季戰績下載成 CSV，可用 Excel 開" onClick={() => downloadCsv(`${title}.csv`, cols, rows, csvMeta)}>CSV</Button>
   return (
-    <Card title={title} subtitle={subtitle} flush action={<span className="flex items-center gap-2 flex-wrap justify-end">{view.toggle}{csv}{action}</span>}>
+    <Card title={title} subtitle={subtitle} flush className="print:break-inside-avoid" action={<span className="flex items-center gap-2 flex-wrap justify-end">{view.toggle}{csv}{action}</span>}>
       <DataTable columns={shown} tight={view.compact} rows={[...rows].reverse()} rowKey={(r) => String(r.season)} onRowClick={onPick} footer={footer} dense emptyTitle="沒有比賽" />
     </Card>
   )

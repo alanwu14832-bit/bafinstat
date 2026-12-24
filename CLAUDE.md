@@ -186,7 +186,7 @@ A database change needs a migration in both repos, and the user must run it in b
   once the user had seen it): every stats page opens with its numbers and charts that each carry a reference line. **The site shows data,
   not prose** (the user, same day: 「網站只要呈現數據，不需要有太多敘述」): the head of each page is `components/ui/FindingTiles` — cards
   with the figure first, a name, a small ruler against the team's own number and one line of facts, written by `data/findings.ts`
-  (`fieldingFindings`; since 2026-12-24 only 守備 opens with them; a card
+  (both gone since 2026-12-24: the pages' openings say it; a card
   only when the sample and the gap carry it) — and a card with `to`
   **Only good news** on those cards and in 總覽's 本季看點 (the user, 2026-12-03: 「重點摘要的部分不要放不好的數據」): the best at
   something, a strength, a lead over the opponents (打擊 火力／選球 fewest K／左右投 the hand they hit better／紀律; 投球 王牌／三振／控球;
@@ -685,12 +685,13 @@ A database change needs a migration in both repos, and the user must run it in b
 - 美術更新 A＋B (2026-12-24, the user's pick 「A 和 B 一起做」 of the art-direction proposal; all three sites; the look stays each site's own —
   serif titles, Barlow figures, white cards, stitches, team colours): 即時比分 and 大螢幕 (A), 總覽／打擊／投球／比賽／球員 (B). **C, the
   紀錄格 (scorebook diamonds, 整季紀錄紙, 重播得分), is not built: a recorder has to confirm the marks first.** 守備, 賽前近況, 紀錄簿 and
-  相簿 follow the same rules later. Where an older entry above describes the board or the cards of those pages, this one stands.
+  相簿 follow the same rules since the same day (the user: 「改剩下四頁」). Where an older entry above describes the board or the cards of
+  these nine pages, this one stands.
   字級 — nine sizes and no others on the pages of `components/layout/nine.ts` (12 14 17 20 28 40 60 88 136; 12 is the floor, for codes):
   `scripts/nine-sizes.ts` (a build step in vite.config.ts) turns every px `font-size` into `var(--nine-…)`, given a value only under
   `[data-nine]` (AppShell), so `text-[13px]` is 14 px there and 13 px elsewhere. Adding a page to that list is the first step of giving
   it the look. Under `.nine-page` every direct child is as wide as the cards; `.lead`, `.section-row` and `[data-bleed]` run edge to edge.
-  One largest figure a page: 總覽 the record, 打擊 the average, 投球 the ERA, 球員 his OPS.
+  One largest figure a page: 總覽 the record, 打擊 the average, 投球 the ERA, 守備 the 守備率, 球員 his OPS, 賽前近況 and 相簿 a day, 紀錄簿 a record.
   顏色 — `--ours` (amber: 我隊, a hit, above the team's average), `--ours-pale` (below it), `--theirs` (grey: the opponent), a dashed line =
   全隊平均; `teamDefaults.ours / oursInk`, tokens.css. On a board (`--board*`): lit = just scored / at bat / this half, white = both
   scores, grey = the side that lost, red = the out lamps and LIVE. A colour that says nothing is not used; a loss gets no plaque.
@@ -722,6 +723,22 @@ A database change needs a migration in both repos, and the user must run it in b
   back on 投球), 全隊第一 (`data/playerPlaces`, `PlayerPlacesCard`: good news only, the 看點's rules), 數據 as one card (`PlayerNumbersCard`),
   落點 beside 隊內百分位 (one line while the sample is small; bars and radar rank by the same ruler), 走勢, 每一場的每一個打席, the splits, and for
   a player who bats and pitches a dark block of his other half that opens that tab (`OtherHalf`).
+  守備 = 我隊守備率 beside the nine on the field (`FieldingLead`: at each position who stood there the most innings, `data/fieldingView.mostAt`),
+  每個守位 (`PositionFieldCard`: a slice a position by its errors or its chances; the one picked tells who stood there and its games with an
+  error), 守備成績 with 球隊合計 (推定 said once where every row has it), 每場失誤 (`ErrorsByGameCard`, no recharts; the red line of 非自責分 is the
+  user's own wish), 捕手 (`CatchersCard`; beside 每場失誤 only from four catchers on, `BESIDE`), 領先者. `FindingTiles` and the cards of
+  `data/findings` are gone: the openings say what they said (only `INSIGHT_PA` is left there).
+  賽前近況 (`components/pregame/*`) = the day of the game, large, and the meetings as one line score on plates (`MeetingsBoard`; never met: our
+  last five games on `SeasonBoard`), 賽前重點 as rows, 我隊近況 (who batted fewer than five times behind 「其他 N 人」, nine shown at least; on
+  paper everybody), 投手可用度 (14 days, on a phone under each name; few arms: beside 賽前重點, `short` in pages/Pregame), then the other side
+  in greys (`tone="theirs"`): 對方打線 (a row picks whose balls 守備參考 shows: `FigureTable pressed`), 守備參考, 對方投手.
+  紀錄簿 = one record and who holds it (`RecordLead`; `data/records.headline`: the first list one person holds alone), then the lists on one
+  card (`RecordsCard`): a value once, on its plate, and beside it all who hold it (`valueRows`); what every row would repeat (the year,
+  進行中, 現役) once over them (`saidOnce`); the lists nobody is on yet last, a line each with what they ask for (`none`).
+  相簿 = the newest day with photos or a video, its links to press and the man of that game (`AlbumLead`, `newestEntry`), then a card a 杯賽
+  that folds as before, in it one row a game with everything linked to it (`albumEntries`; 「影片 2」 counts by when it was put there,
+  `created_at`), for whoever may add also the games without photos (補上); the form opens in the row it was asked for (`AlbumForm`).
+  `src/test/fieldingPage`, `pregamePage`, `recordBook`, `photosPage.test.tsx`.
   Paper (index.css `@media print`): the board's halves one under the other, charts as wide as their card, no row cut between two sheets,
   比賽附註 on one sheet — print a game after changing the board or a chart.
   A field chart's five depths (`DEPTHS` in charts/FieldSlices) are picked so the figure on a slice reads ≥ 4.5:1 in every team's colours,

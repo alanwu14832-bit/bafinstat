@@ -39,19 +39,25 @@ describe('紀錄簿', () => {
     expect(screen.getByText(/自 2025\/10\/10 起 2 場有逐打席紀錄的比賽/)).toBeInTheDocument()
     const hits = screen.getByRole('list', { name: '安打' })
     expect(within(hits).getAllByRole('link', { name: '蔡奇霖' })[0]).toHaveAttribute('href', '/players?player=%E8%94%A1%E5%A5%87%E9%9C%96&tab=career')
-    expect(within(hits).getAllByText('2025/10/10 對 群風').length).toBeGreaterThan(0)
+    // (2026-12-24: 「10/10 對 群風」, one link; the year is said once over the lists while every game is of one year)
+    expect(within(hits).getAllByRole('link', { name: '10/10 對 群風' })[0]).toHaveAttribute('href', '/games?game=G20251010-01')
+    expect(document.querySelector('.scope-line')).toHaveTextContent('2025 年・2 場・資料截至 12/22')
   })
   it('says nobody has a 勝投 yet when no game names one, not that a minimum was missed (2026-12-22)', () => {
     useDataStore.setState({ base: { ...SEED_DATASET, games: SEED_DATASET.games.map((g) => ({ ...g, winningPitcher: undefined, savePitcher: undefined })) } })
     at('/recordbook?view=season&side=pit')
-    expect(screen.getByText('還沒有勝投紀錄')).toBeInTheDocument()
-    expect(screen.getByText('還沒有救援紀錄')).toBeInTheDocument()
+    // (2026-12-24: the lists nobody is on stand together at the end, one line for each reason)
+    const nobody = screen.getByRole('list', { name: '還沒有紀錄' })
+    expect(within(nobody).getByText('勝投、救援').closest('li')).toHaveTextContent('勝投、救援還沒有紀錄')
+    expect(nobody).not.toHaveTextContent(/(勝投|救援)[^還]*還沒有人/)
   })
   it('shows the biggest comeback on the 球隊 tab, with the season table', () => {
     at('/recordbook')
     fireEvent.click(screen.getByRole('tab', { name: '球隊' }))
     const comeback = screen.getByRole('list', { name: '最大逆轉勝' })
-    expect(within(comeback).getAllByText('3')).toHaveLength(2)
+    // (2026-12-24: the two games stand beside one 3, each with its score)
+    expect(within(comeback).getAllByText('3')).toHaveLength(1)
+    expect(within(comeback).getAllByRole('link')).toHaveLength(2)
     expect(screen.getByText('逐季戰績')).toBeInTheDocument()
     expect(screen.getAllByText('2025 年').length).toBeGreaterThan(0)
     // no 打擊／投球 switch on 球隊
@@ -66,13 +72,13 @@ describe('紀錄簿', () => {
     expect(url()).toBe('/?from=2025-01-01&to=2025-12-31')
     expect(useDataStore.getState().filters).toMatchObject({ from: '2025-01-01', to: '2025-12-31' })
   })
-  it('gives each team list its own unit, and every row one big link', () => {
+  it('makes each game of a team list one link, day, opponent and score in it', () => {
     at('/recordbook?view=team')
-    const hits = screen.getByRole('list', { name: '最多安打' })
-    // a team row opens its game; the context line is no second, tiny link to the same place
-    const row = within(hits).getAllByRole('listitem')[0]
-    expect(within(row).getAllByRole('link')).toHaveLength(1)
-    expect(within(row).getByRole('link').className).toContain('after:inset-0')
+    // (2026-12-24: a row is a value, with every game that has it; the whole line of a game is its link, no second tiny one to the same place)
+    const links = within(screen.getByRole('list', { name: '最多得分' })).getAllByRole('link')
+    expect(links.length).toBeGreaterThan(0)
+    expect(new Set(links.map((a) => a.getAttribute('href'))).size).toBe(links.length)
+    for (const a of links) expect(a.textContent).toMatch(/^對 .+\d+\/\d+\d+:\d+$/)
   })
   it('offers 只看現役 on 生涯', () => {
     at('/recordbook?view=career&side=pit')

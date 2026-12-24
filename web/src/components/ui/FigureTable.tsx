@@ -9,10 +9,12 @@ import { cx } from '../../lib/format'
  */
 export interface FigureColumn<T> { key: string; head?: ReactNode; width?: number | string; align?: 'left' | 'right'; hide?: string; cell: (row: T, i: number) => ReactNode }
 
-export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, foot, className }: {
+export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, pressed, foot, className }: {
   label: string; columns: Array<FigureColumn<T>>; rows: T[]; rowKey: (row: T) => string
   /** a click anywhere on the row; the first cell then holds the button the keyboard reaches */
   onRow?: (row: T) => void; rowLabel?: (row: T) => string
+  /** the rows are a choice (賽前近況: whose balls the field shows): whether this one is picked */
+  pressed?: (row: T) => boolean
   /** the last row, under a dark line (全隊…): one cell a column */
   foot?: ReactNode[]; className?: string
 }) {
@@ -29,7 +31,7 @@ export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, 
             {columns.map((c, k) => {
               const inner = c.cell(r, i), cls = cx('h-[42px] p-0 align-middle border-t border-border-strong font-normal', side(c), c.hide)
               return k === 0
-                ? <th key={c.key} scope="row" className={cls}>{onRow ? <button type="button" aria-label={rowLabel?.(r)} onClick={(e) => { e.stopPropagation(); onRow(r) }} className={cx('block w-full h-[41px] p-0 bg-transparent text-left cursor-pointer truncate', typeof c.width === 'string' && 'pr-1.5')}>{inner}</button> : inner}</th>
+                ? <th key={c.key} scope="row" className={cls}>{onRow ? <button type="button" aria-label={rowLabel?.(r)} aria-pressed={pressed?.(r)} onClick={(e) => { e.stopPropagation(); onRow(r) }} className={cx('block w-full h-[41px] p-0 bg-transparent text-left cursor-pointer truncate', typeof c.width === 'string' && 'pr-1.5')}>{inner}</button> : inner}</th>
                 : <td key={c.key} className={cls}>{inner}</td>
             })}
           </tr>

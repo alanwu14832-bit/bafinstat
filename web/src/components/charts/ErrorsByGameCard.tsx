@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { Card } from '../ui/Card'
-import { EmptyState } from '../ui/EmptyState'
 import { ScrollX } from '../ui/ScrollFade'
 import { cx } from '../../lib/format'
 import { f1, shortDate } from '../../lib/fmt'
@@ -8,113 +8,104 @@ import { resultText } from '../../data/stats'
 import type { GameErrors } from '../../data/fieldingView'
 import { byMonth, spansSeasons } from '../../data/timeScale'
 
-function Tile({ value, label, note }: { value: ReactNode; label: string; note?: string }) {
-  return (
-    <div className="rounded-xl border border-border px-3 py-2 min-w-0">
-      <b className="block text-[22px] leading-tight font-semibold tabular-nums text-ink">{value}</b>
-      <span className="block text-[12px] text-ink-2">{label}</span>
-      {note && <span className="block text-[12px] text-muted truncate">{note}</span>}
-    </div>
-  )
-}
-
-const H = 150
-const TOP = 22
-const ROW = 18
+/* px: the tallest bar, the room over it for the figures, a bar's figure, and how far the red dot reaches from its middle */
+const H = 150, TOP = 34, FIG = 20, DOT = 6
 
 /** One column: a game, or across seasons a month (its errors and unearned runs a game, so a 6-game month and a 2-game one compare). */
-interface Col { id: string; us: number; unearned: number; label: string; sub?: string; aria: string; divider?: boolean
-  pick: { title: string; games?: number; errors: number; unearned: number; open?: () => void; openLabel: string } }
+interface Col { id: string; us: number; unearned: number | null; label: string; /** the day alone, where the game before was in the same month */ day?: string; season?: string; aria: string; divider?: boolean
+  /** picked: what it is, and what opens it */ name: ReactNode; open?: () => void; openLabel: string }
+
+/** A figure over the chart that is its key as well: `line` is how the chart draws it. */
+const Key = ({ value, label, line }: { value: ReactNode; label: ReactNode; line: ReactNode }) => (
+  <div>
+    <span className="figure proportional-nums block text-[28px] @md/errors:text-[40px] font-bold leading-none text-ink">{value}</span>
+    <span className="mt-1.5 flex items-center gap-1.5 text-[14px] leading-[1.5] text-ink-2 whitespace-nowrap">{line}{label}</span>
+  </div>
+)
 
 /**
- * 每場失誤 (2026-12-04, the user's pick): one column a game with our errors on top of it, a dashed line at our average a
- * game, and over the bars, on the same scale, a line of the unearned runs our pitchers gave up in each game. The other side's errors are not here (they are our
- * batting's: 打擊 → 怎麼上壘的). A click picks a game; its card opens the game.
+ * 每場失誤 (2026-12-04, the user's pick; redrawn 2026-12-24): one column a game with our errors over it, a dashed line at our average a game,
+ * and on the same scale a red line of the unearned runs our pitchers gave up in each game (the user's own wish; its figures stand
+ * under the dates). The other side's errors are not here: they are our batting's (打擊 → 怎麼上壘的). A click picks a game (the latest
+ * until then), and 看這場 opens it. Under a 守位 filter there is no red line: no run can be put down to one position.
  */
-export function ErrorsByGameCard({ games, usName, onPick, onMonth, id, className }: { games: GameErrors[]; usName: string; onPick?: (id: string) => void; onMonth?: (from: string, to: string) => void; id?: string; className?: string }) {
+export function ErrorsByGameCard({ games, onPick, onMonth, id, className }: { games: GameErrors[]; onPick?: (id: string) => void; onMonth?: (from: string, to: string) => void; id?: string; className?: string }) {
   const [picked, setPicked] = useState<string | null>(null)
   const n = games.length
-  const total = games.reduce((a, g) => a + g.us, 0)
-  const unearned = games.reduce((a, g) => a + g.unearned, 0)
-  const avg = n ? total / n : 0
-  // 長時間軸 (2026-12-04): across seasons one column a month, its errors and unearned runs a game; a click narrows the filter to it
+  if (!n) return null
+  const red = games.every((g) => g.unearned !== null)
+  const total = games.reduce((a, g) => a + g.us, 0), unearned = games.reduce((a, g) => a + (g.unearned ?? 0), 0), avg = total / n
+  // 長時間軸 (2026-12-04): across seasons one column a month, its errors and unearned runs a game; its button narrows the filter to it
   const monthly = spansSeasons(games.map((g) => g.date))
   const cols: Col[] = monthly
     ? byMonth(games, (g) => g.date).map((m) => {
-      const k = m.items.length, e = m.items.reduce((a, g) => a + g.us, 0), u = m.items.reduce((a, g) => a + g.unearned, 0)
+      const k = m.items.length, e = m.items.reduce((a, g) => a + g.us, 0), u = m.items.reduce((a, g) => a + (g.unearned ?? 0), 0)
       const name = `${m.key.slice(0, 4)} 年 ${m.month} 月`
-      return { id: m.key, us: e / k, unearned: u / k, label: `${m.month}月`, sub: m.seasonStart, divider: !!m.seasonStart,
-        aria: `${name}：${k} 場，失誤 ${e}（每場 ${f1(e / k)}），非自責分 ${u}`,
-        pick: { title: name, games: k, errors: e, unearned: u, open: onMonth ? () => onMonth(m.from, m.to) : undefined, openLabel: '只看這個月 ›' } }
+      return { id: m.key, us: e / k, unearned: red ? u / k : null, label: `${m.month}月`, season: m.seasonStart, divider: !!m.seasonStart,
+        aria: `${name}：${k} 場，失誤 ${e}（每場 ${f1(e / k)}）${red ? `，非自責分 ${u}` : ''}`,
+        name: <><span className="figure">{m.key.slice(0, 4)}/{m.month}</span><span className="text-ink-2"><span className="figure">{k}</span> 場　失誤 <span className="figure">{e}</span></span></>, open: onMonth && (() => onMonth(m.from, m.to)), openLabel: '只看這個月' }
     })
-    : games.map((g) => ({ id: g.id, us: g.us, unearned: g.unearned, label: shortDate(g.date),
-      aria: `${g.date} 對 ${g.opponent}：失誤 ${g.us}，非自責分 ${g.unearned}，${resultText(g.result as never)}`,
-      pick: { title: `${shortDate(g.date)} ${g.opponent}　${resultText(g.result as never)}`, errors: g.us, unearned: g.unearned, open: onPick ? () => onPick(g.id) : undefined, openLabel: '看這場 ›' } }))
+    : games.map((g, i) => ({ id: g.id, us: g.us, unearned: g.unearned, label: shortDate(g.date), day: i && games[i - 1].date.slice(0, 7) === g.date.slice(0, 7) ? String(Number(g.date.slice(8, 10))) : undefined,
+      aria: `${g.date} 對 ${g.opponent}：失誤 ${g.us}${red ? `，非自責分 ${g.unearned}` : ''}，${resultText(g.result as never)}`,
+      name: <><span className="figure">{shortDate(g.date)}</span><span className="truncate">對 {g.opponent}</span><span className="text-ink-2">{resultText(g.result as never)}</span></>, open: onPick && (() => onPick(g.id)), openLabel: '看這場' }))
   const fmt = (v: number) => (monthly ? f1(v) : String(v))
   // one scale for both: errors and unearned runs are counts of the same size
-  const peak = Math.max(monthly ? 2 : 4, ...cols.flatMap((c) => [c.us, c.unearned])) * 1.08
-  const recent = games.slice(-5)
-  const before = games.slice(0, -5)
-  const pick = cols.find((c) => c.id === picked)
+  const peak = Math.max(monthly ? 2 : 4, ...cols.flatMap((c) => [c.us, c.unearned ?? 0]))
   const y = (v: number) => TOP + H - (v / peak) * H
+  const path = cols.map((c, i) => `${i + 0.5},${y(c.unearned ?? 0)}`).join(' ')
+  /** a bar's figure stands on the bar, and over the red dot where the dot is in its way */
+  const figureAt = (c: Col) => { const bar = y(c.us), dot = c.unearned === null ? Infinity : y(c.unearned); return (dot < bar + DOT + 2 && dot > bar - FIG - DOT - 4 ? Math.min(bar, dot - DOT) : bar) - FIG - 4 }
+  // many games: narrower columns, and the month only where it changes, so a season of fifteen needs no scrolling on a desktop
+  const dense = cols.length > 9
+  const sel = cols.find((c) => c.id === picked) ?? cols[cols.length - 1]
   return (
-    <Card id={id} title="每場失誤" className={className} subtitle={monthly
-        ? '一欄一個月：長條是每場失誤，紅色折線是每場非自責分（失誤、捕逸造成的失分）；虛線是每場平均'
-        : '長條是每場失誤，紅色折線是非自責分（失誤、捕逸造成的失分）；虛線是每場平均'}
-      action={<span className="text-[12px] text-ink-2 inline-flex gap-3 flex-wrap justify-end">
-        <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-[3px] inline-block" style={{ background: 'var(--series-1)' }} />{usName}</span>
-        <span className="inline-flex items-center gap-1.5"><i className="w-3.5 border-t-2 border-dashed border-muted inline-block" />每場平均</span>
-        <span className="inline-flex items-center gap-1.5"><i className="w-3.5 border-t-2 inline-block" style={{ borderColor: 'var(--critical)' }} />非自責分</span>
-      </span>}>
-      {n === 0 ? <EmptyState title="還沒有比賽" /> : (
-        <div className="figure-body flex flex-col gap-3">
-          <div className="grid grid-cols-3 gap-2">
-            <Tile value={f1(avg)} label="每場失誤" note={`${monthly ? '共' : '整季'} ${total}`} />
-            {before.length >= 3
-              ? <Tile value={f1(recent.reduce((a, g) => a + g.us, 0) / recent.length)} label="近 5 場每場" note={`之前 ${before.length} 場 ${f1(before.reduce((a, g) => a + g.us, 0) / before.length)}`} />
-              : <Tile value={Math.max(...games.map((g) => g.us))} label="單場最多" />}
-            <Tile value={unearned} label="非自責分" note={`每場 ${f1(unearned / n)}`} />
-          </div>
-          <ScrollX fromEnd>
-              <div className="relative w-full min-w-max">
-                <div className="absolute left-0 right-0 border-t border-dashed border-muted pointer-events-none" style={{ top: y(avg) }} />
-                <svg className="absolute left-0 top-0 w-full pointer-events-none z-[1]" style={{ height: TOP + H }} viewBox={`0 0 ${cols.length} ${TOP + H}`} preserveAspectRatio="none" aria-hidden>
-                  <polyline points={cols.map((c, i) => `${i + 0.5},${y(c.unearned)}`).join(' ')} fill="none" stroke="var(--critical)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                </svg>
-                <div className="flex" role="group" aria-label={monthly ? '每月每場失誤' : '每場失誤'}>
-                  {cols.map((c, i) => {
-                    const on = c.id === picked
-                    return (
-                      <button key={c.id} type="button" aria-label={c.aria} aria-pressed={on} title={c.aria} onClick={() => setPicked(on ? null : c.id)}
-                        className={cx('relative flex-1 min-w-[2.4rem] flex flex-col items-center bg-transparent p-0 border-0 rounded-md cursor-pointer', on ? 'bg-accent-soft' : 'hover:bg-surface-2',
-                          c.divider && i > 0 && 'before:absolute before:left-0 before:top-1 before:bottom-1 before:border-l before:border-dashed before:border-[var(--axis)]')}>
-                        <span className="relative w-full" style={{ height: TOP + H }}>
-                          <span className={cx('absolute left-1/2 -translate-x-1/2 text-[12px] tabular-nums text-ink', on ? 'font-bold' : 'font-medium')} style={{ top: y(c.us) - 17 }}>{fmt(c.us)}</span>
-                          {c.us > 0 && <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-3.5 rounded-t-[4px]" style={{ height: (c.us / peak) * H, background: 'var(--series-1)', opacity: on || !pick ? 1 : 0.7 }} />}
-                          <span aria-hidden className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full border-2 border-surface box-content" style={{ top: y(c.unearned), background: c.unearned ? 'var(--critical)' : 'var(--muted)' }} />
-                          {c.unearned > 0 && <span aria-hidden className="absolute z-[2] left-1/2 ml-[10px] -translate-y-1/2 px-0.5 rounded-sm bg-surface text-[12px] font-semibold tabular-nums leading-none" style={{ top: y(c.unearned), color: 'var(--critical-text)' }}>{fmt(c.unearned)}</span>}
-                        </span>
-                        <span className="w-full border-t border-border" />
-                        <span className="text-[11px] text-ink-2 tabular-nums leading-[18px] whitespace-nowrap" style={{ height: ROW }}>{c.label}</span>
-                        {monthly && <span className="text-[11px] text-ink font-medium whitespace-nowrap leading-4 h-4">{c.sub}</span>}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-          </ScrollX>
-          {pick && (
-            <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 items-baseline rounded-xl border px-3 py-2 text-[13px]" style={{ borderColor: 'var(--series-1)' }}>
-              <div className="col-span-2 flex justify-between gap-2 font-semibold">
-                <span>{pick.pick.title}{pick.pick.games ? `・${pick.pick.games} 場` : ''}</span>
-                {pick.pick.open && <button type="button" className="text-accent-text font-medium bg-transparent border-0 p-0 cursor-pointer tap-44" onClick={pick.pick.open}>{pick.pick.openLabel}</button>}
-              </div>
-              <span className="text-ink-2">失誤</span><b className="tabular-nums">{pick.pick.errors}{pick.pick.games ? <span className="font-normal text-ink-2">（每場 {f1(pick.pick.errors / pick.pick.games)}）</span> : null}</b>
-              <span className="text-ink-2">非自責分</span><b className="tabular-nums">{pick.pick.unearned}</b>
-            </div>
-          )}
+    <Card id={id} title="每場失誤" className={className}
+      subtitle={`${monthly ? '一欄一個月，數字是每場的。' : ''}${red ? '非自責分是失誤、捕逸造成的失分' : '只算篩選的守位，非自責分沒辦法分到守位'}`}>
+      <div className="@container/errors">
+      <div className="grid grid-cols-1 @md/errors:grid-cols-[auto_minmax(0,1fr)] gap-x-10">
+        <div className="flex gap-x-10">
+          <Key value={f1(avg)} label="每場平均" line={<span aria-hidden className="w-5 border-t-2 border-dashed border-ink" />} />
+          {red && <Key value={unearned} label={<>非自責分<span className="text-ink-2">每場 <span className="figure">{f1(unearned / n)}</span></span></>} line={<span aria-hidden className="relative w-5 border-t-2 border-critical"><i className="absolute left-1/2 top-[-1px] -translate-x-1/2 -translate-y-1/2 size-2 rounded-full bg-critical" /></span>} />}
         </div>
-      )}
+        <div className="@md/errors:col-span-2 pt-4 flex">
+          {red && <p aria-hidden className="m-0 shrink-0 w-[3.9rem] self-end text-[14px] leading-6 font-medium text-critical-text whitespace-nowrap" style={{ paddingBottom: monthly ? 24 : 0 }}>非自責分</p>}
+          <ScrollX fromEnd wrapClassName="flex-1">
+            <div className="relative w-full min-w-max">
+              <div className="flex" role="group" aria-label={monthly ? '每月每場失誤' : '每場失誤'}>
+                {cols.map((c, i) => {
+                  const on = c.id === sel.id
+                  return (
+                    <button key={c.id} type="button" aria-label={c.aria} aria-pressed={on} title={c.aria} onClick={() => setPicked(c.id)}
+                      className={cx('group/col relative flex-1 flex flex-col items-center p-0 border-0 rounded-none cursor-pointer', dense ? 'min-w-[2.75rem] @md/errors:min-w-[2.2rem]' : 'min-w-[2.5rem]', on ? 'bg-surface-2' : 'bg-transparent hover:bg-surface-2',
+                        c.divider && i > 0 && 'before:absolute before:left-0 before:top-1 before:bottom-1 before:border-l before:border-dashed before:border-[var(--axis)]')}>
+                      <span className="relative w-full border-b border-border-strong" style={{ height: TOP + H + 1 }}>
+                        {c.us > 0 && <span data-bar="ours" className="absolute left-1/2 -translate-x-1/2 bottom-0 w-3/5 max-w-14" style={{ height: (c.us / peak) * H, background: 'var(--ours)' }} />}
+                        <span className={cx('absolute z-[3] left-1/2 -translate-x-1/2 figure font-bold leading-none text-ink px-1', on ? 'bg-surface-2' : 'bg-surface group-hover/col:bg-surface-2', dense ? 'text-[17px]' : 'text-[20px]')} style={{ top: figureAt(c) }}>{fmt(c.us)}</span>
+                        {c.unearned !== null && <span aria-hidden data-dot={c.unearned} className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full bg-critical ring-2 ring-surface" style={{ top: y(c.unearned) }} />}
+                      </span>
+                      <span className={cx('figure h-6 leading-6 whitespace-nowrap', 'text-[12px] @md/errors:text-[14px]', on ? 'font-bold text-ink' : 'font-semibold text-ink-2')}>{dense && c.day ? <><span className="@md/errors:hidden">{c.label}</span><span className="hidden @md/errors:inline">{c.day}</span></> : c.label}</span>
+                      {red && <span className={cx('figure h-6 text-[14px] leading-6 font-semibold', c.unearned ? 'text-critical-text' : 'text-ink-2')}>{fmt(c.unearned ?? 0)}</span>}
+                      {monthly && <span className="h-6 text-[14px] leading-6 text-ink font-medium whitespace-nowrap">{c.season}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+              <svg aria-hidden className="absolute z-[1] left-0 top-0 w-full pointer-events-none overflow-visible" style={{ height: TOP + H }} viewBox={`0 0 ${cols.length} ${TOP + H}`} preserveAspectRatio="none">
+                {/* (a hair of the card's colour round the red, or on an amber bar it is lost) */}
+                {red && <polyline points={path} fill="none" stroke="var(--surface)" strokeWidth="5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+                <line x1="0" x2={cols.length} y1={y(avg)} y2={y(avg)} stroke="var(--ink)" strokeWidth="2" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+                {red && <polyline points={path} fill="none" stroke="var(--critical)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+              </svg>
+            </div>
+          </ScrollX>
+        </div>
+        {/* (on a wide card at the right of the figures, over the chart; on a phone under it) */}
+        <p data-picked={sel.id} className="m-0 min-w-0 @max-md/errors:mt-2 @max-md/errors:min-h-11 flex items-center gap-x-2.5 @md/errors:col-start-2 @md/errors:row-start-1 @md/errors:flex-col @md/errors:items-end @md/errors:justify-end text-[17px] leading-[1.4] text-ink">
+          <span className="min-w-0 max-w-full flex items-baseline gap-x-2.5 font-medium whitespace-nowrap">{sel.name}</span>
+          {sel.open && <button type="button" className="tap-44 print:hidden @max-md/errors:ml-auto shrink-0 inline-flex items-center gap-0.5 p-0 bg-transparent text-[14px] leading-[1.5] font-semibold text-ink cursor-pointer hover:underline underline-offset-4" onClick={sel.open}>{sel.openLabel}<ChevronRight aria-hidden className="size-4 -mr-1" /></button>}
+        </p>
+      </div>
+      </div>
     </Card>
   )
 }

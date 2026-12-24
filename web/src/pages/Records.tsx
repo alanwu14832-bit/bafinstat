@@ -1,24 +1,28 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Download } from 'lucide-react'
-import { PageHeader } from '../components/layout/PageHeader'
-import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
 import { Checkbox } from '../components/ui/Input'
-import { EmptyState } from '../components/ui/EmptyState'
+import { NoGames } from '../components/ui/NoGames'
 import { DemoBanner } from '../components/ui/DemoBanner'
-import { RecordCard } from '../components/ui/RecordCard'
+import { RecordLead } from '../components/ui/RecordLead'
+import { RecordsCard } from '../components/ui/RecordCard'
 import { TeamSeasonsTable } from '../components/ui/TeamSeasonsTable'
 import { useNavigateWithFilters } from '../components/layout/FilterChips'
+import { findNavItem } from '../components/layout/nav'
+import { useAccess } from '../hooks/useAccess'
 import { useHistory } from '../hooks/useHistory'
-import { careerRecords, gameRecords, recordsCsv, seasonRecords, teamRecords, type RecordCsvRow, type RecordList } from '../data/records'
+import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
+import { careerRecords, gameRecords, headline, recordsCsv, rulesText, saidOnce, seasonRecords, teamRecords, type RecordCsvRow, type RecordList } from '../data/records'
+import { photoFor } from '../data/playerPhotos'
 import { teamSeasons } from '../data/history'
-import { seasonHeader, seasonNote } from '../data/seasons'
+import { seasonHeader, seasonNote, seasonSpan } from '../data/seasons'
 import { teamBatting, teamPitching } from '../data/stats'
 import { TEAM_NAME } from '../data/seed'
 import { effectiveDataset, useDataStore } from '../store/data'
 import { downloadCsv } from '../lib/csv'
+import { monthDay, slashDate } from '../lib/dates'
 import type { Column } from '../components/ui/DataTable'
 
 type View = 'game' | 'season' | 'career' | 'team'
@@ -38,64 +42,64 @@ export function RecordsPage() {
   const goWithFilters = useNavigateWithFilters()
   const base = useDataStore((s) => s.base)
   const demo = useDataStore((s) => s.demo)
+  const configured = useDataStore((s) => s.cloud.configured)
+  const { photos, settled } = usePlayerPhotos()
+  // (where 球員 asks for an account a visitor's names are plain text, as on the game page; the game's own link stays)
+  const mayRead = useAccess().level >= (findNavItem('/players')?.level ?? 0)
   const view: View = (['game', 'season', 'career', 'team'] as const).find((v) => v === params.get('view')) ?? 'game'
   const side: Side = params.get('side') === 'pit' ? 'pit' : 'bat'
-  const activeOnly = params.get('active') === '1'
+  const mayNarrow = view === 'season' || view === 'career'
+  const activeOnly = mayNarrow && params.get('active') === '1'
   const set = (k: string, v: string | null) => setParams((prev) => { const n = new URLSearchParams(prev); if (v === null) n.delete(k); else n.set(k, v); return n }, { replace: true })
 
-  const lists: RecordList[] = useMemo(() => {
-    if (!h.games.length) return []
-    if (view === 'team') { const t = teamRecords(h); return [...t.game, ...t.season, ...t.streak] }
+  const { lists, lead } = useMemo((): { lists: RecordList[]; lead: ReturnType<typeof headline> } => {
+    if (!h.games.length) return { lists: [], lead: null }
+    // (a team's record that opens the page is a game; its seasons are the last card's)
+    if (view === 'team') { const t = teamRecords(h); return { lists: [...t.game, ...t.season, ...t.streak], lead: headline(t.game) } }
     const r = view === 'game' ? gameRecords(h) : view === 'season' ? seasonRecords(h, { activeOnly }) : careerRecords(h, { activeOnly })
-    return side === 'pit' ? r.pit : r.bat
+    const own = side === 'pit' ? r.pit : r.bat
+    return { lists: own, lead: headline(own) }
   }, [h, view, side, activeOnly])
-  const seasons = useMemo(() => {
-    if (view !== 'team') return []
-    const ds = effectiveDataset(base, demo)
-    const ids = new Set(h.games.map((g) => g.id))
-    return teamSeasons(h.summaries, ds.batting.filter((p) => ids.has(p.gameId)), ds.pitching.filter((p) => ids.has(p.gameId)), ds, h.params, { start: h.start })
-  }, [view, base, demo, h])
-  const total = useMemo(() => {
-    if (view !== 'team') return undefined
-    const ds = effectiveDataset(base, demo)
-    const ids = new Set(h.games.map((g) => g.id))
-    const bat = teamBatting(ds, ds.batting.filter((p) => ids.has(p.gameId)), h.params)
-    return { avg: bat.avg, ops: bat.ops, era: teamPitching(ds.pitching.filter((p) => ids.has(p.gameId)), h.params).era }
+  const { seasons, total } = useMemo(() => {
+    if (view !== 'team') return { seasons: [], total: undefined }
+    const ds = effectiveDataset(base, demo), ids = new Set(h.games.map((g) => g.id))
+    const batting = ds.batting.filter((p) => ids.has(p.gameId)), pitching = ds.pitching.filter((p) => ids.has(p.gameId))
+    const bat = teamBatting(ds, batting, h.params)
+    return { seasons: teamSeasons(h.summaries, batting, pitching, ds, h.params, { start: h.start }), total: { avg: bat.avg, ops: bat.ops, era: teamPitching(pitching, h.params).era } }
   }, [view, base, demo, h])
 
   const first = h.games[0]
+  if (!first) return <NoGames title="紀錄簿" />
   const note = seasonNote(h.start)
-  const description = first
-    ? `自 ${first.date.replace(/-/g, '/')} 起 ${h.games.length} 場有逐打席紀錄的比賽，不受上方篩選影響；更早的比賽沒有紀錄，不在這裡。${note ? `${note}。` : ''}`
-    : '隊上每場比賽的單場、單季、生涯最佳，不受上方篩選影響。'
+  const covers = `自 ${slashDate(first.date)} 起 ${h.games.length} 場有逐打席紀錄的比賽，不受篩選影響；更早的比賽沒有紀錄，不在這裡。${note ? `${note}。` : ''}`
   const viewLabel = VIEWS.find((v) => v.value === view)!.label
   const sideLabel = view === 'team' ? '' : SIDES.find((x) => x.value === side)!.label
-  const exportCsv = () => downloadCsv(`紀錄簿_${viewLabel}${sideLabel ? `_${sideLabel}` : ''}.csv`, csvColumns(), recordsCsv(lists), [`${TEAM_NAME} 紀錄簿・${viewLabel}${sideLabel ? `・${sideLabel}` : ''}${activeOnly && (view === 'season' || view === 'career') ? '・只看現役' : ''}`, description, `來源：${window.location.href}`])
-
-  if (!first) {
-    return (
-      <>
-        <PageHeader title="紀錄簿" description={description} />
-        <Card><EmptyState title="還沒有比賽紀錄" description="紀錄比賽或匯入總表後顯示" /></Card>
-      </>
-    )
-  }
+  const exportCsv = () => downloadCsv(`紀錄簿_${viewLabel}${sideLabel ? `_${sideLabel}` : ''}.csv`, csvColumns(), recordsCsv(lists), [`${TEAM_NAME} 紀錄簿・${viewLabel}${sideLabel ? `・${sideLabel}` : ''}${activeOnly ? '・只看現役' : ''}`, covers, `來源：${window.location.href}`])
+  // what every row has in common is said once, on the line over the lists that says what they cover
+  const said = saidOnce(h, lists)
+  const covered = [`${seasonSpan(h.seasons, h.start)}${view === 'season' && said.ongoing ? '，進行中' : ''}`, `${h.games.length} 場`, `資料截至 ${monthDay(h.games[h.games.length - 1].date)}`, view === 'career' && said.active && !activeOnly && '都是現役球員'].filter(Boolean).join('・')
+  const holder = lead?.entries[0]?.name
 
   return (
     <>
-      <PageHeader title="紀錄簿" description={description} />
+      <RecordLead title="紀錄簿" name={lead ? `${view === 'team' ? '單場' : viewLabel}${lead.list.title}` : `${viewLabel}${sideLabel}`} lead={lead} said={said} mayRead={mayRead}
+        photo={holder ? photoFor(photos.get(holder), side === 'pit' ? 'pitching' : 'batting') : undefined} number={holder ? h.roster.find((p) => p.name === holder)?.number : undefined} ready={settled || !configured} />
+      {/* (six chips in one row on a small phone too: a little narrower there) */}
+      <div className="glass print:hidden sticky [@media(max-height:480px)]:static section-row top-14 z-20 border-b border-border">
+        <div className="flex items-center gap-x-1.5 md:gap-x-3 px-[var(--row-x)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:[&_[role=tablist]]:gap-1 max-md:[&_[role=tab]]:px-2.5 max-md:min-[380px]:[&_[role=tab]]:px-3">
+          <Tabs look="chips" aria-label="紀錄類別" value={view} onChange={(v) => set('view', v === 'game' ? null : v)} items={VIEWS} className="shrink-0" />
+          {view !== 'team' && <><span aria-hidden className="shrink-0 w-px h-5 bg-border-strong" /><Tabs look="chips" aria-label="打擊或投球" value={side} onChange={(v) => set('side', v === 'bat' ? null : v)} items={SIDES} className="shrink-0" /></>}
+        </div>
+      </div>
+      <p className="scope-line text-[14px] text-ink-2">{covered}</p>
       <DemoBanner />
-      <div className="flex items-center gap-x-3 gap-y-2 flex-wrap">
-        <Tabs aria-label="紀錄類別" value={view} onChange={(v) => set('view', v === 'game' ? null : v)} items={VIEWS} />
-        {view !== 'team' && <Tabs aria-label="打擊或投球" value={side} onChange={(v) => set('side', v === 'bat' ? null : v)} items={SIDES} />}
-        {(view === 'season' || view === 'career') && <Checkbox label="只看現役" checked={activeOnly} onChange={(v) => set('active', v ? '1' : null)} className="min-h-9" />}
-        <Button size="sm" variant="ghost" icon={<Download />} className="ml-auto" title="把畫面上的紀錄下載成 CSV，可用 Excel 開" onClick={exportCsv}>CSV</Button>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
-        {lists.map((l) => <RecordCard key={l.id} list={l} roster={h.roster} />)}
-      </div>
+      <RecordsCard title={view === 'team' ? '球隊紀錄' : `${viewLabel}${sideLabel}`} subtitle={covers + rulesText(lists)} said={said} lists={lists} mayRead={mayRead}
+        corner={<>
+          {mayNarrow && <Checkbox label="只看現役" checked={activeOnly} onChange={(v) => set('active', v ? '1' : null)} className="min-h-9 pointer-coarse:min-h-11" />}
+          <Button size="sm" variant="ghost" className="print:hidden" icon={<Download />} title="把畫面上的紀錄下載成 CSV，可用 Excel 開" onClick={exportCsv}>CSV</Button>
+        </>} />
       {view === 'team' && (
-        <TeamSeasonsTable title="逐季戰績" subtitle={`所有比賽；勝率 = 勝 ÷（勝＋敗）${note ? `；${note}` : ''}。點一列把上方篩選設成那一季，看總覽`} rows={seasons} total={total}
+        <TeamSeasonsTable title="逐季戰績" subtitle={`所有比賽；勝率 = 勝 ÷（勝＋敗）${note ? `；${note}` : ''}`} rows={seasons} total={total}
           onPick={(r) => { if (r.from) goWithFilters('/', { from: r.from, to: r.to }) }}
           csvMeta={[`${TEAM_NAME} 逐季戰績（所有比賽）`, `來源：${window.location.href}`]} />
       )}

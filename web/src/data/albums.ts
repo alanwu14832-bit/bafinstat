@@ -21,6 +21,8 @@ export interface AlbumLink {
   photographer?: string
   note?: string
   createdBy?: string
+  /** when the link was put here (none on this device's own ones: `updatedAt` then stands in) */
+  createdAt?: string
   updatedAt: string
 }
 
@@ -28,7 +30,7 @@ const LOCAL_KEY = 'bafin.albums.v1'
 export const readLocalAlbums = (): AlbumLink[] => { try { const v = localStorage.getItem(LOCAL_KEY); return v ? (JSON.parse(v) as AlbumLink[]) : [] } catch { return [] } }
 export const writeLocalAlbums = (list: AlbumLink[]) => { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(list)) } catch { /* ignore */ } }
 
-const fromRow = (r: AlbumRow): AlbumLink => ({ id: r.id, gameId: r.game_id ?? undefined, title: r.title ?? undefined, date: r.date ?? undefined, url: r.url, photographer: r.photographer ?? undefined, note: r.note ?? undefined, createdBy: r.created_by ?? undefined, updatedAt: r.updated_at })
+const fromRow = (r: AlbumRow): AlbumLink => ({ id: r.id, gameId: r.game_id ?? undefined, title: r.title ?? undefined, date: r.date ?? undefined, url: r.url, photographer: r.photographer ?? undefined, note: r.note ?? undefined, createdBy: r.created_by ?? undefined, createdAt: r.created_at, updatedAt: r.updated_at })
 
 /** null when the table is missing (migration not run yet). */
 export async function loadCloudAlbums(): Promise<AlbumLink[] | null> { const rows = await fetchAlbums(); return rows === null ? null : rows.map(fromRow) }
@@ -126,6 +128,71 @@ export function albumGroups(albums: AlbumLink[], games: Game[], missing: Game[] 
     grp.missing.sort((a, b) => b.date.localeCompare(a.date))
   }
   return [...m.values()].sort((a, b) => b.latest.localeCompare(a.latest) || a.name.localeCompare(b.name))
+}
+
+/** A row of the 相簿 page (2026-12-24): a game with everything linked to it, or the album of an outing. */
+export interface AlbumEntry {
+  /** `g|<game id>` or `a|<album id>` */
+  key: string
+  date: string
+  game?: Game
+  /** an album of no game (春訓、迎新…): its own name */
+  title?: string
+  photos: AlbumLink[]
+  videos: AlbumLink[]
+  /** a played game nobody has linked photos for yet (AlbumGroup.missing): it may have a video */
+  missing: boolean
+}
+const since = (a: AlbumLink) => a.createdAt ?? a.updatedAt
+/** One group's rows, newest day first (of two games on a day the later one first). A row's links stand in the order they were put here,
+ *  so 「影片 2」 is the same one after somebody edits the first. */
+export function albumEntries(group: Pick<AlbumGroup, 'albums' | 'missing'>, games: Game[]): AlbumEntry[] {
+  const byId = new Map(games.map((g) => [g.id, g])), rows = new Map<string, AlbumEntry>()
+  const at = (key: string, make: () => Omit<AlbumEntry, 'key' | 'photos' | 'videos' | 'missing'>) => {
+    let row = rows.get(key)
+    if (!row) { row = { key, ...make(), photos: [], videos: [], missing: false }; rows.set(key, row) }
+    return row
+  }
+  for (const a of [...group.albums].sort((x, y) => since(x).localeCompare(since(y)) || x.id.localeCompare(y.id))) {
+    const game = a.gameId ? byId.get(a.gameId) : undefined
+    const row = game ? at(`g|${game.id}`, () => ({ date: game.date, game })) : at(`a|${a.id}`, () => ({ date: albumDate(a, games), title: albumTitle(a, games) }))
+    ;(isVideoLink(a) ? row.videos : row.photos).push(a)
+  }
+  for (const game of group.missing) at(`g|${game.id}`, () => ({ date: game.date, game })).missing = true
+  return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date) || (b.game?.id ?? '').localeCompare(a.game?.id ?? '') || a.key.localeCompare(b.key))
+}
+/** What the page opens with: the newest day that has an album or a video. */
+export const newestEntry = (rows: AlbumEntry[]): AlbumEntry | undefined =>
+  rows.filter((r) => r.photos.length + r.videos.length > 0).reduce<AlbumEntry | undefined>((best, r) => (!best || r.date > best.date || (r.date === best.date && (r.game?.id ?? '') > (best.game?.id ?? '')) ? r : best), undefined)
+
+/** What a link says beside its game: 「相簿」「影片 全景」, whose photos they are, and a number where two would read the same. */
+export interface LinkName { kind: '相簿' | '影片'; note?: string; by?: string; no?: number }
+/** A note or a name this long still fits in a link's own words; a longer one stands on a line of its own (longNotes). */
+const FITS = 8
+const short = (s?: string) => { const t = s?.trim(); return t && [...t].length <= FITS ? t : undefined }
+export function linkNames(links: AlbumLink[]): LinkName[] {
+  const names = links.map((a): LinkName => ({ kind: isVideoLink(a) ? '影片' : '相簿', note: short(a.note), by: short(a.photographer) }))
+  const same = (n: LinkName) => [n.kind, n.note, n.by].join('|'), seen = new Map<string, number>()
+  return names.map((n) => {
+    if (names.filter((o) => same(o) === same(n)).length < 2) return n
+    const no = (seen.get(same(n)) ?? 0) + 1
+    seen.set(same(n), no)
+    return { ...n, no }
+  })
+}
+export const linkText = (n: LinkName) => [n.kind, n.note, n.no].filter(Boolean).join(' ')
+/** Where more than half of the links go: said once by not being said (「影片 YouTube」 among the ones on Google Drive). */
+export function usualPlace(links: AlbumLink[]): string | undefined {
+  const n = new Map<string, number>()
+  for (const a of links) { const p = albumProvider(a.url); n.set(p, (n.get(p) ?? 0) + 1) }
+  return [...n].find(([, k]) => k * 2 > links.length)?.[0]
+}
+/** What did not fit in the links' names: said once when it goes for all of them, else with the link it belongs to. */
+export function longNotes(links: AlbumLink[]): Array<{ of?: string; text: string }> {
+  const names = linkNames(links)
+  const said = links.map((a, i) => ({ of: linkText(names[i]), text: [!names[i].note && a.note?.trim(), !names[i].by && a.photographer?.trim() && `${a.photographer.trim()} 攝`].filter(Boolean).join('・') }))
+  if (said[0]?.text && said.every((n) => n.text === said[0].text)) return [{ text: said[0].text }]
+  return said.filter((n) => n.text)
 }
 
 /** Shown to recorders while the albums table is missing (相簿 page and the game page's 照片與影片). */

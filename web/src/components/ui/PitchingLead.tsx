@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import type { PitchingLine } from '../../data/stats'
 import type { PlayerPhoto } from '../../data/playerPhotos'
 import { f2, f3, pct } from '../../lib/fmt'
-import { Lead, Seams } from './Lead'
+import { Lead, Seams, useLeadBand, type LeadBand } from './Lead'
 import { Portrait } from './Portrait'
 
 /** The most innings first; level on innings, the lower 防禦率, then the most batters. The opening's man and 投手's first row are one. */
@@ -12,10 +12,9 @@ export const byInnings = (a: PitchingLine, b: PitchingLine): number =>
 /** The man of the opening: the most innings in the games shown. */
 export const mostInnings = (rows: PitchingLine[]): PitchingLine | undefined => rows.filter((p) => p.bf > 0 || p.outs > 0).sort(byInnings)[0]
 
-type Band = 'phone' | 'pad' | 'desk'
 /** Where he stands in the band, by its width (Portrait takes numbers, not classes): lit, at the right, his head clear of the top;
  *  a number in his place stays over the row of figures and beside 防禦率 on a phone. */
-const PLACE: Record<Band, { at: number; tall: number; top: number; width: number; numberSize: number; numberWide?: number }> = {
+const PLACE: Record<LeadBand, { at: number; tall: number; top: number; width: number; numberSize: number; numberWide?: number }> = {
   phone: { at: 0.63, tall: 1, top: 0.05, width: 620, numberSize: 0.78, numberWide: 0.66 },
   pad: { at: 0.68, tall: 1.12, top: 0.05, width: 900, numberSize: 1 },
   desk: { at: 0.66, tall: 1.16, top: 0.05, width: 1200, numberSize: 1 },
@@ -41,19 +40,8 @@ export function PitchingLead({ title, team, games, pitcher, number, photo, ready
   ready?: boolean; onPick: (name: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [band, setBand] = useState<Band>('phone')
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    // (the same widths as the classes below: @2xl/lead, @5xl/lead)
-    const read = () => setBand(el.clientWidth >= 1024 ? 'desk' : el.clientWidth >= 672 ? 'pad' : 'phone')
-    read()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(read)
-    ro.observe(el)
-    return () => ro.disconnect()
-    // (a filter with no pitching draws no box to measure: read again once there is one)
-  }, [!pitcher])
+  // (a filter with no pitching draws no box to measure: read again once there is one)
+  const band = useLeadBand(box, !pitcher)
   if (!pitcher) return (
     <Lead title={title} art={<Bare />} bodyClassName="flex items-end h-[200px] pb-6 @2xl/lead:h-[240px] @2xl/lead:pb-[34px]">
       <p className="m-0 font-display font-bold text-[28px] @2xl/lead:text-[40px] leading-[1.3]">{games === 1 ? '這場' : <>這 <span className="figure">{games}</span> 場</>}沒有投球紀錄</p>

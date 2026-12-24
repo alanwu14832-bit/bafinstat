@@ -161,7 +161,8 @@ describe('相簿 when the albums were not read', () => {
     await waitFor(() => expect(ctl.albums.length).toBeGreaterThan(0))
     await put(() => ctl.reads[0].resolve(answer(data(1))))
     await put(() => { for (const a of ctl.albums) a.reject(lost()) })
-    expect(text()).toContain('資料讀不出來')
+    // (the page's own file may still be on its way)
+    await waitFor(() => expect(text()).toContain('資料讀不出來'))
     expect(text()).not.toContain('還沒有相簿')
     const n = ctl.albums.length
     fireEvent.click(screen.getByRole('button', { name: '再讀一次' }))
@@ -176,7 +177,8 @@ describe('相簿 when the albums were not read', () => {
     await put(() => ctl.reads[0].resolve(answer(data(1))))
     await put(() => { for (const a of ctl.albums) a.resolve([]) })
     await put(() => store.setState({ canEditAlbums: () => true }))
-    fireEvent.click(screen.getByRole('button', { name: /新增相簿連結/ }))
+    // (the button's name since 2026-12-24)
+    fireEvent.click(screen.getByRole('button', { name: '新增相簿' }))
     const field = screen.getByLabelText(/^攝影師/) as HTMLInputElement
     fireEvent.change(field, { target: { value: '小華' } })
     await put(() => { void store.getState().loadAlbums() })
