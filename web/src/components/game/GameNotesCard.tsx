@@ -6,7 +6,7 @@ export function GameNotesCard({ sections }: { sections: NoteSection[] }) {
   if (!sections.length) return null
   const foot = notesFootnote(sections)
   return (
-    <Card title="比賽附註" subtitle="依這場的紀錄整理">
+    <Card title="比賽附註" subtitle="依這場的紀錄整理" className="print:break-inside-avoid">
       <div className="@container/notes">
         <div className="@min-[640px]/notes:columns-2 @min-[1000px]/notes:columns-3 gap-x-10">
           {sections.map((s) => (
