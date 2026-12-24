@@ -149,7 +149,10 @@ await us({ steps: ['CS', 'CS', 'CS'], result: '三振' })
 await look('1上 兩出局', { feed: [`${S4} 揮棒落空，三振出局。`, `${S5} 好球沒揮棒，三振出局。`, '2 出局'], due: true, outs: 2 })
 await us({ steps: ['IP'], result: '外飛', loc: 9 })
 // hand-scored: 2 R (S1, S2), 2 H (一安, 二安), 0 E, 1 LOB (S3 on second)
-await look('1上 結束', { feed: ['一局上 我隊進攻', '2 分・2 安打・0 失誤・1 殘壘', '一局下 對方進攻'], due: false })
+await look('1上 結束', { feed: ['一局上 我隊進攻', '2 安打・0 失誤・1 殘壘', '一局下 對方進攻'], due: false })
+// (the half's runs and the score after it stand at the end of its own line, 2026-12-24)
+const half1 = (await card().locator('section[aria-label="一局上 我隊進攻"]').innerText()).replace(/\s+/g, ' ')
+if (!/ 2 分 2 ?: ?0 /.test(half1)) fails.push(`1上的標題列應寫「2 分 2:0」：${half1.slice(0, 120)}`)
 // --- 1 下
 await opp({ steps: ['B', 'CS', 'IP'], result: '一安', loc: 7, traj: 'L', batter: 1 })
 // batch 14: 軌跡 is required now, so the script records it and the sentence names it (was 「擊出左外野方向一壘安打」)
@@ -357,7 +360,7 @@ const reloaded = await badges(lv.locator('main h1').first())
 if (!reloaded['勝'] || reloaded['比賽進行中']) fails.push(`結束比賽後重新整理的比賽頁應寫「勝」：${JSON.stringify(reloaded)}`)
 await dlg.getByRole('tab', { name: /文字轉播/ }).click(); await p.waitForTimeout(400)
 const gameFeed = (await dlg.innerText()).replace(/\s+/g, ' ')
-const lines = [`${S1} 擊出中外野平飛球，一壘安打。`, `${S1}盜壘上二壘`, '2 分打點；', `${S4} 揮棒落空，三振出局。`, `${S5} 好球沒揮棒，三振出局。`, '對方第 1 棒遭牽制出局', '投手暴投，對方第 3 棒回本壘得分', `更換代打：${S7} → ${B1}`, `更換代跑：${B1} → ${B2}`, `更換投手：${S9} → ${B4}`, '犧牲飛球，1 分打點', '2 分・2 安打・0 失誤・1 殘壘']
+const lines = [`${S1} 擊出中外野平飛球，一壘安打。`, `${S1}盜壘上二壘`, '2 分打點；', `${S4} 揮棒落空，三振出局。`, `${S5} 好球沒揮棒，三振出局。`, '對方第 1 棒遭牽制出局', '投手暴投，對方第 3 棒回本壘得分', `更換代打：${S7} → ${B1}`, `更換代跑：${B1} → ${B2}`, `更換投手：${S9} → ${B4}`, '犧牲飛球，1 分打點', '2 安打・0 失誤・1 殘壘']
 for (const t of lines) {
   if (!finalFeed.includes(t)) fails.push(`即時比分的文字轉播最後沒有「${t}」`)
   if (!gameFeed.includes(t)) fails.push(`比賽頁的文字轉播沒有「${t}」`)
