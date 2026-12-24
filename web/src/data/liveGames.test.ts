@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { forgetLiveGame, isLiveDraft, LIVE_STALE_MS, liveDraftsOf, liveGameIds, mayBeLive, setLiveGameIds, subscribeLiveGameIds, type LiveDraft } from './liveGames'
 import { finishedSummaries, resultText, shownLine, summarizeGame, teamSummary, withLiveResult } from './stats'
 import { teamSeasons, winRuns, winStreaks } from './history'
-import { currentStreak, teamStories } from './stories'
+import { currentStreak } from './stories'
 import { buildHistory } from './history'
 import { teamRecords } from './records'
 import { gameRecap } from './recap'
@@ -137,7 +137,7 @@ describe('summarizeGame and the team record with a game in progress', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ games: 4, w: 3, l: 0, t: 0, winPct: 1 })
   })
-  it('紀錄簿 team records and the stories count finished games only', () => {
+  it('紀錄簿 team records count finished games only', () => {
     setLiveGameIds(['G4'])
     const h = buildHistory(ds)
     const t = teamRecords(h)
@@ -146,8 +146,6 @@ describe('summarizeGame and the team record with a game in progress', () => {
     const runs = t.game.find((l) => l.id === 'team-runs')!
     expect(runs.entries.length).toBe(3)
     expect(runs.entries.every((r) => r.gameId !== 'G4')).toBe(true)
-    const stories = teamStories({ dataset: ds, summaries: G.map((x) => summarizeGame(ds, x)), batting: ds.batting, pitching: ds.pitching })
-    expect(stories.find((s) => s.id === 'streak')?.text).toBe('目前 3 連勝，最近完賽的一場 1：0 擊敗甲隊')
   })
   it('the recap, the share text and 歷來對戰 say 比賽進行中', () => {
     const s = summarizeGame(ds, G[3], LIVE)

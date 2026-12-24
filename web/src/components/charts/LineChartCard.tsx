@@ -16,7 +16,7 @@ export interface LineChartCardProps extends Omit<ChartFrameProps, 'children' | '
   yWidth?: number
   /** Makes each point a button (e.g. open that game). */
   onPointClick?: (datum: LineDatum) => void
-  /** Where each season starts (data/timeScale seasonBreaks): a dashed divider with the season's name. */
+  /** Where each season starts (data/timeScale seasonBreaks): a dashed divider with the season's name over it, clear of the lines. */
   breaks?: Array<{ x: string; label: string }>
 }
 
@@ -33,9 +33,9 @@ export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40,
   const anim = useChartAnimation()
   const fmt = formatValue ?? ((v: number) => String(v))
   const last = data.length - 1
-  // With dividers the x axis runs on the points' order (`__i`), not their date labels: two games on one day share a label,
-  // and with a repeated label the chart places points by order anyway, so a divider named by its label would not land.
-  const indexed = !!breaks?.length
+  // Where two games of one day share a label, or with dividers, the x axis runs on the points' order (`__i`), not on the labels: by
+  // label the tooltip gave both games the first one's numbers (2026-12-24), and a divider named by its label would not land.
+  const indexed = !!breaks?.length || new Set(data.map((d) => d.name)).size < data.length
   const rows = indexed ? data.map((d, i) => ({ ...d, __i: i })) : data
   const nameAt = (v: unknown) => (indexed ? String(data[Number(v)]?.name ?? '') : String(v))
   const lines = (breaks ?? []).map((b) => ({ ...b, at: data.findIndex((d) => d.name === b.x) })).filter((b) => b.at > 0)
@@ -43,7 +43,7 @@ export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40,
   return (
     <ChartFrame height={height} legend={<ChartLegend series={resolved} />} {...frame}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} {...chartName(frame.title)} margin={{ top: 8, right: endRoom(data), bottom: 0, left: -4 }} {...chartClick(data, onPointClick)}>
+        <LineChart data={rows} {...chartName(frame.title)} margin={{ top: lines.length ? 24 : 8, right: endRoom(data), bottom: 0, left: -4 }} {...chartClick(data, onPointClick)}>
           <CartesianGrid stroke="var(--grid)" strokeDasharray="0" vertical={false} />
           <XAxis dataKey={indexed ? '__i' : 'name'} {...axisCommon} axisLine={{ stroke: 'var(--axis)' }} minTickGap={16} {...(indexed ? { tickFormatter: nameAt } : {})} />
           <YAxis {...axisCommon} width={yWidth} domain={yDomain} tickFormatter={fmt} tickCount={5} />
@@ -53,16 +53,16 @@ export function LineChartCard({ data, series, formatValue, yDomain, yWidth = 40,
           />
           {lines.map((b) => (
             <ReferenceLine key={b.at} x={b.at} stroke="var(--axis)" strokeDasharray="4 3"
-              label={{ value: b.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 11 }} />
+              label={{ value: b.label, position: 'top', fill: 'var(--muted)', fontSize: 12 }} />
           ))}
           {resolved.map((s) => (
             <Line
               key={s.key}
-              type="monotone"
+              type="linear"
               dataKey={s.key}
               name={s.label}
               stroke={s.color}
-              strokeWidth={2}
+              strokeWidth={2.5}
               strokeLinecap="round"
               strokeLinejoin="round"
               dot={endDot(s.color, last)}

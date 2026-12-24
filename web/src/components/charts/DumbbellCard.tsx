@@ -1,43 +1,46 @@
 import { Card } from '../ui/Card'
 import { EmptyState } from '../ui/EmptyState'
 import { cx } from '../../lib/format'
+import { Fig, FigureTable, NameCell, nameWidth, RefHead, ROW_DASH } from '../ui/FigureTable'
 
-export interface DumbbellRow { name: string; a: number; b: number; n?: string }
+export interface DumbbellRow { name: string; a: number; b: number; n?: string; /** a sample still small: his figures in grey */ soft?: boolean }
+
+const Dot = ({ hollow, className }: { hollow?: boolean; className?: string }) => (
+  <i aria-hidden className={`inline-block shrink-0 size-3.5 rounded-full ${hollow ? 'bg-surface shadow-[inset_0_0_0_2.5px_var(--ink)]' : 'bg-[var(--ours)]'} ${className ?? ''}`} />
+)
 
 /**
- * 防禦率和 FIP (數據呈現改版 A): one row a pitcher, ERA a filled dot and FIP a hollow one on the same scale, a line between;
- * the longer the line, the more of his runs came from the defence, the order of events or a small sample.
+ * 防禦率和 FIP (數據呈現改版 A): one row a pitcher, ERA a filled dot and FIP a ring on the same scale, a line between; the longer the
+ * line, the more of his runs came from the defence, the order of events or a small sample. The dashed line: the team's own number
+ * (its FIP is set equal to its ERA).
  */
-export function DumbbellCard({ title, subtitle, rows, aLabel, bLabel, lo, hi, ticks, format, onPick, emptyText = '還沒有資料', id, className }: {
-  title: string; subtitle?: string; rows: DumbbellRow[]; aLabel: string; bLabel: string; lo: number; hi: number; ticks: number[]; format: (v: number) => string
+export function DumbbellCard({ title, subtitle, rows, team, aLabel, bLabel, format, onPick, emptyText = '還沒有資料', id, className }: {
+  title: string; subtitle?: string; rows: DumbbellRow[]; team?: number | null; aLabel: string; bLabel: string; format: (v: number) => string
   onPick?: (name: string) => void; emptyText?: string; id?: string; className?: string
 }) {
-  const at = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100))}%`
+  const vs = [...rows.flatMap((r) => [r.a, r.b]), ...(team === null || team === undefined ? [] : [team])]
+  // (the team's line never so far right that its words leave the plot)
+  const lo = Math.min(0, ...vs), hi = Math.max(...vs, lo + 1, (team ?? 0) / 0.66)
+  const share = (v: number) => (v - lo) / (hi - lo), at = (v: number) => `${(share(v) * 100).toFixed(2)}%`
   return (
-    <Card id={id} title={title} subtitle={subtitle} className={className}
-      action={<span className="text-[12px] text-ink-2 inline-flex gap-3"><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full inline-block" style={{ background: 'var(--accent)' }} />{aLabel}</span><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full inline-block" style={{ background: 'var(--surface)', boxShadow: 'inset 0 0 0 2px var(--series-7)' }} />{bLabel}</span></span>}>
+    <Card id={id} title={title} subtitle={subtitle} className={className}>
       {rows.length === 0 ? <EmptyState title={emptyText} /> : (
-        <div className="figure-body" role="group" aria-label={title}>
-          <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_6.5rem] gap-x-3 text-[11px] text-muted pb-1" aria-hidden>
-            <span /><span className="relative h-4">{ticks.map((v) => <span key={v} className="absolute -translate-x-1/2" style={{ left: at(v) }}>{format(v)}</span>)}</span><span />
-          </div>
-          {rows.map((r) => {
-            const Tag = onPick ? 'button' : 'div'
-            const lo2 = Math.min(r.a, r.b), hi2 = Math.max(r.a, r.b)
-            return (
-              <Tag key={r.name} role={onPick ? undefined : 'img'} {...(onPick ? { type: 'button' as const, onClick: () => onPick(r.name) } : {})} aria-label={`${r.name}：${aLabel} ${format(r.a)}，${bLabel} ${format(r.b)}${r.n ? `，${r.n}` : ''}`}
-                className={cx('w-full grid grid-cols-[4.5rem_minmax(0,1fr)_6.5rem] gap-x-3 items-center h-10 border-t border-border text-[14px] text-left bg-transparent', onPick && 'cursor-pointer hover:bg-surface-2')}>
-                <span className="truncate text-ink" >{r.name}</span>
-                <span className="relative h-10" aria-hidden>
-                  <i className="absolute top-[19px] h-[2px] rounded-full" style={{ left: at(lo2), width: `calc(${at(hi2)} - ${at(lo2)})`, background: 'var(--series-2)' }} />
-                  <b className="absolute top-[13px] size-[14px] rounded-full -translate-x-1/2" style={{ left: at(r.b), background: 'var(--surface)', boxShadow: '0 0 0 2px var(--series-7)' }} />
-                  <b className="absolute top-[13px] size-[14px] rounded-full -translate-x-1/2" style={{ left: at(r.a), background: 'var(--accent)', boxShadow: '0 0 0 2px var(--surface)' }} />
+        <div className="@container"><FigureTable label={title} rows={rows} rowKey={(r) => r.name} onRow={onPick && ((r) => onPick(r.name))}
+          rowLabel={(r) => `${r.name}：${aLabel} ${format(r.a)}，${bLabel} ${format(r.b)}${r.n ? `，${r.n}` : ''}`}
+          columns={[
+            { key: 'name', head: <span className="sr-only">投手</span>, width: nameWidth(rows.map((r) => r.name), 24), align: 'left', cell: (r) => <NameCell name={r.name} /> },
+            { key: 'plot', align: 'left', head: team === null || team === undefined ? undefined : <span className="block mx-2"><RefHead line={share(team)} max={1}>全隊 <span className="figure">{format(team)}</span></RefHead></span>,
+              cell: (r) => (
+                <span aria-hidden className="relative block h-[42px] mx-2">
+                  {team !== null && team !== undefined && <span className={cx('absolute -top-px bottom-0 -translate-x-px', ROW_DASH)} style={{ left: at(team) }} />}
+                  <span className="absolute top-5 h-0.5 bg-[var(--series-2)]" style={{ left: at(Math.min(r.a, r.b)), width: `${(Math.abs(share(r.a) - share(r.b)) * 100).toFixed(2)}%` }} />
+                  <span className="absolute top-3.5 -translate-x-1/2" style={{ left: at(r.b) }}><Dot hollow className="block!" /></span>
+                  <span className="absolute top-3.5 -translate-x-1/2" style={{ left: at(r.a) }}><Dot className="block!" /></span>
                 </span>
-                <span className="text-right"><b>{format(r.a)}</b> <span className="text-muted">／{format(r.b)}</span></span>
-              </Tag>
-            )
-          })}
-        </div>
+              ) },
+            { key: 'a', width: 21, head: <span className="inline-flex items-center gap-1.5"><Dot className="size-2.5!" />{aLabel}</span>, cell: (r) => <Fig lead soft={r.soft}>{format(r.a)}</Fig> },
+            { key: 'b', width: 18, head: <span className="inline-flex items-center gap-1.5"><Dot hollow className="size-2.5!" />{bLabel}</span>, cell: (r) => <Fig soft={r.soft}>{format(r.b)}</Fig> },
+          ]} /></div>
       )}
     </Card>
   )

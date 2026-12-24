@@ -1,17 +1,17 @@
 import { useDataStore } from '../store/data'
-import { StrikeRatioCard } from '../components/charts/StrikeRatioCard'
+import { StrikeRatioCard, STRIKE_SMALL_SAMPLE } from '../components/charts/StrikeRatioCard'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { BedDouble, Download, Printer } from 'lucide-react'
+import { Download, Printer } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { downloadCsv } from '../lib/csv'
-import { scopeText } from '../components/layout/FilterChips'
 import { TEAM_NAME } from '../data/seed'
 import { useLocation } from 'react-router-dom'
 import { useLinkedSort } from '../hooks/useLinkedSort'
 import { useOpenGame } from '../hooks/useOpenGame'
-import { PageHeader } from '../components/layout/PageHeader'
+import { FilterChips, scopeText } from '../components/layout/FilterChips'
 import { Section, SectionNav } from '../components/layout/SectionNav'
+import { Cols } from '../components/layout/Cols'
 import { Card } from '../components/ui/Card'
 import { DataTable, type Column } from '../components/ui/DataTable'
 import { StatCards } from '../components/ui/StatCards'
@@ -24,23 +24,27 @@ import { PlatoonCard } from '../components/ui/PlatoonCard'
 import { battedColumns } from '../components/ui/BattedBallTable'
 import { useQualRule } from '../hooks/useQualRule'
 import { minOutsPitched, outsGapText } from '../data/qualify'
-import { StatGroup, StatTile } from '../components/ui/StatTile'
+import { PitchingLead, byInnings, mostInnings } from '../components/ui/PitchingLead'
+import { KWall } from '../components/ui/KWall'
+import { strikeoutCards } from '../data/strikeouts'
+import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
 import { DemoBanner } from '../components/ui/DemoBanner'
 import { useUiStore } from '../store/ui'
 import { NoGames } from '../components/ui/NoGames'
 import { BelowMinimum, compactColumns, tagNameColumn, useTableView, withFraction, withJerseyColumn, withLinked } from '../components/ui/jerseyColumn'
 import { withNumbers } from '../data/rosterSort'
 import { LeaderStrip, leaderOf, tieNote, type Leader, type LeaderResult } from '../components/ui/Leaders'
-import { BarChartCard } from '../components/charts/lazy'
 import { LineChartCard } from '../components/charts/lazy'
-import { WorkloadCard, type WorkloadRow, type WorkloadSeg } from '../components/charts/WorkloadCard'
-import { pointDate, seasonBreaks, spansSeasons, trendWindow } from '../data/timeScale'
+import { PitcherTable, type PitcherRow } from '../components/charts/PitcherTable'
+import { RecentPitchesCard, type RecentGame, type RecentRow } from '../components/charts/RecentPitchesCard'
+import { bySeason, pointDate, seasonBreaks, spansSeasons, trendWindow } from '../data/timeScale'
 import { DumbbellCard } from '../components/charts/DumbbellCard'
+import { Fig, FigureTable, NameCell, nameWidth, RefBar, RefHead } from '../components/ui/FigureTable'
 import { PitchCountCard, type PitchOuting } from '../components/charts/PitchCountCard'
-import { AvailabilityCard } from '../components/charts/AvailabilityCard'
-import { FindingTiles } from '../components/ui/FindingTiles'
-import { pitchingFindings } from '../data/findings'
-import { outings, restBoard } from '../data/pitchRest'
+import { availability, AvailabilityCard, type LastDay } from '../components/charts/AvailabilityCard'
+import { armOutings, outings, restBoard } from '../data/pitchRest'
+import { isIntra, storedId } from '../data/intrasquad'
+import { seasonOfDate } from '../data/seasons'
 import { localDate } from '../lib/dates'
 import { TEAM } from '../config/team'
 import { useStats } from '../hooks/useStats'
@@ -114,51 +118,101 @@ export function PitchingPage() {
   }, [s.pitchers, minOuts])
   // 好壞球分佈: every pitcher who threw (the card sorts them itself)
   const mix = useMemo(() => s.pitchers.filter((p) => p.pc > 0).map((p) => ({ name: p.name, strikes: p.strikes, balls: p.balls })), [s.pitchers])
-  const csw = useMemo(() => [...s.pitchers].filter((p) => p.pc >= 20).sort((a, b) => (b.cswPct ?? 0) - (a.cswPct ?? 0)).map((p) => ({ name: p.name, csw: Number(((p.cswPct ?? 0) * 100).toFixed(1)) })), [s.pitchers])
+  const csw = useMemo(() => s.pitchers.filter((p) => p.pc >= 20 && p.cswPct !== null).sort((a, b) => (b.cswPct as number) - (a.cswPct as number) || b.pc - a.pc).slice(0, 12), [s.pitchers])
+  // (the team's line never so far right that its words leave the card)
+  const cswMax = Math.max(0.05, ...csw.map((p) => (p.cswPct as number) * 1.04), (s.teamPitch.cswPct ?? 0) / 0.64)
   // 長時間軸 (2026-12-04): across seasons a 10-game window, dates with their year and a divider at each season
   const multi = useMemo(() => spansSeasons(s.summaries.map((g) => g.game.date)), [s.summaries])
   const trendWin = trendWindow(multi)
-  const trendBreaks = useMemo(() => (multi ? seasonBreaks(s.summaries.map((g) => ({ date: g.game.date, name: pointDate(g.game.date, true) }))) : undefined), [s.summaries, multi])
-  const trend = useMemo(() => s.summaries.map((g, i) => {
-    const window = s.summaries.slice(Math.max(0, i - trendWin + 1), i + 1).map((x) => x.game.id)
+  // (the games with a pitching row: one typed in with the batting only would stand on the line as 0.00)
+  const trendGames = useMemo(() => { const ids = new Set(s.pitching.map((p) => p.gameId)); return s.summaries.filter((g) => ids.has(g.game.id)) }, [s.summaries, s.pitching])
+  const trendBreaks = useMemo(() => (multi ? seasonBreaks(trendGames.map((g) => ({ date: g.game.date, name: pointDate(g.game.date, true) }))) : undefined), [trendGames, multi])
+  const trend = useMemo(() => trendGames.flatMap((g, i) => {
+    const window = trendGames.slice(Math.max(0, i - trendWin + 1), i + 1).map((x) => x.game.id)
     const line = pitchingLines(s.pitching.filter((p) => window.includes(p.gameId)), [], params)
     const outs = line.reduce((a, l) => a + l.outs, 0), er = line.reduce((a, l) => a + l.er, 0), bb = line.reduce((a, l) => a + l.bb, 0), h = line.reduce((a, l) => a + l.h, 0)
-    return { id: g.game.id, name: pointDate(g.game.date, multi), ERA: outs ? Number(((er * params.inningsPerGame) / (outs / 3)).toFixed(2)) : 0, WHIP: outs ? Number(((bb + h) / (outs / 3)).toFixed(2)) : 0 }
-  }), [s.summaries, s.pitching, params, trendWin, multi])
+    // (nobody out yet: there is no rate, and 0.00 would read as a perfect one)
+    return outs ? [{ id: g.game.id, name: pointDate(g.game.date, multi), ERA: Number(((er * params.inningsPerGame) / (outs / 3)).toFixed(2)), WHIP: Number(((bb + h) / (outs / 3)).toFixed(2)) }] : []
+  }), [trendGames, s.pitching, params, trendWin, multi])
 
-  // 重點 / 誰投了多少 / 防禦率和 FIP / 每場用球數 / 誰可以投 (數據呈現改版 A＋C, 2026-12-02)
-  const findings = useMemo(() => pitchingFindings({ pitchers: s.pitchers, teamPitch: s.teamPitch }), [s.pitchers, s.teamPitch])
+  // (「12.00」 on the axis is a figure wider than 「3.00」)
+  const trendAxis = Math.max(0, ...trend.flatMap((t) => [t.ERA, t.WHIP])) > 8 ? 50 : undefined
+
+  // the opening: the pitcher with the most innings, and every strikeout on its card
+  const ace = useMemo(() => mostInnings(s.pitchers), [s.pitchers])
+  const inOrder = useMemo(() => s.pitchers.filter((p) => p.bf > 0 || p.outs > 0).sort(byInnings), [s.pitchers])
+  const { photos, settled } = usePlayerPhotos()
+  const configured = useDataStore((st) => st.cloud.configured)
+  const kRows = useMemo(() => {
+    // (in the order of the games: a game typed in later may stand after a newer one in the rows)
+    const at = new Map(s.allSummaries.map((g, i) => [g.game.id, i]))
+    const cards = strikeoutCards([...s.pitching].sort((a, b) => (at.get(a.gameId) ?? 0) - (at.get(b.gameId) ?? 0)))
+    return inOrder.map((p) => ({ name: p.name, cards: cards.get(p.name) ?? [] })).filter((r) => r.cards.length).sort((a, b) => b.cards.length - a.cards.length)
+  }, [s.pitching, inOrder, s.allSummaries])
+  // the games with a pitching row, oldest first; a 隊內賽 the filter counts is one game, its two sides' pitchers together
+  const thrown = useMemo<RecentGame[]>(() => {
+    const ids = new Set(s.pitching.map((p) => storedId(p.gameId))), out = new Map<string, RecentGame>()
+    for (const { game } of s.allSummaries) { const id = storedId(game.id); if (ids.has(id) && !out.has(id)) out.set(id, { id, date: game.date, opponent: isIntra(game) ? '隊內賽' : game.opponent }) }
+    return [...out.values()]
+  }, [s.pitching, s.allSummaries])
   const setFilters = useDataStore((st) => st.setFilters)
   const allOutings = useMemo(() => outings(s.dataset), [s.dataset])
-  const gameIds = useMemo(() => new Set(s.summaries.map((g) => g.game.id)), [s.summaries])
-  const workload = useMemo<WorkloadRow[]>(() => {
-    const by = new Map<string, WorkloadSeg[]>()
-    for (const o of allOutings) {
-      if (!gameIds.has(o.gameId) || o.pitches <= 0) continue
-      by.set(o.pitcher, [...(by.get(o.pitcher) ?? []), { gameId: o.gameId, date: o.date, opponent: o.opponent, pitches: o.pitches }])
-    }
-    return [...by].map(([name, segs]) => ({ name, segs, total: segs.reduce((a, g) => a + g.pitches, 0), ipText: s.pitchers.find((p) => p.name === name)?.ipDisplay ?? '0.0' })).sort((a, b) => b.total - a.total).slice(0, 8)
-  }, [allOutings, gameIds, s.pitchers])
-  const dumbbell = useMemo(() => [...eraPool.list].filter((p) => p.era !== null && p.fip !== null).sort((a, b) => b.outs - a.outs).slice(0, 10).map((p) => ({ name: p.name, a: p.era as number, b: p.fip as number, n: `${p.ipDisplay} 局` })), [eraPool])
-  const dumbbellScale = useMemo(() => {
-    const vs = dumbbell.flatMap((d) => [d.a, d.b])
-    const lo = Math.max(0, Math.floor(Math.min(...vs, 3) - 0.5)), hi = Math.ceil(Math.max(...vs, 3) + 0.5)
-    const step = (hi - lo) / 3
-    return { lo, hi, ticks: [lo, lo + step, lo + 2 * step, hi].map((v) => Number(v.toFixed(2))) }
-  }, [dumbbell])
-  const pitchGames = useMemo(() => s.summaries.map((g) => ({ id: g.game.id, date: g.game.date, opponent: g.game.opponent })), [s.summaries])
+  // 投手: every pitcher, the most innings first; across seasons each with his innings season by season
+  const pitcherRows = useMemo<PitcherRow[]>(() => {
+    const date = new Map(s.allSummaries.map((g) => [g.game.id, g.game.date]))
+    const row = (p: PitchingLine): PitcherRow => ({ name: p.name, outs: p.outs, ip: p.ipDisplay, era: p.era, whip: p.whip, r: p.r })
+    const by = new Map<string, Array<{ date: string; outs: number }>>()
+    if (multi) for (const [gameId, lines] of pitchingByGame(s.pitching, [], params)) for (const [name, l] of lines) by.set(name, [...(by.get(name) ?? []), { date: date.get(gameId) ?? '', outs: l.outs }])
+    return inOrder.map((p) => ({
+      ...row(p),
+      ...(multi ? { seasons: bySeason(by.get(p.name) ?? [], (x) => x.date).map((b) => ({ label: b.label, outs: b.items.reduce((n, x) => n + x.outs, 0) })).filter((x) => x.outs > 0).map((x) => ({ ...x, ip: ipDisplay(x.outs) })) } : {}),
+    }))
+  }, [inOrder, s.pitching, s.allSummaries, params, multi])
+  const seasons = useMemo(() => (multi ? bySeason(s.summaries, (g) => g.game.date).filter((b) => b.from).map(({ label, from, to }) => ({ label, from, to })) : []), [s.summaries, multi])
+  const dumbbell = useMemo(() => [...eraPool.list].filter((p) => p.era !== null && p.fip !== null).sort((a, b) => b.outs - a.outs).slice(0, 10).map((p) => ({ name: p.name, a: p.era as number, b: p.fip as number, n: `${p.ipDisplay} 局`, soft: p.outs < minOuts })), [eraPool, minOuts])
   const gameOutings = useMemo(() => {
-    const out = new Map<string, Map<string, PitchOuting>>()
+    const out = new Map<string, Map<string, PitchOuting>>(), outs = new Map<string, number>(), partial = new Set(allOutings.filter((o) => o.unknownPAs).map((o) => `${o.gameId}|${o.pitcher}`))
     for (const [gameId, lines] of pitchingByGame(s.pitching, [], params)) for (const [pitcher, l] of lines) {
       if (l.pc <= 0 && l.bf <= 0) continue
-      const m = out.get(pitcher) ?? new Map<string, PitchOuting>(); m.set(gameId, { pitches: l.pc, ip: l.ipDisplay, r: l.r, k: l.k, bb: l.bb }); out.set(pitcher, m)
+      // (a 隊內賽 he pitched for both sides is one game of one arm)
+      const m = out.get(pitcher) ?? new Map<string, PitchOuting>(), id = storedId(gameId), was = m.get(id), n = (outs.get(`${id}|${pitcher}`) ?? 0) + l.outs
+      outs.set(`${id}|${pitcher}`, n)
+      m.set(id, { pitches: l.pc + (was?.pitches ?? 0), partial: partial.has(`${gameId}|${pitcher}`) || !!was?.partial, ip: ipDisplay(n), r: l.r + (was?.r ?? 0), k: l.k + (was?.k ?? 0), bb: l.bb + (was?.bb ?? 0) })
+      out.set(pitcher, m)
     }
     return out
-  }, [s.pitching, params])
+  }, [s.pitching, params, allOutings])
   const countPitchers = useMemo(() => [...gameOutings].map(([name, m]) => ({ name, total: [...m.values()].reduce((a, o) => a + o.pitches, 0) })).sort((a, b) => b.total - a.total).map((x) => x.name), [gameOutings])
   const today = localDate()
   // (every game, 隊內賽 from both sides too: an arm does not know which games the page counts)
-  const board = useMemo(() => restBoard(s.full, today), [s.full, today])
+  const arms = useMemo(() => armOutings(s.full), [s.full])
+  const board = useMemo(() => restBoard(s.full, today, undefined, arms), [s.full, today, arms])
+  // the last day each of them threw, in the season of the latest outing
+  const lastDays = useMemo(() => {
+    const past = arms.filter((o) => o.date <= today), season = seasonOfDate(past.reduce((d, o) => (o.date > d ? o.date : d), ''))
+    const out = new Map<string, LastDay>()
+    for (const o of past) {
+      if (seasonOfDate(o.date) !== season) continue
+      const was = out.get(o.pitcher)
+      if (!was || o.date > was.date) out.set(o.pitcher, { date: o.date, pitches: o.pitches, unknownPAs: o.unknownPAs })
+      else if (o.date === was.date) out.set(o.pitcher, { ...was, pitches: was.pitches + o.pitches, unknownPAs: was.unknownPAs + o.unknownPAs })
+    }
+    return out
+  }, [arms, today])
+  // 最近四場的用球數: the pitchers who threw in them, in the order of 誰可以投 beside it (read across, a line is one man)
+  const recentGames = useMemo(() => thrown.slice(-4), [thrown])
+  const recentRows = useMemo<RecentRow[]>(() => {
+    const ids = new Set(recentGames.map((g) => g.id)), by = new Map<string, RecentRow['by']>()
+    for (const o of allOutings) {
+      const id = storedId(o.gameId)
+      if (!ids.has(id)) continue
+      // (a 隊內賽 he pitched for both sides: every pitch of that day, as 誰可以投 counts them)
+      const m: RecentRow['by'] = by.get(o.pitcher) ?? new Map(), was = m.get(id)
+      by.set(o.pitcher, m.set(id, { pitches: o.pitches + (was?.pitches ?? 0), unknownPAs: o.unknownPAs + (was?.unknownPAs ?? 0) }))
+    }
+    const { wait, thrown: may } = availability({ ...board, last: lastDays }), place = new Map([...wait, ...may].map((r, i) => [r.name, i]))
+    return inOrder.filter((p) => by.has(p.name)).map((p) => ({ name: p.name, by: by.get(p.name)! })).sort((a, b) => (place.get(a.name) ?? Infinity) - (place.get(b.name) ?? Infinity) || 0)
+  }, [allOutings, recentGames, inOrder, board, lastDays])
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])
   const leaders = useMemo(() => {
     const q = (p: PitchingLine) => p.outs >= minOuts
@@ -201,7 +255,7 @@ export function PitchingPage() {
   // 情境拆分: the batters the whole staff faced, or one pitcher's (by batters faced)
   const [splitWho, setSplitWho] = useState('')
   const splitRows = useMemo(() => (splitWho ? s.pitching.filter((p) => p.pitcher === splitWho) : s.pitching), [s.pitching, splitWho])
-  const splitPicker = <Select size="sm" label="對象" aria-label="情境拆分的對象" value={splitWho} onChange={(e) => setSplitWho(e.target.value)}
+  const splitPicker = <Select size="sm" label="對象" aria-label="情境拆分的對象" className="max-sm:max-w-[13rem]" value={splitWho} onChange={(e) => setSplitWho(e.target.value)}
     options={[{ value: '', label: '全隊' }, ...[...s.pitchers].filter((p) => p.bf > 0).sort((a, b) => b.bf - a.bf).map((p) => ({ value: p.name, label: `${p.name}（面對 ${p.bf} 人次）` }))]} />
   const gapNote = s.teamPitch.sitGaps > 0 ? `；有 ${s.teamPitch.sitGaps} 次換投發生在沒有記壘上跑者的半局（較早匯入的比賽），IR、IRS%、BS 沒有算這幾次` : ''
   // 列印: one A4 page of the batting and pitching totals in the current filter (the filters travel in the link)
@@ -215,47 +269,61 @@ export function PitchingPage() {
   }, [s.teamPitch, view, teamWin])
 
   if (!s.summary.games && !s.pitching.length) return <NoGames title="投球"><PlayerPeek tab="pitching" name={peek.name} order={order} onPick={peek.open} /></NoGames>
+  const pick = (name: string) => openPlayer({ name })
+  const lead = <PitchingLead title="投球" team={s.teamPitch} games={new Set(s.allSummaries.map((g) => storedId(g.game.id))).size} pitcher={ace} number={ace && numbers.get(ace.name)} photo={ace && photos.get(ace.name)} ready={settled || !configured} onPick={pick} />
+  const mayPitch = <AvailabilityCard available={board.available} resting={board.resting} idle={board.idle} last={lastDays} today={today} room={recentRows.length || undefined} onPick={pick} />
+  const peekPanel = <PlayerPeek tab="pitching" name={peek.name} order={order} onPick={peek.open} />
+  // one game: no line through one point, no FIP out of an inning or two (進階 has it), and its pitches are said once (用球數)
+  const one = thrown.length === 1
+  // games without a pitching row (only the batting was typed in): said once, instead of a page of empty tables
+  if (!ace) return <>{lead}<FilterChips /><DemoBanner />{mayPitch}{peekPanel}</>
   return (
     <>
-      <PageHeader scoped title="投球" description={`ERA、FIP 以每場 ${params.inningsPerGame} 局換算（FIP 常數由我隊所有比賽推算，全隊 FIP＝全隊 ERA）；K/9、BB/9 以 9 局為基準。圖表門檻 IP ≥ ${minIP}${college ? '（大專規程）' : ''}。`}
-        actions={<Button variant="outline" size="sm" icon={<BedDouble />} to="/pitching/rest" title="依 Pitch Smart 建議看每位投手要休幾天、哪天可以再投">投手休息表</Button>} />
-      <SectionNav items={[{ id: 'highlights', label: '重點' }, { id: 'workload', label: '用球' }, { id: 'leaders', label: '領先者' }, { id: 'stats', label: '成績表' }, { id: 'platoon', label: '左右打' }, { id: 'splits', label: '情境' }, { id: 'charts', label: '圖表' }]} />
+      {lead}
+      <KWall id="strikeouts" rows={kRows} onPick={pick} />
+      <SectionNav items={[{ id: 'strikeouts', label: '三振' }, { id: 'pitchers', label: '投手' }, { id: 'workload', label: '用球' }, { id: 'leaders', label: '領先者' }, { id: 'stats', label: '成績表' }, { id: 'platoon', label: '左右打' }, { id: 'splits', label: '情境' }, { id: 'charts', label: '圖表' }]} />
+      <FilterChips />
       <DemoBanner />
-      <FindingTiles id="highlights" title="投手群重點" items={findings} />
-      <StatGroup>
-        <StatTile label="團隊 ERA" to="?view=basic&sort=era&dir=asc#stats" value={s.teamPitch.era ?? 0} format="era" note={`${s.teamPitch.ipDisplay} IP`} />
-        {/* (not the team's FIP: its constant is set so that it equals the team's ERA, 2026-12-22) */}
-        <StatTile label="失分／自責分" to="?view=basic&sort=r#stats" value={s.teamPitch.r} display={`${s.teamPitch.r} / ${s.teamPitch.er}`} note={`非自責分 ${s.teamPitch.r - s.teamPitch.er}`} />
-        <StatTile label="CSW%" to="?view=process&sort=cswPct#stats" value={(s.teamPitch.cswPct ?? 0) * 100} format="pct" note="未揮棒好球＋揮空 ÷ 用球數" />
-        <StatTile label="首球好球率" to="?view=process&sort=fStrikePct#stats" value={(s.teamPitch.fStrikePct ?? 0) * 100} format="pct" />
-      </StatGroup>
-      <div id="workload" className="scroll-mt-28 grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-5">
-        <WorkloadCard rows={workload} onPick={(name) => openPlayer({ name })} onGame={(id) => openGame({ id })} onSeason={(from, to) => setFilters({ from, to })} />
-        <DumbbellCard id="fip" title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少`}
-          rows={dumbbell} aLabel="防禦率" bLabel="FIP" lo={dumbbellScale.lo} hi={dumbbellScale.hi} ticks={dumbbellScale.ticks} format={(v) => v.toFixed(2)} onPick={(name) => openPlayer({ name })} emptyText="還沒有投手投滿 3 局" />
-      </div>
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 md:gap-5">
-        <PitchCountCard className="xl:col-span-2" pitchers={countPitchers} games={pitchGames} outings={gameOutings} dailyMax={TEAM.pitchRest.dailyMax} onGame={(id) => openGame({ id })} />
-        <AvailabilityCard available={board.available} resting={board.resting} idle={board.idle} today={today} />
-      </div>
-      <LeaderStrip id="leaders" leaders={leaders} numbers={numbers} rule={`防禦率、WHIP：${college ? '規定局數' : '隊內'} IP ≥ ${minIP}`} caption={college ? `・規定局數：防禦率、WHIP 需 IP ≥ ${minIP}（大專規程 1 局 × ${s.summary.games} 場）；防禦率同數比投球局數多、再比被安打少` : `・依上方篩選；防禦率、WHIP 需 IP ≥ ${minIP}`} />
-      <Card id="stats" title="投手成績" subtitle={`IP < ${minIP} 標${college ? '還差幾局' : '「未達門檻」'}，不列入領先者與圖表${gapNote}${view === 'advanced' ? `。${winNote}；投手的 RE24 正值＝比一般情況少失分` : view === 'batted' ? '。每個比率只算有記那一項的擊球，小字是 分子/分母；GB＋LD＋FB＋PU＝100%（PU 是內野飛球），Pull／Center／Oppo 用對方打者左右打加落點；BABIP 不含全壘打與觸擊' : ''}`} flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}{printButton}{qualSelect}<Checkbox label="只看達門檻" checked={qualifiedOnly} onChange={setQualifiedOnly} /></span>}>
+      <PitcherTable id="pitchers" rows={pitcherRows} team={{ name: '全隊', outs: s.teamPitch.outs, ip: s.teamPitch.ipDisplay, era: s.teamPitch.era, whip: s.teamPitch.whip, r: s.teamPitch.r }}
+        minOuts={minOuts} minIP={minIP} inningsPerGame={params.inningsPerGame} seasons={seasons} onSeason={(from, to) => setFilters({ from, to })} onPick={pick} />
+      <Section id="workload">
+        <Cols className={recentRows.length ? '@4xl:grid-cols-[3fr_2fr]' : undefined}>
+          <RecentPitchesCard games={recentGames} rows={recentRows} dailyMax={TEAM.pitchRest.dailyMax} onGame={(id) => openGame({ id })} onPick={pick} />
+          {mayPitch}
+        </Cols>
+      </Section>
+      <LeaderStrip id="leaders" whole leaders={leaders} numbers={numbers} rule={`防禦率、WHIP：${college ? '規定局數' : '隊內'} IP ≥ ${minIP}`} caption={college ? `・規定局數：防禦率、WHIP 需 IP ≥ ${minIP}（大專規程 1 局 × ${s.summary.games} 場）；防禦率同數比投球局數多、再比被安打少` : `・依上方篩選；防禦率、WHIP 需 IP ≥ ${minIP}`} />
+      <Card id="stats" title="投手成績" subtitle={`ERA、FIP 以每場 ${params.inningsPerGame} 局換算；IP < ${minIP} 標${college ? '還差幾局' : '「未達門檻」'}，不列入領先者與圖表${gapNote}${view === 'advanced' ? `。FIP 常數由我隊所有比賽推算（全隊 FIP＝全隊 ERA）；K/9、BB/9 以 9 局為基準。${winNote}；投手的 RE24 正值＝比一般情況少失分` : view === 'batted' ? '。每個比率只算有記那一項的擊球，小字是 分子/分母；GB＋LD＋FB＋PU＝100%（PU 是內野飛球），Pull／Center／Oppo 用對方打者左右打加落點；BABIP 不含全壘打與觸擊' : ''}`} flush action={<span className="flex items-center gap-3 flex-wrap justify-end">{tableView.toggle}{csvButton}{printButton}{qualSelect}<Checkbox label="只看達門檻" checked={qualifiedOnly} onChange={setQualifiedOnly} /></span>}>
         {/* the column set sits right on the table it changes (on a phone the table is screens below the page title) */}
-        <div className="px-5 py-3 border-b border-border"><Tabs size="sm" aria-label="欄位組" value={view} onChange={setView} items={[{ value: 'basic', label: '基本' }, { value: 'advanced', label: '進階' }, { value: 'process', label: '過程指標' }, { value: 'batted', label: '擊球剖面' }]} /></div>
+        <div className="px-[var(--card-x)] py-3 border-b border-border"><Tabs size="sm" aria-label="欄位組" value={view} onChange={setView} items={[{ value: 'basic', label: '基本' }, { value: 'advanced', label: '進階' }, { value: 'process', label: '過程指標' }, { value: 'batted', label: '擊球剖面' }]} /></div>
         {tableView.cards
           ? <StatCards columns={cardColumns} lowFirst={LESS_IS_BETTER} scrollTo={hl} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} key={`cards-${linked.tableKey}`} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'batted' ? 'bip' : 'outs', dir: 'desc' }} team={s.teamPitch} highlightKey={peek.name ?? hl} onRowClick={openPlayer} onOrder={setOrder} />
-          : <div ref={tableView.box}><DataTable columns={tableColumns} all={full} tight={tableView.compact || short} snug={tableView.snug || narrow} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'batted' ? 'bip' : 'outs', dir: 'desc' }} highlightKey={peek.name ?? hl} scrollToHighlight={peeked.current ? 'nearest' : true} onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={480} /></div>}
+          : <div ref={tableView.box}><DataTable columns={tableColumns} all={full} tight={tableView.compact || short} snug={tableView.snug || narrow} rows={withNumbers(rows, s.dataset.roster)} rowKey={(r) => r.name} footer={footer} key={linked.tableKey} revealSort={!!linked.sortKey} defaultSort={linked.sortKey && columnsFor(view).some((c) => c.key === linked.sortKey) ? { key: linked.sortKey as never, dir: linked.dir } : { key: view === 'batted' ? 'bip' : 'outs', dir: 'desc' }} highlightKey={peek.name ?? hl} scrollToHighlight={peeked.current ? 'nearest' : true} onRowClick={openPlayer} onOrder={setOrder} dense maxHeight={600} /></div>}
       </Card>
-      <PlatoonCard id="platoon" side="pit" rows={s.pitching} />
-      <SplitsCard id="splits" side="pit" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} title="情境拆分（面對的打者）" />
+      <PlatoonCard id="platoon" side="pit" rows={s.pitching} tight />
+      {/* (the 球數 tab's own switch as wide as its words, not as the card) */}
+      <div className="[&_div:has(>[role=tablist])]:self-start"><SplitsCard id="splits" side="pit" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} tight /></div>
       <Section id="charts">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
-        <StrikeRatioCard rows={mix} onPick={(name) => openPlayer({ name })} />
-        <BarChartCard title="CSW% 排行" subtitle="用球數 ≥ 20；未揮棒好球＋揮空 ÷ 用球數" data={csw} onBarClick={openPlayer} series={[{ key: 'csw', label: 'CSW%' }]} layout="horizontal" showLabels formatValue={(v) => `${v.toFixed(1)}%`} categoryWidth={64} />
-        <LineChartCard title="ERA / WHIP 走勢" subtitle={s.summaries.length >= trendWin ? `近 ${trendWin} 場滾動${multi ? '（跨季時用 10 場，虛線是換季）' : ''}；點一下看那一場` : `目前 ${s.summaries.length} 場，為累計（滿 ${trendWin} 場後改為近 ${trendWin} 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'ERA', label: 'ERA' }, { key: 'WHIP', label: 'WHIP' }]} formatValue={(v) => v.toFixed(2)} />
-      </div>
+      {/* (what came of the pitching side by side, then the pitches: about as many rows on the left as on the right) */}
+      <Cols className="@4xl:grid-cols-2">
+        {!one && <DumbbellCard id="fip" className={trend.length > 1 ? undefined : '@4xl:col-span-2'} title="防禦率和 FIP" subtitle={`${eraPool.small ? `還沒有 3 位投手達門檻（IP ≥ ${minIP}），先列投滿 3 局的投手，樣本還小。` : ''}FIP 只看三振、保送、全壘打；差距可能來自守備、事件順序或樣本太少。虛線是全隊（全隊 FIP＝全隊防禦率）`}
+          rows={dumbbell} team={s.teamPitch.era} aLabel="防禦率" bLabel="FIP" format={(v) => f2(v).replace('-', '−')} onPick={pick} emptyText="還沒有投手投滿 3 局" />}
+        {trend.length > 1 && <LineChartCard title="ERA / WHIP 走勢" subtitle={trendGames.length >= trendWin ? `近 ${trendWin} 場滾動${multi ? '（跨季時用 10 場，虛線是換季）' : ''}；點一下看那一場` : `目前 ${trendGames.length} 場，為累計（滿 ${trendWin} 場後改為近 ${trendWin} 場滾動）；點一下看那一場`} onPointClick={openGame} data={trend} breaks={trendBreaks} series={[{ key: 'ERA', label: 'ERA', color: 'var(--ours)' }, { key: 'WHIP', label: 'WHIP', color: 'var(--ink-2)' }]} formatValue={(v) => v.toFixed(2)} yWidth={trendAxis} />}
+        <StrikeRatioCard rows={mix} onPick={pick} className={csw.length > 1 ? undefined : '@4xl:col-span-2'} />
+        {/* (one name is no ranking: 過程指標 has his) */}
+        {csw.length > 1 && <Card title="CSW% 排行" subtitle={`沒揮棒的好球＋揮空 ÷ 用球數；用球數 ≥ 20 的投手，前 12 名；灰字：不到 ${STRIKE_SMALL_SAMPLE} 球`}>
+          <div className="@container"><FigureTable label="CSW% 排行" rows={csw} rowKey={(p) => p.name} onRow={openPlayer} rowLabel={(p) => `${p.name}：CSW ${pct(p.cswPct)}，${p.pc} 球`}
+              columns={[
+                { key: 'name', head: <span className="sr-only">投手</span>, width: nameWidth(csw.map((p) => p.name), 25), align: 'left', cell: (p) => <NameCell name={p.name} /> },
+                { key: 'pc', head: '球數', width: 12, cell: (p) => <Fig soft>{p.pc}</Fig> },
+                { key: 'csw', head: 'CSW%', width: 21, cell: (p) => <Fig lead soft={p.pc < STRIKE_SMALL_SAMPLE} className={p.pc < STRIKE_SMALL_SAMPLE ? 'font-medium!' : undefined}>{pct(p.cswPct)}</Fig> },
+                { key: 'bar', align: 'left', head: s.teamPitch.cswPct === null ? undefined : <span className="block ml-3.5 md:ml-5"><RefHead line={s.teamPitch.cswPct} max={cswMax}>全隊 {pct(s.teamPitch.cswPct)}</RefHead></span>, cell: (p) => <RefBar className="ml-3.5 md:ml-5" value={p.cswPct as number} max={cswMax} line={s.teamPitch.cswPct} /> },
+              ]} /></div>
+        </Card>}
+      </Cols>
+      {!one && <PitchCountCard pitchers={countPitchers} games={thrown} outings={gameOutings} dailyMax={TEAM.pitchRest.dailyMax} onGame={(id) => openGame({ id })} />}
       </Section>
-      <PlayerPeek tab="pitching" name={peek.name} order={order} onPick={peek.open} />
+      {peekPanel}
     </>
   )
 }

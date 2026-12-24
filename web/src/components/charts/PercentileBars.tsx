@@ -10,19 +10,17 @@ export interface PercentileCardProps {
   rows: PctRow[]
   /** who the player is compared with (subtitle) */
   poolNote: ReactNode
-  footnote?: ReactNode
   /** e.g. 「存成圖片」 */
   action?: ReactNode
   /** e.g. the 長條｜雷達 switch */
   toggle?: ReactNode
 }
 
-/** 「較差 ◀ 藍｜灰 PR 50｜紅 ▶ 較佳」 */
+/** 「較差 [blue, grey, red] 較佳」: what the bars' colours say. */
 function Legend() {
-  const dot = (pr: number) => <span aria-hidden className="inline-block size-2.5 rounded-full align-[-1px]" style={{ background: prMix(pr) }} />
   return (
-    <p className="flex items-center gap-1.5 flex-wrap text-[11px] text-muted">
-      <span>較差 ◀</span>{dot(0)}<span>藍｜</span>{dot(50)}<span>灰 PR 50｜</span>{dot(100)}<span>紅 ▶ 較佳</span>
+    <p className="m-0 shrink-0 flex items-center gap-2 text-[14px] text-ink-2">
+      <span>較差</span><span aria-hidden className="w-16 h-1.5 rounded-full" style={{ background: `linear-gradient(90deg, ${prMix(0)}, ${prMix(50)}, ${prMix(100)})` }} /><span>較佳</span>
     </p>
   )
 }
@@ -30,14 +28,15 @@ function Legend() {
 // a small sample's circle is paler, with its figure in full ink
 const SMALL_FILL = 'color-mix(in srgb, var(--pr-mid) 55%, var(--surface))'
 
-/** One bar: Chinese name (code under it), a track filled from 0 to the PR with the PR in a circle at its end, the value. */
+/** One bar: Chinese name (its code under it; beside it where the card has room), a track filled from 0 to the PR with the PR in a circle
+ *  at its end, the value. The rows share the height the card has: beside 落點 it is as tall as that. */
 function Bar({ r }: { r: PctRow }) {
   const pr = r.pr
   const fill = r.small || pr === null ? 'var(--pr-mid)' : prMix(pr)
   const at = pr === null ? 0 : Math.max(0, Math.min(100, pr))
   return (
-    <li className="grid grid-cols-[84px_minmax(0,1fr)_52px] items-center gap-2 h-9" data-testid="pct-row">
-      <span className="min-w-0 leading-[14px]">
+    <li className="grid grid-cols-[84px_minmax(0,1fr)_52px] @sm:grid-cols-[136px_minmax(0,1fr)_84px] items-center gap-2 h-9 @sm:h-auto @sm:min-h-7 @sm:flex-1 @2xl:min-h-8" data-testid="pct-row">
+      <span className="min-w-0 leading-[14px] @sm:flex @sm:items-baseline @sm:gap-1.5">
         <span className="block text-[12px] text-ink truncate">{r.label !== r.name ? r.name : <StatHint label={r.label}>{r.name}</StatHint>}</span>
         {r.label !== r.name
           ? <span className="block text-[11px] text-muted truncate figure"><StatHint label={r.label}>{r.label}</StatHint></span>
@@ -58,8 +57,8 @@ function Bar({ r }: { r: PctRow }) {
           </>
         )}
       </span>
-      <span className="text-right leading-[14px] min-w-0">
-        <span className={cx('block text-[13px] tnum', r.small ? 'text-muted' : 'text-ink font-medium')}>{r.display}</span>
+      <span className="text-right leading-[14px] min-w-0 @sm:flex @sm:flex-row-reverse @sm:items-baseline @sm:gap-1.5">
+        <span className={cx('block text-[13px] tnum', r.small ? 'text-muted' : 'text-ink font-medium')}>{r.display.replace(/^-(?=[\d.])/, '−')}</span>
         {r.small && <span className="block text-[10px] text-muted whitespace-nowrap">樣本少</span>}
       </span>
     </li>
@@ -67,22 +66,19 @@ function Bar({ r }: { r: PctRow }) {
 }
 
 /** 隊內百分位 as Baseball Savant-style bars, grouped (打擊結果、選球與揮棒…). Plain HTML/CSS, fits 360px. */
-export function PercentileCard({ title, rows, poolNote, footnote, action, toggle }: PercentileCardProps) {
+export function PercentileCard({ title, rows, poolNote, action, toggle }: PercentileCardProps) {
   const groups = [...new Set(rows.map((r) => r.group))]
   return (
-    <Card title={title} subtitle={poolNote} action={(toggle || action) && <>{toggle}{action}</>}>
-      <Legend />
-      <div className="mt-2 flex flex-col gap-2">
-        {groups.map((g) => (
-          <section key={g} aria-label={g}>
-            <h4 className="text-[11px] font-semibold text-ink-2 tracking-[0.06em] mb-0.5">{g}</h4>
-            <ul className="flex flex-col">
-              {rows.filter((r) => r.group === g).map((r) => <Bar key={r.key} r={r} />)}
-            </ul>
+    <Card title={title} subtitle={poolNote} action={(toggle || action) && <>{toggle}{action}</>} bodyClassName="@container flex flex-col gap-2.5">
+      {groups.map((g, i) => {
+        const own = rows.filter((r) => r.group === g)
+        return (
+          <section key={g} aria-label={g} className="flex flex-col" style={{ flexGrow: own.length }}>
+            <div className="flex items-center justify-between gap-3"><h4 className="text-[14px] font-semibold text-ink-2">{g}</h4>{i === 0 && <Legend />}</div>
+            <ul className="flex-1 flex flex-col">{own.map((r) => <Bar key={r.key} r={r} />)}</ul>
           </section>
-        ))}
-      </div>
-      {footnote && <p className="text-[11px] text-muted mt-3 leading-4">{footnote}</p>}
+        )
+      })}
     </Card>
   )
 }

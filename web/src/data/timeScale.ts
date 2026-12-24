@@ -16,7 +16,7 @@ export function seasonsOf(dates: string[], start = SEASON_START): number[] {
 /** True when the dates cover two seasons or more. */
 export const spansSeasons = (dates: string[], start = SEASON_START): boolean => seasonsOf(dates, start).length >= 2
 
-/** A point's x label: 'mm/dd' within one season, 'yyyy/mm/dd' across seasons (so the year says which one). */
+/** A point's x label: 'm/d' within one season, 'yyyy/m/d' across seasons (so the year says which one). */
 export const pointDate = (iso: string, multi: boolean): string => (multi && iso.length >= 10 ? `${iso.slice(0, 4)}/${shortDate(iso)}` : shortDate(iso))
 
 /** The trend lines' window: 5 games within a season, 10 across seasons (a 5-game line over 100+ games is a saw). */

@@ -32,6 +32,14 @@ const b = (x: string): PointPart => ({ t: x, b: true })
 /** 「1 轟・3 打點」: the parts with a number, joined by ・ */
 const dotted = (parts: Array<[number, string] | false>): PointPart[] => parts.filter((x): x is [number, string] => !!x && x[0] > 0).flatMap(([n, w], i) => [...(i ? [t('・')] : []), b(String(n)), t(` ${w}`)])
 
+/** The best batting line of a game. */
+export function bestBatter(ds: Dataset, bat: Dataset['batting']) {
+  const lines = battingLines(ds, bat)
+  let best = lines[0], score = -1
+  for (const l of lines) { const v = l.h * 2 + l.hr * 2 + l.rbi * 1.5 + l.r; if (v > score) { score = v; best = l } }
+  return best as typeof best | undefined
+}
+
 export function gameRecap(s: GameSummary, ds: Dataset, teamName: string): RecapLine[] {
   const g = s.game
   const weTop = g.homeAway === '客'
@@ -89,9 +97,7 @@ export function gameRecap(s: GameSummary, ds: Dataset, teamName: string): RecapL
   }
 
   // 代表球員: the best batting line, and the pitcher who decided it (or our starter)
-  const lines = battingLines(ds, bat)
-  let best = lines[0], score = -1
-  for (const l of lines) { const v = l.h * 2 + l.hr * 2 + l.rbi * 1.5 + l.r; if (v > score) { score = v; best = l } }
+  const best = bestBatter(ds, bat)
   if (best && best.h + best.rbi > 0) {
     out.push({ kind: 'star', label: '打擊代表', player: best.name,
       text: `${best.name} ${best.ab} 打數 ${best.h} 安${best.hr ? `，${best.hr} 支全壘打` : ''}${best.rbi ? `，${best.rbi} 分打點` : ''}${best.r ? `，跑回 ${best.r} 分` : ''}。`,

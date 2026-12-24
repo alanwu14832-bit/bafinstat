@@ -1,14 +1,14 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeftRight, ChevronRight, Flag } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Card } from './Card'
-import { TeamLogo } from './TeamLogo'
-import { OppMark } from './GameCard'
 import { BattedBall } from './BattedBall'
+import { PlayMark, PlayRow, ScoreFigure } from './PlayRow'
+import { EdgeFade } from './ScrollFade'
 import { EASE } from '../motion/Reveal'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
-import { circled } from '../../data/gameText'
-import { chipWho, pitchToken, scoredItem, type FeedHalf, type FeedItem, type FeedSide, type Score2 } from '../../data/broadcast'
+import { endWord } from '../../data/boardPlay'
+import { itemText, scoredItem, type FeedHalf, type FeedItem, type Score2 } from '../../data/broadcast'
 import { cx } from '../../lib/format'
 import { kmhText, speedClass } from '../../data/speeds'
 
@@ -19,36 +19,42 @@ const readFilter = (key?: string): FeedFilter => { if (!key) return 'all'; try {
 const keepFilter = (key: string | undefined, f: FeedFilter) => { if (!key) return; try { localStorage.setItem(key, f) } catch { /* storage unavailable */ } }
 const passes = (it: FeedItem, f: FeedFilter) => f === 'all' || (f === 'runs' ? scoredItem(it) : it.kind === 'pa' && it.hit)
 
-// every row of the feed: [order or icon 20px | text | score and outs 64px]
-const ROW = 'grid grid-cols-[20px_minmax(0,1fr)_64px] gap-x-2 items-start'
-const chip = (on: boolean) => cx('h-9 px-3 rounded-[var(--radius-sm)] border text-[13px] font-medium cursor-pointer transition-colors motion-reduce:transition-none', on ? 'border-ink bg-ink text-bg' : 'border-border bg-surface text-ink hover:bg-surface-2')
-/** a pitch chip's colours: balls green, strikes amber (the scoreboard's lights), the ball put in play neutral */
-const BALLS = new Set(['B', 'HP']), STRIKES = new Set(['S', 'CS', 'SS', 'F', 'T'])
-const pitchTone = (code: string) => (BALLS.has(code)
-  ? 'text-good-text bg-[color-mix(in_srgb,var(--good)_13%,transparent)]'
-  : STRIKES.has(code) ? 'text-warning-text bg-[color-mix(in_srgb,var(--warning)_16%,transparent)]' : 'text-ink bg-surface-3')
+const PILL = 'shrink-0 h-11 min-w-11 px-2.5 inline-flex items-center justify-center rounded-[12px] text-[14px] font-bold tabular-nums whitespace-nowrap transition-colors motion-reduce:transition-none'
+const pill = (on: boolean) => cx(PILL, 'cursor-pointer', on ? 'bg-ink text-bg' : 'bg-[var(--photo-pale)] text-ink hover:bg-surface-3')
 const halfShort = (h: Pick<FeedHalf, 'inning' | 'half'>) => `${h.inning}${h.half === 'top' ? '上' : '下'}`
 
 /**
- * 文字轉播 (data/broadcast.ts buildFeed): half-innings newest first, plate appearances newest first inside them, each a
- * sentence with its pitches as chips (the count after each, CPBL's and MLB's pitch list), the score after it when it scored
- * and the out count when it made an out; tap one for every pitch, the runners and where the ball went. A row of
- * half-inning chips jumps to any half (CPBL / NPB). 全部／得分／安打 filters (MLB's Scoring Plays). 即時比分 (with the plate
- * appearance in progress, the current half and the one before it open, and the halves still to come as dashed chips:
- * `innings`) and the game page's 文字轉播 tab (`allOpen`) use it. `storageKey` remembers the filter for this viewer.
+ * 文字轉播 (data/broadcast.ts buildFeed), in the 2026-12-24 art direction: half-innings newest first, a play a row — who, what in the
+ * board's short words, who came home, the score after it —; a row opens to every pitch with the count after it, where the ball
+ * went and the whole sentence. A row of half-inning chips jumps to any half. 全部／得分／安打 filters. 即時比分 (the current half and
+ * the one before it open, the halves still to come dashed: `innings`; the plate appearance in progress has its own card over it:
+ * `up={false}`) and the game page's 文字轉播 tab (`allOpen`) use it. `storageKey` remembers the filter for this viewer; `head` stands
+ * in place of the card's title.
  */
-export function Broadcast({ halves, weTop, opponent, allOpen = false, storageKey, innings, quiet = false, className, bodyClassName }: { halves: FeedHalf[]; weTop: boolean; opponent: string; allOpen?: boolean; storageKey?: string; /** nothing new for a while (/live): the light of the plate appearance in progress stops blinking */ quiet?: boolean; /** regulation innings: the halves not reached yet show as dashed chips (即時比分) */ innings?: number; className?: string; bodyClassName?: string }) {
+export function Broadcast({ halves, weTop, theirs = '對手', allOpen = false, storageKey, innings, quiet = false, up = true, head, className, bodyClassName }: {
+  halves: FeedHalf[]; weTop: boolean
+  /** whose runs a half they batted were (隊內賽: the side's name) */
+  theirs?: string
+  allOpen?: boolean; storageKey?: string
+  /** 即時比分: regulation, for the halves still to come */
+  innings?: number
+  /** nothing new for a while (/live): the light of the plate appearance in progress stops blinking */
+  quiet?: boolean
+  /** a row for the plate appearance in progress */
+  up?: boolean; head?: ReactNode; className?: string; bodyClassName?: string
+}) {
   const [filter, setFilter] = useState<FeedFilter>(() => readFilter(storageKey))
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const [openPA, setOpenPA] = useState<Record<string, boolean>>({})
   const reduced = usePrefersReducedMotion()
   const pick = (f: FeedFilter) => { setFilter(f); keepFilter(storageKey, f) }
   const newest = [...halves].reverse()
-  // (得分 keeps a half the timeline could not follow whenever it scored: its summary has the runs, its rows only partly)
-  const visible = (f: FeedFilter) => newest.map((h) => ({ h, items: [...h.items].reverse().filter((it) => !(it.kind === 'event' && it.during) && passes(it, f)) }))
+  // (得分 keeps a half the timeline could not follow whenever it scored: its summary has the runs, its rows only partly; without a
+  // row for the plate appearance in progress its runner plays have rows of their own)
+  const row = (it: FeedItem) => (up ? !(it.kind === 'event' && it.during) : it.kind !== 'live')
+  const visible = (f: FeedFilter) => newest.map((h) => ({ h, items: [...h.items].reverse().filter((it) => row(it) && passes(it, f)) }))
     .filter((x) => f === 'all' || x.items.length || (f === 'runs' && !x.h.followed && x.h.runs > 0))
   const shown = visible(filter)
-  const mark = (side: FeedSide, size = 18) => (side === 'us' ? <TeamLogo size={size} className="rounded-[5px]" /> : <OppMark name={opponent} size={size} />)
   const empty = !halves.some((h) => h.items.length)
   // the score when each half ended (the away side bats in the top halves)
   const after = new Map<string, Score2>()
@@ -64,184 +70,135 @@ export function Broadcast({ halves, weTop, opponent, allOpen = false, storageKey
     window.requestAnimationFrame(() => document.getElementById(`feed-${h.key}`)?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }))
   }
   return (
-    <Card title="文字轉播" still flush className={className} bodyClassName={bodyClassName}
-      action={
-        <div className="flex gap-1.5" role="group" aria-label="篩選文字轉播">
-          {FILTERS.map((f) => <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => pick(f.value)} className={chip(filter === f.value)}>{f.label}</button>)}
-        </div>
-      }>
-      {!empty && halves.length > 1 && (
-        <nav aria-label="跳到某一局" className="flex gap-1.5 overflow-x-auto px-4 pb-3 [scrollbar-width:none]">
-          {halves.map((h) => (
-            <button key={h.key} type="button" onClick={() => jump(h)} aria-label={`跳到${h.title.split(' ')[0]}`}
-              className={cx('tap-44 shrink-0 inline-flex items-center gap-1 h-8 px-3 rounded-full text-[13px] font-semibold tnum cursor-pointer transition-colors motion-reduce:transition-none',
-                h.done ? 'bg-surface-2 text-ink hover:bg-surface-3' : 'bg-accent text-accent-ink')}>
-              {!h.done && <span aria-hidden className="size-1.5 rounded-full bg-current" />}{halfShort(h)}
-            </button>
-          ))}
-          {upcoming.map((u) => <span key={`${u.inning}${u.half}`} aria-hidden className="shrink-0 inline-flex items-center h-8 px-3 rounded-full text-[13px] tnum text-muted border border-dashed border-[var(--border-strong)]">{halfShort(u)}</span>)}
-        </nav>
-      )}
-      {empty ? <p className="px-5 py-8 text-center text-[13px] text-muted">比賽開始，還沒有打席</p>
-        : !shown.length ? <p className="px-5 py-8 text-center text-[13px] text-muted">{filter === 'hits' ? '還沒有安打' : '還沒有得分'}</p>
-        : (
-          <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
-            {shown.map(({ h, items }, n) => {
-              const open = toggled[h.key] ?? (allOpen || filter !== 'all' || n < 2)
-              const right = h.done ? h.summary : '進行中'
-              const sub = h.pitcher
-              const end = h.done ? after.get(h.key) : undefined
-              return (
-                <section key={h.key} id={`feed-${h.key}`} aria-label={h.title} className="scroll-mt-[var(--game-pin,calc(136px-var(--bars-top)))]">
-                  <button type="button" aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [h.key]: !open }))}
-                    className="w-full text-left px-4 py-2 min-h-11 bg-surface-2/60 hover:bg-surface-2 cursor-pointer flex flex-col gap-0.5">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <ChevronRight aria-hidden className={cx('size-3.5 shrink-0 text-muted transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
-                      {mark(h.side)}
-                      <span className="text-[14px] font-semibold text-ink truncate">{h.title}</span>
-                      <span className={cx('ml-auto shrink-0 text-[12px] tnum', h.done ? 'text-muted hidden sm:inline' : 'text-[color-mix(in_srgb,var(--good)_70%,var(--ink))] font-medium')}>{right}</span>
-                      {end && <ScoreChip score={end} weTop={weTop} mark={mark} label={`${h.title.split(' ')[0]}結束`} />}
-                    </span>
-                    {(sub || (h.done && h.summary)) && (
-                      <span className={cx('pl-[22px] text-[12px] text-muted truncate', !sub && 'sm:hidden')}>
-                        {h.done && h.summary && <span className="sm:hidden tnum">{h.summary}{sub ? '・' : ''}</span>}
-                        {sub}
-                      </span>
-                    )}
-                    {/* (準備上場 on a line of its own: three names do not fit after the pitcher at 360) */}
-                    {h.dueUp && <span className="pl-[22px] text-[12px] text-muted truncate">準備上場 <span className="text-ink-2 font-medium">{h.dueUp}</span></span>}
-                  </button>
-                  {open && (
-                    <ul className="divide-y divide-[var(--border)]">
-                      <AnimatePresence initial={false}>
-                        {items.map((it) => (
-                          <motion.li key={it.key} layout="position" initial={reduced ? false : { opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? undefined : { opacity: 0 }} transition={{ duration: 0.28, ease: EASE }}
-                            className={cx('border-l-[3px]', scoredItem(it) ? '' : 'border-l-transparent')} style={scoredItem(it) ? { borderLeftColor: it.side === 'us' ? 'var(--accent)' : 'var(--ink-2)' } : undefined}>
-                            <Item it={it} weTop={weTop} mark={mark} quiet={quiet} open={!!openPA[it.key]} onToggle={() => setOpenPA((o) => ({ ...o, [it.key]: !o[it.key] }))} />
-                          </motion.li>
-                        ))}
-                      </AnimatePresence>
-                      {/* (between halves the header already says who is up) */}
-                      {!items.length && !h.dueUp && <li className="px-4 py-3 text-[12px] text-muted">{filter === 'runs' && !h.followed ? '這個半局沒有壘上紀錄，看不出是哪一棒得分' : '這個半局還沒有打席'}</li>}
-                    </ul>
-                  )}
-                </section>
-              )
-            })}
+    <Card title={head ? undefined : '文字轉播'} label={head ? '文字轉播' : undefined} still className={cx('@container/feed', className)} bodyClassName={cx('!pb-3', head ? '!pt-3 md:!pt-4' : '', bodyClassName)}>
+      {head}
+      <div className="flex flex-col gap-1.5 @min-[560px]/feed:flex-row @min-[560px]/feed:justify-between @min-[560px]/feed:gap-3">
+        {!empty && halves.length > 1 && (
+          <HalfRow now={last && !last.done ? last.key : ''}>
+            {halves.map((h) => <button key={h.key} type="button" onClick={() => jump(h)} aria-label={`跳到${h.title.split(' ')[0]}`} aria-current={!h.done || undefined} className={pill(!h.done)}>{halfShort(h)}</button>)}
+            {upcoming.map((u) => <span key={`${u.inning}${u.half}`} aria-hidden className={cx(PILL, 'text-ink-2 border border-dashed border-[#b9b9c0]')}>{halfShort(u)}</span>)}
+          </HalfRow>
+        )}
+        {!empty && (
+          <div className="flex gap-[5px] shrink-0" role="group" aria-label="篩選文字轉播">
+            {FILTERS.map((f) => <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => pick(f.value)} className={pill(filter === f.value)}>{f.label}</button>)}
           </div>
         )}
+      </div>
+      {empty ? <p className="py-7 text-[14px] text-ink-2">比賽開始，還沒有打席</p>
+        : !shown.length ? <p className="py-7 text-[14px] text-ink-2">{filter === 'hits' ? '還沒有安打' : '還沒有得分'}</p>
+        : shown.map(({ h, items }, n) => {
+          const open = toggled[h.key] ?? (allOpen || filter !== 'all' || n < 2)
+          const end = h.done ? after.get(h.key) : undefined
+          // (the runs stand at the end of the line; on a phone the rest has a line of its own once the half is open)
+          const rest = h.done ? h.summary?.replace(/^\d+ 分・/, '') : undefined
+          return (
+            <section key={h.key} id={`feed-${h.key}`} aria-label={h.title} className="scroll-mt-[var(--game-pin,calc(136px-var(--bars-top)))]">
+              <button type="button" aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [h.key]: !open }))} className="w-full flex items-baseline gap-3 pt-5 pb-2 text-left cursor-pointer">
+                <span className="sr-only">{h.title}</span>
+                <span aria-hidden className="shrink-0 font-display font-bold text-[20px] leading-[1.3]"><span className="figure text-[17px] text-ink-2 mr-1.5">{h.half === 'top' ? '▲' : '▼'}</span>{h.inning}局{h.half === 'top' ? '上' : '下'}</span>
+                <span className="min-w-0 flex-1 truncate text-[14px] text-ink-2">{h.pitcher}{rest && <span className="hidden @min-[560px]/feed:inline ml-3 tabular-nums">{rest}</span>}</span>
+                <span className="shrink-0 text-[14px] font-medium text-ink-2 tabular-nums">{!h.done && !h.runs ? '進行中' : `${h.side === 'opp' ? `${theirs} ` : ''}${h.runs} 分`}</span>
+                {end && <ScoreFigure score={end} size="text-[17px]" label={`${h.title.split(' ')[0]}結束`} />}
+                <ChevronDown aria-hidden className={cx('size-4 -mr-1 self-center shrink-0 text-ink-2 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
+              </button>
+              {open && rest && <p className="@min-[560px]/feed:hidden -mt-1 pb-2 text-[14px] text-ink-2 tabular-nums">{rest}</p>}
+              {h.dueUp && <p className="pb-2 text-[14px] text-ink-2">準備上場<span className="ml-2 font-medium text-ink">{h.dueUp}</span></p>}
+              {open && (
+                <ul className="m-0 p-0 list-none">
+                  <AnimatePresence initial={false}>
+                    {items.map((it) => (
+                      <motion.li key={it.key} initial={reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} transition={{ duration: 0.32, ease: EASE }} className="border-t border-border-strong overflow-clip">
+                        <Item it={it} weTop={weTop} quiet={quiet} open={!!openPA[it.key]} onToggle={() => setOpenPA((o) => ({ ...o, [it.key]: !o[it.key] }))} />
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                  {/* (between halves the header already says who is up) */}
+                  {!items.length && !h.dueUp && <li className="border-t border-border-strong py-3 text-[14px] text-ink-2">{filter === 'runs' && !h.followed ? '這個半局沒有壘上紀錄，看不出是哪一棒得分' : '這個半局還沒有打席'}</li>}
+                </ul>
+              )}
+            </section>
+          )
+        })}
     </Card>
   )
 }
 
-/** 「[客隊標] 3:2 [主隊標]」 (away first, CPBL's 客:主, with the marks so it cannot be read the wrong way round). */
-export function ScoreChip({ score, weTop, mark, label = '比分' }: { score: Score2; weTop: boolean; mark: (side: FeedSide, size?: number) => ReactNode; label?: string }) {
+/** The row of half-innings: fading where it goes on, and opened on the half being played (on a phone it always stood at 1上). */
+function HalfRow({ now, children }: { now: string; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null), [past, setPast] = useState({ left: false, right: false })
+  const look = () => { const el = box.current; if (!el) return; const left = el.scrollLeft > 4, right = el.scrollWidth - el.clientWidth - el.scrollLeft > 4; setPast((p) => (p.left === left && p.right === right ? p : { left, right })) }
+  useLayoutEffect(() => {
+    const el = box.current, chip = el?.querySelector<HTMLElement>('[aria-current]')
+    // (the row only, never the page; 48: clear of the fade)
+    if (el && chip) { const a = el.getBoundingClientRect(), b = chip.getBoundingClientRect(); if (b.right > a.right - 48) el.scrollLeft += b.right - a.right + 48; else if (b.left < a.left + 48) el.scrollLeft += b.left - a.left - 48 }
+    look()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(look)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [now])
   return (
-    <span className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-ink tnum whitespace-nowrap" aria-label={`${label} 客 ${score.away} 比 主 ${score.home}`}>
-      {mark(weTop ? 'us' : 'opp', 14)}{score.away}:{score.home}{mark(weTop ? 'opp' : 'us', 14)}
-    </span>
-  )
-}
-const Outs = ({ n }: { n: number }) => <span className="inline-flex items-center h-5 px-1.5 rounded-full text-[11px] font-medium bg-surface-2 text-ink-2 whitespace-nowrap tnum">{n} 出局</span>
-/** 「得分 +2」 on a play that scored, 「安打」 / 「全壘打」 on a hit that did not */
-const Tag = ({ text, tone }: { text: string; tone: 'run' | 'hit' }) => (
-  <span className={cx('inline-flex items-center h-5 px-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap tnum', tone === 'run' ? 'bg-accent-soft text-accent-text' : 'bg-[color-mix(in_srgb,var(--series-3)_14%,transparent)] text-[color-mix(in_srgb,var(--series-3)_70%,var(--ink))]')}>{text}</span>
-)
-
-function Side({ score, outs, runs = 0, hit, weTop, mark }: { score?: Score2; outs?: number; runs?: number; hit?: string; weTop: boolean; mark: (side: FeedSide, size?: number) => ReactNode }) {
-  return (
-    <span className="flex flex-col items-end gap-1 pt-0.5">
-      {runs > 0 ? <Tag text={`得分 +${runs}`} tone="run" /> : hit ? <Tag text={hit} tone="hit" /> : null}
-      {score && <ScoreChip score={score} weTop={weTop} mark={mark} />}
-      {outs ? <Outs n={outs} /> : null}
-    </span>
-  )
-}
-
-/** The pitches of a plate appearance as small chips, each with the count after it (the pitch put in play keeps the count
- *  before it), and its fastest pitch when one was measured. */
-function PitchChips({ pitches }: { pitches: Extract<FeedItem, { kind: 'pa' }>['pitches'] }) {
-  if (!pitches.length) return null
-  const fast = Math.max(0, ...pitches.map((p) => p.kmh ?? 0))
-  return (
-    <span className="flex flex-wrap items-center gap-1" aria-label={`${pitches.length} 球：${pitches.map((p) => `${p.word} ${p.count}`).join('、')}`}>
-      {pitches.map((p) => (
-        <span key={p.n} aria-hidden className={cx('inline-flex items-baseline gap-1 h-5 px-1.5 rounded-[5px] text-[11px] font-semibold', pitchTone(p.code))}>
-          {pitchToken(p.code)}<span className="tnum font-medium text-ink-2">{p.count}</span>
-        </span>
-      ))}
-      {fast > 0 && <span className="text-[11px] text-muted tnum">最快 <span className={speedClass(fast)}>{kmhText(fast)}</span></span>}
-    </span>
+    <div className="relative min-w-0 -mr-[var(--card-x)] @min-[560px]/feed:mr-0">
+      {/* (4 px of its own round the chips: the ring of the one with the keyboard on it) */}
+      <nav ref={box} aria-label="跳到某一局" onScroll={look} className="flex gap-[5px] overflow-x-auto overscroll-x-contain -my-1 py-1 -ml-1 pl-1 pr-[var(--card-x)] @min-[560px]/feed:pr-1 [scrollbar-width:none]">{children}</nav>
+      <EdgeFade side="left" show={past.left} /><EdgeFade show={past.right} />
+    </div>
   )
 }
 
-function Item({ it, weTop, mark, quiet, open, onToggle }: { it: FeedItem; weTop: boolean; quiet: boolean; mark: (side: FeedSide, size?: number) => ReactNode; open: boolean; onToggle: () => void }) {
-  if (it.kind === 'sub' || it.kind === 'placed') {
-    return (
-      <div className={cx(ROW, 'px-4 py-2 text-[12px] text-ink-2')}>
-        <span className="inline-flex justify-center pt-0.5 text-muted">{it.kind === 'sub' ? <ArrowLeftRight aria-hidden className="size-3.5" /> : <Flag aria-hidden className="size-3.5" />}</span>
-        <span className="min-w-0">{it.text}</span>
-      </div>
-    )
-  }
-  if (it.kind === 'event') {
-    return (
-      <div className={cx(ROW, 'px-4 py-2 text-[13px] text-ink-2')}>
-        <span aria-hidden className="inline-flex justify-center pt-1.5"><span className="size-1.5 rounded-full bg-ink-2" /></span>
-        <span className="min-w-0">{it.text}</span>
-        <Side score={it.score} outs={it.outs} runs={it.runs} weTop={weTop} mark={mark} />
-      </div>
-    )
-  }
+const Outs = ({ n }: { n: number }) => <span className="shrink-0 text-[14px] text-ink-2 whitespace-nowrap tabular-nums">{n} 出局</span>
+
+function Item({ it, weTop, quiet, open, onToggle }: { it: FeedItem; weTop: boolean; quiet: boolean; open: boolean; onToggle: () => void }) {
   if (it.kind === 'live') {
     return (
-      <div className={cx(ROW, 'px-4 py-2.5 bg-[color-mix(in_srgb,var(--accent)_6%,transparent)]')}>
-        <span aria-hidden className="relative inline-flex size-2 mt-1.5 mx-auto">{!quiet && <span className="absolute inset-0 rounded-full bg-[var(--critical)] opacity-60 animate-ping motion-reduce:animate-none" />}<span className={cx('relative size-2 rounded-full', quiet ? 'bg-[var(--border-strong)]' : 'bg-[var(--critical)]')} /></span>
-        <span className="min-w-0 text-[14px] text-ink"><span className="text-muted text-[12px] mr-1.5">打擊中</span><b className="font-semibold">{it.who}</b>{it.bats && <span className="text-muted text-[12px] ml-1">{it.bats}</span>}</span>
-        <span className="flex flex-col items-end gap-1"><span className="text-[14px] font-semibold tnum text-ink" aria-label={`球數 ${it.count}`}>{it.count}</span>{it.runs > 0 && <Tag text={`得分 +${it.runs}`} tone="run" />}{it.score && <ScoreChip score={it.score} weTop={weTop} mark={mark} />}{it.outs ? <Outs n={it.outs} /> : null}</span>
-        <span className="col-start-2 col-span-2 text-[12px] text-muted mt-0.5 flex flex-col gap-0.5">
-          <span><span className="tracking-[0.08em]">{it.tokens || '—'}</span>{it.kmh ? <span className="tnum">・上一球 <span className={speedClass(it.kmh)}>{kmhText(it.kmh)}</span></span> : null}</span>
-          {it.plays.map((p, i) => <span key={i}>{p}</span>)}
-        </span>
-      </div>
+      <PlayRow it={it} weTop={weTop} mark={<PlayMark it={it} />}
+        right={<span className="flex items-center gap-2"><span className="figure text-[20px] font-bold leading-none tabular-nums" aria-label={`球數 ${it.count}`}>{it.count}</span><span aria-hidden className="relative inline-flex size-2">{!quiet && <span className="absolute inset-0 rounded-full bg-[var(--critical)] opacity-60 animate-ping motion-reduce:animate-none" />}<span className={cx('relative size-2 rounded-full', quiet ? 'bg-[var(--border-strong)]' : 'bg-[var(--critical)]')} /></span></span>} />
     )
   }
-  const ball = it.ball && (it.ball.loc || it.ball.traj) ? it.ball : undefined
-  const detail = it.pitches.length > 0 || !!it.pitcher || !!ball
-  const head = (
-    <>
-      <span aria-hidden className="inline-flex items-center justify-center size-5 mt-px rounded-[5px] bg-surface-3 text-ink-2 text-[11px] font-semibold tnum">{it.order ?? ''}</span>
-      <span className={cx('min-w-0 text-[14px] leading-snug text-ink', it.hr && 'font-semibold')}><b className="font-semibold">{chipWho(it.who, it.order)}</b>{it.bats && <span className="text-muted text-[12px] ml-1">{it.bats}</span>} {it.text}</span>
-      <Side score={it.score} outs={it.outs} runs={it.runs} hit={it.hr ? '全壘打' : it.hit ? '安打' : undefined} weTop={weTop} mark={mark} />
-      {(it.pitches.length > 0 || it.plays.length > 0) && (
-        <span className="col-start-2 col-span-2 mt-1 text-[12px] text-muted flex flex-col gap-1">
-          <PitchChips pitches={it.pitches} />
-          {it.plays.map((p, i) => <span key={i} className="text-ink-2">{p}</span>)}
-        </span>
-      )}
-    </>
-  )
-  if (!detail) return <div className={cx(ROW, 'px-4 py-2.5')}>{head}</div>
+  const right = 'outs' in it && it.outs ? <Outs n={it.outs} /> : undefined
+  if (it.kind !== 'pa') return <PlayRow it={it} weTop={weTop} mark={<PlayMark it={it} />} right={right} />
+  return <PlayRow it={it} weTop={weTop} mark={<PlayMark it={it} />} right={right} open={open} onToggle={hasDetail(it) ? onToggle : undefined}><PaDetail it={it} /></PlayRow>
+}
+
+type PaItem = Extract<FeedItem, { kind: 'pa' }>
+const ballOf = (it: PaItem) => (it.ball && (it.ball.loc || it.ball.traj) ? it.ball : undefined)
+/** Whether a play has more to show when it is opened. */
+export const hasDetail = (it: FeedItem): it is PaItem => it.kind === 'pa' && (it.pitches.length > 0 || !!it.pitcher || !!ballOf(it) || it.plays.length > 0)
+/** A plate appearance opened: every pitch with the count after it, where the ball went, the whole sentence, and who pitched. */
+export function PaDetail({ it }: { it: PaItem }) {
+  const ball = ballOf(it)
   return (
-    <>
-      <button type="button" aria-expanded={open} onClick={onToggle} title={open ? '收起逐球' : '看每一球'} className={cx(ROW, 'w-full text-left px-4 py-2.5 min-h-11 cursor-pointer hover:bg-surface-2/60')}>{head}</button>
-      {open && (
-        <div className={cx(ROW, 'px-4 pb-3 -mt-1')}>
-          <span className="col-start-2 col-span-2 text-[12px] text-ink-2 flex flex-col gap-2 rounded-[var(--radius-sm)] bg-surface-2/70 px-3 py-2">
-            <span className="flex flex-col gap-0.5">
-              {it.pitcher && <span className="text-muted">投手：{it.pitcher}</span>}
-              {it.moves.filter((m) => m.at <= 0).map((m, i) => <span key={`m0${i}`}>{m.text}</span>)}
-              {it.pitches.map((p) => (
-                <span key={p.n} className="flex flex-col gap-0.5">
-                  <span className="tnum">{circled(p.n)} {p.word}<span className="text-muted ml-1.5">{p.count}</span>{p.kmh ? <span className={cx('ml-1.5', speedClass(p.kmh) || 'text-muted')}>{kmhText(p.kmh)}</span> : null}</span>
-                  {it.moves.filter((m) => m.at === p.n || (p.n === it.pitches.length && m.at > p.n)).map((m, i) => <span key={`m${p.n}${i}`} className="pl-5">{m.text}</span>)}
-                </span>
-              ))}
-            </span>
-            {ball && <BattedBall loc={ball.loc} traj={ball.traj} quality={ball.quality} className="flex items-center gap-3 pt-2 border-t border-[var(--border)]" />}
+    <div className="flex flex-col gap-2 pb-3.5 pl-11">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <Pitches it={it} />
+        {ball && <BattedBall loc={ball.loc} traj={ball.traj} quality={ball.quality} className="ml-auto flex items-end gap-3" />}
+      </div>
+      <p className="text-[14px] leading-[1.5] text-ink-2">{itemText(it)}</p>
+      {it.plays.map((p, i) => <p key={i} className="text-[14px] leading-[1.5] text-ink-2">{p}</p>)}
+      {it.pitcher && <p className="text-[14px] leading-[1.5] text-ink-2">投手<span className="ml-2 text-ink font-medium">{it.pitcher}</span></p>}
+    </div>
+  )
+}
+
+const BAR: Record<string, string> = { B: '#2f9e5f', HP: '#2f9e5f', S: '#d99a2b', CS: '#d99a2b', SS: '#d99a2b', F: '#d99a2b', T: '#d99a2b' }
+const SHORT: Record<string, string> = { B: '壞球', S: '好球', CS: '看好球', SS: '揮空', F: '界外', T: '擦棒', HP: '觸身球', IP: '擊出', CI: '捕手妨礙' }
+/** Every pitch of it, with the count after each and how it ended under the last, and its speed when one was measured. */
+function Pitches({ it }: { it: PaItem }) {
+  if (!it.pitches.length) return null
+  const measured = it.pitches.some((p) => p.kmh), end = endWord({ result: it.result })
+  return (
+    <span role="img" aria-label={`${it.pitches.length} 球：${it.pitches.map((p) => `${p.word} ${p.count}${p.kmh ? ` ${p.kmh} 公里` : ''}`).join('、')}`} className="flex flex-wrap gap-x-1.5 gap-y-2.5 min-w-0">
+      {it.pitches.map((p, i) => {
+        const over = i === it.pitches.length - 1, word = SHORT[p.code] ?? p.word
+        return (
+          <span key={p.n} className="block min-w-[52px] border-t-[3px] pt-[5px]" style={{ borderTopColor: BAR[p.code] ?? 'var(--ink)' }}>
+            <span className="block text-[14px] leading-[1.3] font-medium whitespace-nowrap">{word}</span>
+            <span className={cx('block leading-[1.25] font-bold whitespace-nowrap', over ? 'text-[14px] pt-0.5' : 'figure text-[17px]')}>{over ? (end === word ? '上一壘' : end) : p.count}</span>
+            {measured && <span className={cx('block figure text-[14px] leading-[1.3] tabular-nums', p.kmh ? speedClass(p.kmh) || 'text-ink-2' : 'text-ink-2')} title={p.kmh ? kmhText(p.kmh) : undefined}>{p.kmh ?? '未測'}</span>}
           </span>
-        </div>
-      )}
-    </>
+        )
+      })}
+    </span>
   )
 }

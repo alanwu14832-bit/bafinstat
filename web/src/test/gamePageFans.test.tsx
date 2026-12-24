@@ -35,24 +35,35 @@ const show = (mode: 'page' | 'sheet' = 'page', onClose = () => undefined as void
 const names = (name = '檢視') => within(screen.getByRole('tablist', { name })).getAllByRole('tab').map((t) => t.textContent)
 
 beforeEach(() => { localStorage.clear(); useDataStore.setState({ base: ds, demo: false, albums: [], albumsSupported: true, albumsRead: true }) })
-afterEach(() => { cleanup(); window.matchMedia = real; useDataStore.setState({ cloud: before.cloud, canEditAlbums: before.canEditAlbums }); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); window.matchMedia = real; useDataStore.setState({ cloud: before.cloud, canEditAlbums: before.canEditAlbums }); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('the header', () => {
   it('文字轉播 is the second tab', () => { show(); expect(names().slice(0, 2)).toEqual(['摘要', '文字轉播']) })
-  it('a phone pins the score, the × and the tabs only; none of it on a screen too short', () => {
-    screens('max-width: 639px'); show('sheet')
-    const bar = screen.getByRole('tablist', { name: '檢視' }).closest('.sticky')!
-    expect(bar).toHaveClass('[@media(max-height:480px)]:static')
-    expect(within(bar as HTMLElement).getByRole('heading')).toHaveTextContent('2:1')
-    expect(within(bar as HTMLElement).getByRole('button', { name: '關閉' })).toBeInTheDocument()
-    for (const x of ['分享', '限動']) expect(bar).not.toContainElement(screen.getByRole('button', { name: x }))
-    expect(bar).not.toHaveTextContent('2026/10/03')
-    expect(screen.getByText(/2026\/10\/03（六）/)).toBeInTheDocument()
-    expect(bar).not.toHaveTextContent('勝投')
+  // (the board itself scrolls away; its score then stands in the bar over the page, 2026-12-24)
+  const scrolledPastBoard = () => {
+    vi.stubGlobal('IntersectionObserver', class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb } observe(el: Element) { if (el.querySelector('[data-board-layout]')) act(() => this.cb([{ isIntersecting: false, boundingClientRect: { top: -400 } }])) } unobserve() {} disconnect() {} takeRecords() { return [] } })
+  }
+  it('a phone pins the tabs, and in the bar the ×, 分享, 限動 and ⋯; none of it on a screen too short', () => {
+    screens('max-width: 639px', 'max-width: 767px', 'max-width: 1023px'); show('sheet')
+    const tabs = screen.getByRole('tablist', { name: '檢視' }).closest('.sticky')!, bar = screen.getByRole('button', { name: '關閉' }).closest('.sticky')!
+    expect(tabs).toHaveClass('[@media(max-height:480px)]:static')
+    expect(tabs).not.toContainElement(screen.getByRole('button', { name: '分享' }))
+    for (const x of ['分享', '限動', '更多動作']) expect(bar).toContainElement(screen.getByRole('button', { name: x }))
+    expect(screen.queryByRole('button', { name: '列印' })).toBeNull()
+    expect(bar).toHaveTextContent('10/3 測試隊')
+    fireEvent.click(screen.getByRole('button', { name: '更多動作' }))
+    expect(within(screen.getByRole('dialog', { name: '這場比賽' })).getByText('列印')).toBeInTheDocument()
   })
-  it('wider, the whole header stays in one piece', () => {
+  it('once the board has scrolled away its score stands in that bar, and a tap goes back to the board', () => {
+    scrolledPastBoard(); show('sheet')
+    const back = screen.getByRole('button', { name: /回到計分板/ })
+    expect(back.closest('.sticky')).toContainElement(screen.getByRole('button', { name: '關閉' }))
+    expect(back).toHaveTextContent('1:2')   // (we are at home: the visitors first, as on the board)
+  })
+  it('wider, everything that can be done with the game stands in the bar', () => {
     show()
-    expect(screen.getByRole('tablist', { name: '檢視' }).closest('.sticky')).toContainElement(screen.getByRole('button', { name: '分享' }))
+    for (const x of ['分享', '限動', '列印']) expect(screen.getByRole(x === '列印' ? 'link' : 'button', { name: x })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '更多動作' })).toBeNull()
   })
   it('a win is the team colour, a loss plain', () => {
     const { container } = render(<>{resultBadge('W')}{resultBadge('L')}</>)

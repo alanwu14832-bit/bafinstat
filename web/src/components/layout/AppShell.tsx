@@ -13,6 +13,7 @@ import { useKeepCopy } from '../../lib/offline'
 import { useSendWaiting } from '../../hooks/useSendWaiting'
 import { WaitingLine } from './WaitingLine'
 import { pageName } from './nav'
+import { wearsNine } from './nine'
 import { useUiStore } from '../../store/ui'
 import { useLocation } from 'react-router-dom'
 import { PageTransition } from '../motion/Reveal'
@@ -34,6 +35,7 @@ export function AppShell({ children, filters }: AppShellProps) {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
   const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen)
   const { pathname, search } = useLocation()
+  const nine = wearsNine(pathname)
   useNewPageTop()
   useFilterUrlSync()
   useSeasonDefault()
@@ -107,7 +109,11 @@ export function AppShell({ children, filters }: AppShellProps) {
             </div>
           )}
           <WaitingLine />
-          <div className="max-w-[var(--content-max)] mx-auto px-4 pt-6 pb-[calc(24px+var(--bottom-nav)+env(safe-area-inset-bottom))] md:px-10 md:pt-10 md:pb-[calc(40px+var(--bottom-nav)+env(safe-area-inset-bottom))] print:max-w-none print:p-0"><PageTransition id={pathname}>{children}</PageTransition></div>
+          {/* (the nine pages: no margins here, each part of the page keeps its own — index.css .nine-page; under a banner some air) */}
+          <div data-nine={nine ? '' : undefined}
+            className={cx('pb-[calc(24px+var(--bottom-nav)+env(safe-area-inset-bottom))] md:pb-[calc(40px+var(--bottom-nav)+env(safe-area-inset-bottom))] print:max-w-none print:p-0', nine ? 'not-first:pt-4' : 'max-w-[var(--content-max)] mx-auto px-4 pt-6 md:px-10 md:pt-10')}>
+            <PageTransition id={pathname} className={nine ? 'nine-page' : undefined}>{children}</PageTransition>
+          </div>
         </main>
       </div>
     </div>

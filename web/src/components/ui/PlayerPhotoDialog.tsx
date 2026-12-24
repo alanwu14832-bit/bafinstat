@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ImagePlus, Trash2, Wand2 } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { Button } from './Button'
 import { Tabs } from './Tabs'
 import { CutoutRefine } from './CutoutRefine'
-import { PlayerPhotoPlanes, type Slack } from './PlayerArt'
-import { canCutout, featherCut, removeBackground, type CutoutProgress } from '../../lib/cutout'
+import { stageKind, type Slack } from './PlayerArt'
+import { PlayerLead } from './PlayerLead'
+import { canCutout, featherCut, removeBackground, whoOf, type CutoutProgress } from '../../lib/cutout'
 import { loadPhoto } from '../../lib/storyImage'
-import { cleanLook, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, photoPath, type PhotoLook, type PlayerPhoto } from '../../data/playerPhotos'
-import { deletePlayerPhotoRow, removePlayerPhotoFiles, savePlayerPhotoRow, uploadPlayerPhoto } from '../../data/supabase'
+import { cleanLook, photoFor, DEFAULT_LIT, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, LOOK_VERSION, photoPath, type PhotoLit, type PhotoLook, type PhotoWho, type PlayerPhoto } from '../../data/playerPhotos'
+import { battingLead, type PlayerLeadData } from '../../data/playerLead'
+import { deletePlayerPhotoRow, fetchPlayerPhotos, removePlayerPhotoFiles, savePlayerPhotoRow, uploadPlayerPhoto } from '../../data/supabase'
 import { refreshPlayerPhotos, usePlayerPhotos } from '../../hooks/usePlayerPhotos'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
-import { cx } from '../../lib/format'
 
 type Photo = CanvasImageSource & { width: number; height: number }
 /** A front photo picked here: the photo, the mask it was cut with (none for a picture that came already cut out), the cut-out. */
@@ -34,23 +35,62 @@ async function pngUrl(src: HTMLCanvasElement | Photo): Promise<string> {
   return blob ? URL.createObjectURL(blob) : ''
 }
 
+const progressText = (p: CutoutProgress): string => (p.stage === 'download'
+  ? `下載去背工具 ${p.total ? Math.round((p.loaded / p.total) * 100) : Math.round(p.loaded / 1e6)}${p.total ? '%' : ' MB'}（約 55 MB，只有第一次要下載）`
+  : p.stage === 'prepare' ? '準備去背工具…' : '正在去背，大約要 10～30 秒…')
+
+/** 儲存 waits this long for the player to be found in a new background; then it goes without (a slow line fetching 55 MB, 2026-12-24). */
+const WAIT = 60_000
+const NOT_FOUND = '照片存好了，但還沒找到照片裡的球員，先照原樣顯示。要再找一次，重選這張背景照片。'
+
+/** The two openings the preview shows, at their own size: a phone 390 px wide, the page of a 1440 px computer beside its sidebar. */
+const SCREEN = { phone: { width: 390, '--page-x': '8px', '--card-x': '12px' }, desk: { width: 1192, '--page-x': '16px', '--card-x': '24px' } }
+
+/** Laid out as wide as that screen, then drawn as small as the dialog needs: what stands where is the page's own. */
+function AtSize({ on, label, children }: { on: keyof typeof SCREEN; label: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<{ k: number; h: number } | null>(null)
+  const { width } = SCREEN[on]
+  useLayoutEffect(() => {
+    const b = box.current, p = page.current
+    if (!b || !p || typeof ResizeObserver === 'undefined') return
+    // (layout sizes: the dialog opens with a scale of its own)
+    const read = () => { const k = Math.min(1, b.clientWidth / width), h = p.offsetHeight * k; if (h) setFit((f) => (f && f.k === k && f.h === h ? f : { k, h })) }
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(b); ro.observe(p)
+    return () => ro.disconnect()
+  }, [width])
+  return (
+    <div ref={box} role="img" aria-label={label} className="overflow-hidden rounded-[var(--radius)] shadow-[var(--shadow-card)]" style={{ height: fit?.h }}>
+      <div ref={page} className="origin-top-left" style={{ ...SCREEN[on], transform: fit ? `scale(${fit.k})` : undefined } as CSSProperties}>{children}</div>
+    </div>
+  )
+}
+
 /**
  * 球員卡照片 (管理者 only): a background photo and a front photo (cut out on this device, then 手動修邊 if needed), where
- * each sits, and a preview of the card as phones and computers will show it. 儲存 uploads the pictures (WebP) to the
- * public `player-photos` bucket and saves where they sit; files no longer used are removed.
+ * each sits, and the page's own opening as phones and computers will show it (`sub` and `lead`: what the page has in it). A
+ * background with the player found in it and no front photo is shown with him lit: 位置 and 大小 move him, not the photo.
+ * 儲存 uploads the pictures (WebP) to the public `player-photos` bucket and saves where they sit; files no longer used are removed.
+ * It starts from what is saved: open it only after the list of photos was read (hooks/usePlayerPhotos `refreshPlayerPhotos`).
+ * `onClose(note)`: something to say about what was saved.
  */
-export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boolean; onClose: () => void; player: string; number?: string }) {
+export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: { open: boolean; onClose: (note?: string) => void; player: string; number?: string; sub?: string; lead?: PlayerLeadData }) {
   const photos = usePlayerPhotos()
   const savedRow = photos.rows.get(player)
   const saved = photos.photos.get(player)
   const wide = useMediaQuery('(min-width: 640px)')
-  const [look, setLook] = useState<PhotoLook>(() => (saved ? cleanLook(saved.look) : DEFAULT_LOOK))
+  const [look, setLook] = useState<PhotoLook>(saved?.look ?? DEFAULT_LOOK)
   const [bg, setBg] = useState<{ photo: Photo; file: Blob; url: string } | null>(null)
   const [bgGone, setBgGone] = useState(false)
   const [front, setFront] = useState<Front | null>(null)
   const [slack, setSlack] = useState<Slack | null>(null)
   const [fgGone, setFgGone] = useState(false)
   const [cutting, setCutting] = useState<CutoutProgress | null>(null)
+  // where he stands in a new background photo (look.who): worked out as soon as it is picked, waited for on 儲存
+  const [finding, setFinding] = useState<CutoutProgress | null>(null)
+  const found = useRef<{ photo: Photo; who: Promise<PhotoWho | undefined> } | null>(null)
   const [refining, setRefining] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -64,21 +104,43 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
   // object addresses made here go when they are replaced or the dialog closes
   useEffect(() => () => { if (bg) URL.revokeObjectURL(bg.url) }, [bg])
   useEffect(() => () => { if (front?.url) URL.revokeObjectURL(front.url) }, [front])
-  useEffect(() => () => { run.current++ }, [])
+  useEffect(() => () => { run.current++; found.current = null }, [])
+  const here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
 
   const bgUrl = bg?.url ?? (bgGone ? undefined : saved?.bg)
   const fgUrl = front?.url ?? (fgGone ? undefined : saved?.fg)
-  const preview: PlayerPhoto = useMemo(() => ({ bg: bgUrl, fg: fgUrl, look }), [bgUrl, fgUrl, look])
-  const changed = !!bg || !!front || bgGone || fgGone || JSON.stringify(look) !== JSON.stringify(saved ? cleanLook(saved.look) : DEFAULT_LOOK)
+  // (the saved front photo known to show him at bat is drawn as the page draws it; a new one has no such note yet)
+  const bat = front || fgGone ? undefined : saved?.bat
+  const preview: PlayerPhoto = useMemo(() => ({ bg: bgUrl, fg: fgUrl, look, ...(bat && { bat }) }), [bgUrl, fgUrl, look, bat])
+  const changed = !!bg || !!front || bgGone || fgGone || JSON.stringify(look) !== JSON.stringify(saved?.look ?? DEFAULT_LOOK)
   const phone = !wide || view === 'phone'
 
   const setBgLook = (p: Partial<PhotoLook['bg']>) => setLook((l) => ({ ...l, bg: { ...l.bg, ...p } }))
   const setFgLook = (p: Partial<PhotoLook['fg']>) => setLook((l) => ({ ...l, fg: { ...l.fg, ...p } }))
+  // (him in the background he is in: nothing is stored until he is moved)
+  const isLit = stageKind(preview) === 'lit', lit = look.lit ?? DEFAULT_LIT
+  const setLit = (p: Partial<PhotoLit>) => setLook((l) => ({ ...l, lit: { ...(l.lit ?? DEFAULT_LIT), ...p } }))
 
   const pickBg = async (file?: File) => {
     if (!file) return
     setError(null)
-    try { const photo = await loadPhoto(file); setBg({ photo, file, url: URL.createObjectURL(file) }); setBgGone(false) } catch (e) { setError(e instanceof Error ? e.message : '這張照片讀不出來') }
+    try { const photo = await loadPhoto(file); setBg({ photo, file, url: URL.createObjectURL(file) }); setBgGone(false); findWho(photo) } catch (e) { setError(e instanceof Error ? e.message : '這張照片讀不出來') }
+  }
+
+  /** Where the player stands in this photo (the pages light him and darken the rest). Not found, or a browser that cannot look: the
+   *  photo is shown as it is. */
+  const findWho = (photo: Photo) => {
+    const mine = () => found.current?.photo === photo
+    const look1 = async (): Promise<PhotoWho | undefined> => {
+      if (!canCutout()) return undefined
+      setFinding({ stage: 'prepare' })
+      try { const c = await removeBackground(photo, (p) => { if (mine()) setFinding(p) }); return whoOf(c.mask) } catch { return undefined } finally { if (mine()) setFinding(null) }
+    }
+    setLook((l) => ({ ...l, who: undefined, lit: undefined }))
+    const who = look1()
+    found.current = { photo, who }
+    void who.then((w) => { if (mine()) setLook((l) => ({ ...l, who: w })) })
   }
 
   /** The front photo from a picture: one already cut out is used as it is, anything else is cut out here. */
@@ -120,6 +182,8 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
   }
 
   const save = async () => {
+    // (as it stands at the tap: another photo or the dialog going would take it away)
+    const looking = bg ? found.current?.who : undefined, asked = Date.now()
     setBusy(true); setError(null)
     const uploaded: string[] = []
     try {
@@ -127,23 +191,32 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
       let fgPath = fgGone ? null : savedRow?.fg ?? null
       if (bg) { const blob = await encodePhoto(bg.photo, 1920, 'image/jpeg', 0.82); const path = photoPath('bg', blob.type); await uploadPlayerPhoto(path, blob); uploaded.push(path); bgPath = path }
       if (front) { const blob = await encodePhoto(front.cut, 1400, 'image/png', 0.9); const path = photoPath('fg', blob.type); await uploadPlayerPhoto(path, blob); uploaded.push(path); fgPath = path }
-      if (!bgPath && !fgPath) await deletePlayerPhotoRow(player)
-      else await savePlayerPhotoRow({ player, bg: bgPath, fg: fgPath, look })
-      const unused = [savedRow?.bg, savedRow?.fg].filter((p): p is string => !!p && p !== bgPath && p !== fgPath)
-      await removePlayerPhotoFiles(unused)
-      await refreshPlayerPhotos()
-      onClose()
+      let late = false
+      const who = looking && await Promise.race([looking, new Promise<undefined>((done) => setTimeout(() => { late = true; done(undefined) }, Math.max(0, WAIT - (Date.now() - asked))))])
+      const row = { player, bg: bgPath, fg: fgPath, look: { ...look, who: !bgPath ? undefined : bg ? who : look.who, v: LOOK_VERSION } }
+      try { await (bgPath || fgPath ? savePlayerPhotoRow(row) : deletePlayerPhotoRow(player)) } catch (e) {
+        // no answer is not 「not saved」: see what the cloud has. Nobody can say: the new files stay, a row may name them
+        const rows = await fetchPlayerPhotos().catch(() => undefined)
+        if (!rows) { uploaded.length = 0; throw e }
+        const now = rows.find((r) => r.player === player), same = (now?.bg ?? null) === bgPath && (now?.fg ?? null) === fgPath
+        if (!same || (now && JSON.stringify(cleanLook(now.look)) !== JSON.stringify(cleanLook(JSON.parse(JSON.stringify(row.look)))))) { if (same) uploaded.length = 0; throw e }
+      }
+      // (the pages first: they go on showing the old files when the list cannot be read now)
+      if (await refreshPlayerPhotos()) await removePlayerPhotoFiles([savedRow?.bg, savedRow?.fg].filter((p): p is string => !!p && p !== bgPath && p !== fgPath))
+      if (here.current) onClose(late ? NOT_FOUND : undefined)
     } catch (e) {
       await removePlayerPhotoFiles(uploaded)
       setError(e instanceof Error ? e.message : '沒有存成功')
     } finally { setBusy(false) }
   }
 
-  const cuttingText = !cutting ? '' : cutting.stage === 'download' ? `下載去背工具 ${cutting.total ? Math.round((cutting.loaded / cutting.total) * 100) : Math.round(cutting.loaded / 1e6)}${cutting.total ? '%' : ' MB'}（約 55 MB，只有第一次要下載）` : cutting.stage === 'prepare' ? '準備去背工具…' : '正在去背，大約要 10～30 秒…'
+  const cuttingText = !cutting ? '' : progressText(cutting)
   const L = LOOK_LIMITS
+  // (a phone's window has the phone's preview alone: nothing to tell apart)
+  const placeNote = !wide ? '' : phone ? '位置調的是手機版。' : '位置調的是電腦版，手機版另外調。'
 
   return (
-    <Sheet open={open} onClose={onClose} ariaLabel="球員卡照片" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-4xl max-h-[94vh]" confirmClose={() => !changed || busy || window.confirm('還沒儲存，確定要關掉嗎？')}>
+    <Sheet open={open} onClose={() => onClose()} ariaLabel="球員卡照片" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-4xl max-h-[94vh]" confirmClose={() => !busy && (!changed || window.confirm('還沒儲存，確定要關掉嗎？'))}>
       <div className="p-5 flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="text-[16px] font-semibold text-ink">球員卡照片・{player}</div>
@@ -151,27 +224,30 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
         </div>
         {photos.missing && <p className="text-[13px] text-critical-text" role="alert">要先在 Supabase 執行 supabase/migrations/2026-12-05_player_photos.sql 才能存照片。</p>}
 
-        {/* the preview: the card as it will look, without its numbers */}
         <div className={phone ? 'mx-auto w-full max-w-[360px]' : 'w-full'}>
-          <div className="relative overflow-hidden rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] border border-border" style={{ height: phone ? 420 : 320 }}>
-            {(preview.bg || preview.fg) && <PlayerPhotoPlanes photo={preview} number={number} playKey={`${bgUrl}|${fgUrl}`} phone={phone} onSlack={setSlack} />}
-            <div className={cx(phone ? 'absolute left-5 right-5 top-[250px]' : 'absolute left-7 top-7', (preview.bg || preview.fg) && 'on-photo')}>
-              <div className="font-display text-[28px] md:text-[36px] font-bold text-ink leading-tight">{player}</div>
-              <div className="figure text-[30px] font-bold text-ink mt-3">.000 <span className="text-[13px] text-muted font-normal">數字的位置</span></div>
-            </div>
-            {!preview.bg && !preview.fg && <div className="absolute inset-0 grid place-items-center text-[13px] text-muted">還沒有照片</div>}
-          </div>
+          <AtSize key={phone ? 'phone' : 'desk'} on={phone ? 'phone' : 'desk'} label={phone ? '手機上的樣子' : '電腦上的樣子'}>
+            <PlayerLead name={player} number={number} sub={sub} data={lead ?? battingLead(undefined)} photo={preview} wide={!phone} still onSlack={setSlack} />
+          </AtSize>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        {/* (while it is being saved nothing here changes what is on its way) */}
+        <fieldset disabled={busy} className="contents"><div className="grid gap-5 sm:grid-cols-2">
           <section className="flex flex-col gap-2.5" aria-label="背景照片">
             <h3 className="text-[13px] font-semibold text-ink">背景照片</h3>
             <input ref={bgFile} type="file" accept="image/*" className="sr-only" aria-label="選背景照片" onChange={(e) => { void pickBg(e.target.files?.[0]); e.target.value = '' }} />
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" icon={<ImagePlus />} onClick={() => bgFile.current?.click()}>{bgUrl ? '換一張' : '選照片'}</Button>
-              {bgUrl && <Button size="sm" variant="ghost" icon={<Trash2 />} onClick={() => { setBg(null); setBgGone(true) }}>拿掉</Button>}
+              {bgUrl && <Button size="sm" variant="ghost" icon={<Trash2 />} onClick={() => { found.current = null; setFinding(null); setBg(null); setBgGone(true) }}>拿掉</Button>}
             </div>
-            {bgUrl && <>
+            {finding && <p className="text-[11.5px] text-muted" role="status">正在找照片裡的球員{finding.stage === 'download' ? `：${progressText(finding)}` : '…'}</p>}
+            {bgUrl && isLit && <>
+              {phone
+                ? <Range label="位置" value={lit.px} min={L.litPx[0]} max={L.litPx[1]} step={1} onChange={(v) => setLit({ px: v })} />
+                : <Range label="位置" value={lit.x} min={L.litX[0]} max={L.litX[1]} step={1} onChange={(v) => setLit({ x: v })} />}
+              <Range label="大小" value={lit.size} min={L.litSize[0]} max={L.litSize[1]} step={0.01} onChange={(v) => setLit({ size: v })} />
+              {placeNote && <p className="text-[11.5px] text-muted">{placeNote}</p>}
+            </>}
+            {bgUrl && !isLit && <>
               <Range label="左右" value={look.bg.x} min={L.bgX[0]} max={L.bgX[1]} step={1} onChange={(v) => setBgLook({ x: v })} />
               {slack && !slack.x && <p className="-mt-1.5 pl-10 text-[11.5px] text-muted">左右已經填滿，先放大才能移動</p>}
               <Range label="上下" value={look.bg.y} min={L.bgY[0]} max={L.bgY[1]} step={1} onChange={(v) => setBgLook({ y: v })} />
@@ -201,7 +277,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
             )}
             {(cutting || note) && <p className="text-[11.5px] text-muted" role="status">{cuttingText || note}</p>}
             {fgUrl && <>
-              {/* the phone keeps a position of its own (its band is narrow and the words sit under it): the slider moves the one previewed */}
+              {/* the phone keeps a position of its own (it is narrow, and the words have its left): the slider moves the one previewed */}
               {phone
                 ? <Range label="位置" value={look.fg.px} min={L.fgPx[0]} max={L.fgPx[1]} step={1} onChange={(v) => setFgLook({ px: v })} />
                 : <Range label="位置" value={look.fg.x} min={L.fgX[0]} max={L.fgX[1]} step={1} onChange={(v) => setFgLook({ x: v })} />}
@@ -209,13 +285,13 @@ export function PlayerPhotoDialog({ open, onClose, player, number }: { open: boo
               <Range label="明亮" value={look.fg.bright} min={L.bright[0]} max={L.bright[1]} step={0.01} onChange={(v) => setFgLook({ bright: v })} />
               {front?.mask && <Range label="暈開" value={look.fg.soft} min={L.soft[0]} max={L.soft[1]} step={0.01} onChange={setSoft} />}
             </>}
-            <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。{wide && (phone ? '位置調的是手機版。' : '位置調的是電腦版，手機版另外調。')}</p>
+            <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。{fgUrl && placeNote}{photoFor(preview, 'pitching') !== preview && '這張是他打擊的樣子：投球頁改放背景照片裡的他。'}</p>
           </section>
-        </div>
+        </div></fieldset>
 
         {error && <p className="text-[13px] text-critical-text" role="alert">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
-          <Button variant="ghost" onClick={onClose} disabled={busy}>取消</Button>
+          <Button variant="ghost" onClick={() => onClose()} disabled={busy}>取消</Button>
           <Button variant="primary" onClick={() => void save()} disabled={busy || !!cutting || !changed || photos.missing}>{busy ? '儲存中…' : '儲存'}</Button>
         </div>
       </div>

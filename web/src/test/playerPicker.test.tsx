@@ -51,6 +51,14 @@ describe('the picker', () => {
     fireEvent.keyDown(search, { key: 'Enter' })
     expect(chose).toHaveBeenCalledWith('李游擊')
   })
+  it('on a phone the panel is as tall as its list, so the search pinned at its top stays (2026-12-24: for a player far down the list it was scrolled out of sight)', () => {
+    render(<Host onChoose={() => {}} />)
+    // (jsdom's window is a phone's, and measures nothing: the classes that keep it so)
+    expect(document.getElementById('roster-panel')).toHaveClass('shrink-0', 'min-h-full')
+    expect(screen.getByRole('combobox', { name: '搜尋球員' }).closest('.sticky')).toHaveClass('top-0')
+    // and the player in hand is brought into view clear of the search above and the buttons below
+    expect(screen.getByRole('option', { name: /李游擊/ })).toHaveClass('scroll-mt-44', 'scroll-mb-28')
+  })
   it('says so when nothing matches', () => {
     render(<Host onChoose={() => {}} />)
     fireEvent.change(screen.getByRole('combobox', { name: '搜尋球員' }), { target: { value: '99' } })

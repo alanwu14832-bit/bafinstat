@@ -6,8 +6,12 @@ import { accentCss, assetUrl, resolveTeam, type TeamConfig } from './src/config/
 import { contentSecurityPolicy } from './src/config/security'
 import { escapeHtml, socialMeta } from './src/config/social'
 import { offlineCopy } from './offline/build'
-import { existsSync } from 'node:fs'
+import { nineSizes } from './scripts/nine-sizes'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+
+/** the widths Vercel's resizer may be asked for: web/vercel.json is the one list (the other hosts' folders have no such file) */
+const PHOTO_WIDTHS: number[] = existsSync(resolve(process.cwd(), 'vercel.json')) ? (JSON.parse(readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8')).images?.sizes ?? []) : []
 
 /**
  * Puts this deployment's team (VITE_TEAM_*, see src/config/teamDefaults.ts) into the parts the app cannot
@@ -42,7 +46,9 @@ function teamSite(): Plugin {
       // 開場形象區: the team photo only when it is really there (a full URL, or a file in web/public); src/config/hero.ts reads it
       const there = (f: string) => (/^https?:/.test(f) || (!!f && existsSync(resolve(process.cwd(), 'public', f))) ? f : '')
       const hero = { photo: mode === 'test' ? '' : there(t.heroPhoto), mobile: mode === 'test' ? '' : there(t.heroPhotoMobile) }
-      return { define: { __TEAM_SEED__: JSON.stringify(seed), __TEAM_HERO__: JSON.stringify(hero) } }
+      // on Vercel the players' photos come through its resizer (src/lib/photoSrc.ts): the widths vercel.json allows
+      const widths = process.env.VERCEL && !env.VITE_ARCHIVE_ID ? PHOTO_WIDTHS.join(',') : ''
+      return { define: { __TEAM_SEED__: JSON.stringify(seed), __TEAM_HERO__: JSON.stringify(hero), 'import.meta.env.VITE_PHOTO_WIDTHS': JSON.stringify(widths) } }
     },
     configResolved(config) {
       const env = loadEnv(config.mode, config.envDir || process.cwd(), 'VITE_')
@@ -98,6 +104,8 @@ function appFirst(html: string, supabaseUrl: string | undefined): string {
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   plugins: [react(), tailwindcss(), teamSite(), offlineCopy()],
+  // 九種字級: the sizes the new pages may use (scripts/nine-sizes.ts)
+  css: { postcss: { plugins: [nineSizes()] } },
   build: {
     chunkSizeWarningLimit: 1500,
   },

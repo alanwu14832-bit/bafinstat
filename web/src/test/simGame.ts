@@ -42,7 +42,7 @@ export const FIELDER: Record<string, number[]> = { 內滾: [1, 3, 4, 5, 6], 內�
 export const playGame = (seed: number) => playGameWith(seed)
 
 /** playGame, calling onPA with the state just before each plate appearance is sent (live-board checks). */
-export function playGameWith(seed: number, onPA?: (s: RecordState) => void, opts: { oppPR?: boolean } = {}) {
+export function playGameWith(seed: number, onPA?: (s: RecordState) => void, opts: { oppPR?: boolean; /** every state on the way: each pitch, each runner play, each plate appearance sent (what a phone on /live could read) */ onStep?: (s: RecordState) => void } = {}) {
   const r = rng(seed)
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
   const game: Game = { id: `G2026010${seed % 9 + 1}-01`, date: '2026-01-01', tournament: '模擬', opponent: '對手', homeAway: r() < 0.5 ? '主' : '客', innings: 7 }
@@ -138,6 +138,7 @@ export function playGameWith(seed: number, onPA?: (s: RecordState) => void, opts
     if (s.half !== before) upNow = snap(s)
   }
   while (s.inning <= lastInning && guard++ < 500) {
+    opts.onStep?.(s)
     recorder()
     // 突破僵局: the runners go on before anything else happens in the half
     if (tiebreakDue(s)) {
@@ -172,11 +173,12 @@ export function playGameWith(seed: number, onPA?: (s: RecordState) => void, opts
     const half = s.half
     for (let k = 0; k < 15 && !result; k++) {
       // between pitches: a steal, a wild pitch… (the half may end on it, and this batter never finishes)
-      if (s.pitches.length && s.runners.length && r() < 0.08) { runnerPlay(); if (s.half !== half) break }
+      if (s.pitches.length && s.runners.length && r() < 0.08) { runnerPlay(); opts.onStep?.(s); if (s.half !== half) break }
       const x = r()
       const code = x < 0.35 ? 'B' : x < 0.55 ? 'CS' : x < 0.68 ? 'SS' : x < 0.8 ? 'F' : 'IP'
       if (code === 'IP') { result = pick(['一安', '一安', '二安', '三安', '全壘打', '內滾', '內滾', '內飛', '外飛', '外飛', '界外飛', '犧飛', '犧觸', '雙殺', '野選', '失誤']); break }
       s = addPitch(s, code)
+      opts.onStep?.(s)
       result = impliedResult(s.pitches)
     }
     if (s.half !== half) continue
@@ -211,6 +213,7 @@ export function playGameWith(seed: number, onPA?: (s: RecordState) => void, opts
     onPA?.(s)
     s = commitPA(s, plan)
     upNow = snap(s)
+    opts.onStep?.(s)
     const bases = s.runners.map((x) => x.base)
     if (new Set(bases).size !== bases.length) throw new Error(`two runners on one base after ${result}: ${bases.join(',')}`)
   }

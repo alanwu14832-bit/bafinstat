@@ -99,7 +99,10 @@ describe('球員頁「生涯」', () => {
     expect(screen.getByText('單場最多打點')).toBeInTheDocument()
     const tile = screen.getByRole('link', { name: /單場最多打點 3/ })
     expect(tile).toHaveAttribute('href', '/games?game=G20251010-01')
-    expect(screen.getByText('生涯 AVG')).toBeInTheDocument()
+    // (2026-12-24: the opening has one large figure, and 生涯's is the OPS; the average is one of the five under it)
+    const opening = within(document.getElementById('p-card')!)
+    expect(opening.getByText('生涯 OPS')).toBeInTheDocument()
+    expect(opening.getByText('打擊率')).toBeInTheDocument()
   })
   it('sets the filter to a season when a row is tapped, and switches to 打擊', async () => {
     at('/players?player=蔡奇霖&tab=career')

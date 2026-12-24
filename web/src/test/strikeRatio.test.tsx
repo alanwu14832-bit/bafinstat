@@ -13,7 +13,8 @@ describe('好壞球分佈: the share, sortable', () => {
     render(<StrikeRatioCard rows={rows} onPick={pick} />)
     expect(order()).toEqual(['黃昱翔', '黃彥程', '林軒亦'])
     expect(screen.getByText('75%')).toBeTruthy()
-    expect(screen.getByText('223 球')).toBeTruthy()
+    // (2026-12-24: the count is set in the figures' face, so 「223」 and 「球」 are two pieces of one line)
+    expect(screen.getByRole('button', { name: '林軒亦 好球率 56%，223 球' }).textContent).toContain('223 球')
     // under 30 pitches: marked
     expect(screen.getByText('樣本少')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /依好球率排序/ }))

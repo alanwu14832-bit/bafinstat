@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { commitPA, defaultPlan, newGame, type RecordState } from '../record/model'
-import { currentHalfCard, halfCandidates, halfCardKey, halfCards, liveContext, seasonLine } from './liveFacts'
+import { cardHolds, currentHalfCard, halfCandidates, halfCardKey, halfCards, liveContext, seasonLine } from './liveFacts'
 import { f2, f3 } from '../lib/fmt'
 import { DEFAULT_PARAMS, EMPTY_DATASET, TIEBREAK, type BattingPA, type Dataset, type Game, type PitchingPA } from './types'
 
@@ -155,7 +155,7 @@ describe('本半局看點', () => {
     expect(cards[2]!.text).toBe('丁 本季投 13.0 局送出 36 次三振，全隊最多')
   })
 
-  it('stays the same inside a half while plate appearances come in', () => {
+  it('is the same one all half, and is taken down once its man has batted: its figures are the ones the half began with', () => {
     const games = ['2026-09-01', '2026-09-08', '2026-09-15'].map((d) => game(`G${d.replace(/-/g, '')}-01`, d))
     const ctx = liveContext(ds(games, games.flatMap((g) => NAMES.map((n) => bat(g.id, n, '一安')))), LIVE, DEFAULT_PARAMS)
     let s = start()
@@ -168,7 +168,27 @@ describe('本半局看點', () => {
     s = commitPA(s, defaultPlan(s, '一安'))
     out()
     expect(halfCardKey(s)).not.toBe(key)
-    expect(currentHalfCard(s, ctx)).toEqual(before)
+    expect(halfCards(s, ctx).at(-1)).toEqual(before)
+    expect(currentHalfCard(s, ctx)).toBeNull()
+  })
+
+  it('about our pitcher: down with the first batter or the first out of the half (it stood there after a triple, 2026-12-24)', () => {
+    const home = { ...LIVE, homeAway: '主' as const }, ctx = liveContext(ds([]), home, DEFAULT_PARAMS)
+    const six = [1, 2].flatMap((i) => ['I', 'II', 'III'].map((code) => pit(LIVE.id, i, '丁', '內滾', code)))
+    const s = start({ inning: 3, half: 'top', pitching: six }, home)
+    expect(currentHalfCard(s, ctx)).toMatchObject({ id: 'retired:丁', figure: '6' })
+    expect(currentHalfCard({ ...s, pitching: [...six, pit(LIVE.id, 3, '丁', '三安')] }, ctx)).toBeNull()
+    expect(currentHalfCard({ ...s, outs: 1 }, ctx)).toBeNull()
+  })
+
+  it('about the third batter: up until he has batted, whatever the two before him did; the team\'s stand all half', () => {
+    const games = ['2026-09-01', '2026-09-08', '2026-09-15'].map((d) => game(`G${d.replace(/-/g, '')}-01`, d))
+    const ctx = liveContext(ds(games, games.map((g) => bat(g.id, '丙', '一安'))), LIVE, DEFAULT_PARAMS)
+    const s0 = start(), s1 = commitPA(s0, defaultPlan(s0, '一安')), s2 = commitPA(s1, defaultPlan(s1, '外飛')), s3 = commitPA(s2, defaultPlan(s2, '外飛'))
+    expect([s0, s1, s2].map((x) => currentHalfCard(x, ctx)?.id)).toEqual(['streak:丙', 'streak:丙', 'streak:丙'])
+    expect(currentHalfCard(s3, ctx)).toBeNull()
+    const team = { id: 'vsRec:政大', kicker: '', figure: '', text: '', tone: 'neutral' as const, inning: 1, half: 'top' as const, priority: 1 }
+    expect(cardHolds(s3, team)).toBe(true)
   })
 
   it('a tie for the best OPS is no card', () => {

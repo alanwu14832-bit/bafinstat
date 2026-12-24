@@ -40,14 +40,15 @@ describe('即時比分: 球速', () => {
     writeDraft({ ...s, speedOn: { us: true }, speeds: [136, null, 129] })
     useDataStore.setState({ base: EMPTY_DATASET })
     render(<MemoryRouter><LivePage /></MemoryRouter>)
-    // (2026-11-28: the 本打席 card under the board lists every pitch with the count after it and its 球速)
+    // the 本打席 strip under the board: every pitch with the count after it and its 球速, 未測 where none was taken
     const table = await screen.findByRole('table', { name: '本打席 3 球' })
-    const rows = within(table).getAllByRole('row').slice(1)
-    expect(rows.map((r) => r.textContent)).toEqual(['1好球0-1136 公里', '2壞球1-1未測', '3擊出界外球1-2129 公里'])
-    expect(within(rows[0]).getByText('136 公里').className).toContain('text-critical')   // 紅
-    expect(within(rows[2]).getByText('129 公里').className).toContain('text-warning')    // 黃
-    // the pitcher's fastest today, beside his line
-    expect(screen.getByText('投手', { selector: 'span' }).parentElement!.textContent).toContain('最快 136 公里')
+    const cells = within(table).getAllByRole('cell')
+    expect(cells.map((c) => c.getAttribute('title'))).toEqual(['第 1 球 好球 0-1，136 公里', '第 2 球 壞球 1-1', '第 3 球 擊出界外球 1-2，129 公里'])
+    expect(within(cells[1]).getByText('未測')).toBeTruthy()
+    expect(within(cells[0]).getByText('136').className).toContain('text-critical')   // 紅
+    expect(within(cells[2]).getByText('129').className).toContain('text-warning')    // 黃
+    // the pitcher's fastest today
+    expect(screen.getByRole('region', { name: '本打席' }).textContent).toContain('最快 136 公里')
   })
 })
 

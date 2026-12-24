@@ -7,7 +7,6 @@ import { cx } from '../../lib/format'
 import { onDemand, type PartWait } from '../../lib/onDemand'
 import type { BarChartCardProps } from './BarChartCard'
 import type { LineChartCardProps } from './LineChartCard'
-import type { AreaChartCardProps } from './AreaChartCard'
 import type { RadarCardProps } from './RadarCard'
 import type { DonutCardProps } from './DonutCard'
 import type { WinProbChartProps } from './WinProbChart'
@@ -22,7 +21,6 @@ import type { WinProbChartProps } from './WinProbChart'
  */
 const Bar = onDemand(() => import('./BarChartCard').then((m) => m.BarChartCard))
 const Line = onDemand(() => import('./LineChartCard').then((m) => m.LineChartCard))
-const Area = onDemand(() => import('./AreaChartCard').then((m) => m.AreaChartCard))
 const Radar = onDemand(() => import('./RadarCard').then((m) => m.RadarCard))
 const Donut = onDemand(() => import('./DonutCard').then((m) => m.DonutCard))
 const WinProb = onDemand(() => import('./WinProbChart').then((m) => m.WinProbChart))
@@ -61,9 +59,6 @@ export function BarChartCard(p: BarChartCardProps) {
 }
 export function LineChartCard(p: LineChartCardProps) {
   return <Line props={p} wait={(w) => <ChartWait {...p} {...w} height={p.height ?? 260} legend />} />
-}
-export function AreaChartCard(p: AreaChartCardProps) {
-  return <Area props={p} wait={(w) => <ChartWait {...p} {...w} height={p.height ?? 260} />} />
 }
 export function RadarCard(p: RadarCardProps) {
   return <Radar props={p} wait={(w) => <ChartWait {...p} {...w} height={p.height ?? 280} legend />} />

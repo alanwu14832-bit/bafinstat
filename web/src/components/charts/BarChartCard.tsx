@@ -32,9 +32,9 @@ interface TickProps { x?: number; y?: number; payload?: { value: string; index: 
 function TwoLineTick({ x = 0, y = 0, payload, sub }: TickProps & { sub: (i: number) => string }) {
   const i = payload?.index ?? 0
   return (
-    <text x={x} y={y + 4} textAnchor="middle" fill="var(--muted)" fontSize={11} style={{ fontVariantNumeric: 'tabular-nums' }}>
+    <text x={x} y={y + 4} textAnchor="middle" fill="var(--muted)" fontSize={12} style={{ fontVariantNumeric: 'tabular-nums' }}>
       <tspan x={x} dy={6}>{payload?.value ?? ''}</tspan>
-      <tspan x={x} dy={12} fontSize={10} fill="var(--ink-2)">{sub(i)}</tspan>
+      <tspan x={x} dy={13} fontSize={12} fill="var(--ink-2)">{sub(i)}</tspan>
     </text>
   )
 }
@@ -43,9 +43,9 @@ function TwoLineTick({ x = 0, y = 0, payload, sub }: TickProps & { sub: (i: numb
 function NameTick({ x = 0, y = 0, payload, sub }: TickProps & { sub: (i: number) => string }) {
   const i = payload?.index ?? 0
   return (
-    <text x={x} y={y} textAnchor="end" fill="var(--muted)" fontSize={11}>
+    <text x={x} y={y} textAnchor="end" fill="var(--muted)" fontSize={12}>
       <tspan x={x} dy={-2}>{payload?.value ?? ''}</tspan>
-      <tspan x={x} dy={12} fontSize={10} fill="var(--muted)" style={{ fontVariantNumeric: 'tabular-nums' }}>{sub(i)}</tspan>
+      <tspan x={x} dy={13} fontSize={12} fill="var(--muted)" style={{ fontVariantNumeric: 'tabular-nums' }}>{sub(i)}</tspan>
     </text>
   )
 }
@@ -116,7 +116,7 @@ export function BarChartCard({
                   dataKey={s.key}
                   position={horizontal ? 'right' : 'top'}
                   fill="var(--ink-2)"
-                  fontSize={11}
+                  fontSize={12}
                   formatter={(v: unknown) => (typeof v === 'number' ? fmt(v) : String(v ?? ''))}
                 />
               )}

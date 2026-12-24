@@ -11,7 +11,8 @@
  * the count 「1-2」 (balls first), 「45 球」, a pitcher's line today 「2.1 局 5 安 2 失分 1 四死 3 三振」.
  */
 import { HIT_BASE_COUNT, isOppPinchHit, isNoBatter, isPA, isPlaced, oppPrMarks, pitchesByPitcher, OPP_BATS_LABEL, OPP_HAND_LABEL, OPP_PR_UNNAMED, oppBatterName, POSITION_BY_NUMBER, type BattingPA, type Dataset, type DayRosterSub, type Game, type OppHand, type PAResult, type PitchingPA, type PriorPitch, type PlayEvent } from './types'
-import { WHERE, countBefore } from './gameText'
+import { WHERE, countBefore, hitWhere, spoken } from './gameText'
+export { spoken }
 import { SEASON_START, seasonOfDate } from './seasons'
 import { playWhen } from './plays'
 import { errorsOf, oppErrorList, oppErrorsOf } from './errors'
@@ -129,6 +130,68 @@ export const RESULT_TEXT: Record<PAResult | '突破僵局', ResultFn> = {
   突破僵局: () => '突破僵局上壘',
 }
 
+/* ------------------------------------------------------------------ the short words (2026-12-24) */
+
+/** A play as the board writes it: who (「蔡奇霖」「7 棒」), what he did (「左外野全壘打」), and who came home or was put out on it. */
+export interface PlayWords { who: string; what: string; back: string }
+type ShortFn = (a: { W: string; /** a hit's place (gameText hitWhere) */ H: string; T: string; traj?: string; pitches: string[]; reached: boolean; side: FeedSide }) => string
+const shortHit = (name: string): ShortFn => ({ H, traj }) => `${H}${traj === 'B' ? '觸擊' : ''}${name}`
+const shortFly = (base: string): ShortFn => ({ W, T, traj }) => `${W}${traj === 'L' ? T : base}出局`
+/** Every result in a few words, for a line read at a glance (the whole sentence is RESULT_TEXT). A new result in PA_RESULTS fails
+ *  to compile until it has one here too. */
+const SHORT_TEXT: Record<PAResult | '突破僵局', ShortFn> = {
+  一安: shortHit('安打'), 內安: ({ W }) => `${W}內野安打`, 二安: shortHit('二壘安打'), 場地二安: shortHit('場地二壘安打'), 三安: shortHit('三壘安打'), 全壘打: shortHit('全壘打'),
+  內滾: ({ W, T }) => `${W}${T || '滾地球'}出局`, 內飛: shortFly('高飛球'), 外飛: shortFly('高飛球'), 界外飛: ({ W }) => `${W}界外飛球出局`,
+  其他出局: () => '出局', 雙殺: ({ W, T }) => `${W}${T || '滾地球'}雙殺`,
+  犧觸: () => '犧牲短打', 犧牲: () => '犧牲短打', 犧飛: ({ W }) => `${W}犧牲飛球`,
+  野選: () => '野手選擇上壘',
+  // (whose error: the side in the field's)
+  失誤: ({ side }) => (side === 'us' ? '對方失誤上壘' : '我隊失誤上壘'),
+  三振: ({ pitches, reached }) => { const last = pitches[pitches.length - 1]; return reached ? '不死三振上壘' : last === 'SS' ? '揮棒落空三振' : last === 'CS' || last === 'S' ? '看好球三振' : '三振' },
+  保送: () => '保送', 故四: () => '故意四壞球', 觸身: () => '觸身球', 妨礙: () => '捕手妨礙', 突破僵局: () => '突破僵局上壘',
+}
+/** 「中外野二壘安打」「揮棒落空三振」 */
+export function shortResult(row: Row, side: FeedSide, opts: { reached?: boolean } = {}): string {
+  const fn = (SHORT_TEXT as Record<string, ShortFn>)[row.result]
+  if (!fn) return row.result
+  const reached = opts.reached ?? (row.result === '三振' && !!row.code && !OUT_CODES.has(row.code))
+  const text = fn({ W: (row.loc && WHERE[row.loc]) || '', H: hitWhere(row.loc), T: row.traj === 'P' ? '高飛球' : (row.traj && TRAJ_WORD[row.traj]) || '', traj: row.traj, pitches: row.pitches ?? [], reached, side })
+  return isTriplePlay(row) ? text.replace('雙殺', '三殺') : text
+}
+/** A name on a short line: ours, or theirs when it is known, else 「7 棒」. `runner`: the one on base (his pinch runner). */
+export function shortWho(row: Row, side: FeedSide, runner = false): string {
+  if (runner && row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : spoken(row.runner)
+  if (side === 'us') return (row as BattingPA).batter || '打者'
+  const p = row as PitchingPA
+  return spoken(oppBatterName(p.oppBatter)) || (p.oppOrder ? `${p.oppOrder} 棒` : '打者')
+}
+const SHORT_CAUSE: Record<string, string> = { sb: '盜壘', wp: '趁暴投', pb: '趁捕逸', bk: '投手犯規', err: '趁失誤', throw: '趁傳球', di: '守備沒理會', advance: '', score: '' }
+const SHORT_OUT: Record<string, string> = { cs: '盜壘出局', pk: '牽制出局', pocs: '牽制出局', hbb: '被球打到出局', out: '跑壘出局', tag: '被刺殺' }
+/** Runner plays on one pitch: 「陶立群 盜壘上三壘」「4 棒 趁暴投回本壘」, or 「4 棒、3 棒 趁暴投進壘」 with who came home under it. */
+function shortMoves(kind: string, runners: Array<{ name: string; to: PlayEvent['to'] }>): PlayWords {
+  const who = runners.map((r) => r.name).join('、'), homes = runners.filter((r) => r.to === 'home'), cause = SHORT_CAUSE[kind] ?? ''
+  if (runners.every((r) => r.to === 'out')) return { who, what: SHORT_OUT[kind] ?? '出局', back: '' }
+  if (homes.length === runners.length) return { who, what: `${cause}回本壘`, back: '' }
+  const to = runners[0].to
+  if (runners.length === 1) return { who, what: typeof to === 'number' ? `${cause}上${BASE_ZH[to]}` : cause, back: '' }
+  return { who, what: `${cause}進壘`, back: homes.length ? `${homes.map((r) => r.name).join('、')}回本壘` : '' }
+}
+/** …the runners among them who came home, on one line: 「4 棒趁暴投回本壘」. */
+const cameHome = (w: PlayWords) => (w.back ? `${w.back.replace(/回本壘$/, '')}${w.what.replace(/進壘$/, '')}回本壘` : `${w.who}${w.what}`)
+/** Every play between the pitches of one plate appearance; a runner who goes on is named once: 「甲盜壘上二壘、趁暴投回本壘」. */
+const betweenPitches = (groups: Array<{ words: PlayWords }>) => groups.reduce<{ who: string; text: string }>((a, { words: w }) => ({
+  who: w.who, text: !a.text ? cameHome(w) : a.who === w.who && !w.back ? `${a.text}、${w.what}` : `${a.text}，${cameHome(w)}`,
+}), { who: '', text: '' }).text
+/** What the board's last line says of an item of the feed. */
+export function wordsOf(it: FeedItem | null): PlayWords {
+  if (!it) return { who: '比賽開始', what: '', back: '' }
+  if (it.kind === 'pa' || it.kind === 'event') return it.words
+  if (it.kind === 'live') return { who: it.who, what: '打擊中', back: '' }
+  // (「更換投手：許振謙 → 梁睿至」「突破僵局：…」: the label, then the names)
+  const [who, ...rest] = it.text.split('：')
+  return { who, what: rest.join('：'), back: '' }
+}
+
 const OUT_CODES = new Set(['I', 'II', 'III'])
 const BATTER_OUTS = new Set(['三振', '內滾', '內飛', '外飛', '界外飛', '犧觸', '犧牲', '犧飛', '雙殺', '其他出局'])
 /** Who erred on a 失誤 result: the fielder at its 落點, else the first one the row lists (ours or theirs). */
@@ -158,13 +221,11 @@ export function resultText(row: Row, side: FeedSide, opts: { reached?: boolean; 
 export function batterLabel(row: Row, side: FeedSide): string {
   if (side === 'us') return (row as BattingPA).batter || '打者'
   const p = row as PitchingPA
-  return oppBatterName(p.oppBatter) || (p.oppOrder ? `對方第 ${p.oppOrder} 棒` : '對方打者')
+  return spoken(oppBatterName(p.oppBatter)) || (p.oppOrder ? `對方第 ${p.oppOrder} 棒` : '對方打者')
 }
-/** The batter beside his order chip: an opponent known only by his order is 「對方打者」 (the chip already says 第 7 棒). */
-export const chipWho = (who: string, order?: number): string => (order && who === `對方第 ${order} 棒` ? '對方打者' : who)
 /** The runner of a row: his pinch runner once there is one (ours by name; theirs by name or 「代跑」), else the batter. */
 export function runnerLabel(row: Row, side: FeedSide): string {
-  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : row.runner
+  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : spoken(row.runner)
   return batterLabel(row, side)
 }
 /** 「劉哲宏 擊出左外野高飛球，二壘安打，2 分打點；林昱丞回本壘得分。」 */
@@ -213,17 +274,18 @@ export function playsSentence(kind: string, runners: Array<{ name: string; to: P
   if (runners.length === 1) return `${runners[0].name}${playPhrase(kind, runners[0].to)}`
   return `${CAUSE[kind] ?? kind}：${runners.map((r) => `${r.name}${destPlain(r.to)}`).join('，')}`
 }
-interface NamedMove { at: number; kind: string; name: string; to: PlayEvent['to'] }
+interface NamedMove { at: number; kind: string; name: string; to: PlayEvent['to']; /** his row (-1: not known which), and the name for the short words */ row: number; short: string }
+interface MoveGroup { at: number; body: string; text: string; runs: number; outs: number; words: PlayWords; ran: Array<{ row: number; to: PlayEvent['to'] }> }
 /** Moves grouped by pitch and kind: `body` 「林昱丞盜壘上二壘」, `text` with its 「第 n 球」 in front. */
-function groupMoves(moves: NamedMove[]): Array<{ at: number; body: string; text: string; runs: number; outs: number }> {
-  const out: Array<{ at: number; body: string; text: string; runs: number; outs: number }> = []
+function groupMoves(moves: NamedMove[]): MoveGroup[] {
+  const out: MoveGroup[] = []
   let i = 0
   while (i < moves.length) {
     let j = i + 1
     while (j < moves.length && moves[j].at === moves[i].at && moves[j].kind === moves[i].kind) j++
     const g = moves.slice(i, j)
     const body = playsSentence(g[0].kind, g)
-    out.push({ at: g[0].at, body, text: `${playWhen(g[0].at)} ${body}`, runs: g.filter((m) => m.to === 'home').length, outs: g.filter((m) => m.to === 'out').length })
+    out.push({ at: g[0].at, body, text: `${playWhen(g[0].at)} ${body}`, runs: g.filter((m) => m.to === 'home').length, outs: g.filter((m) => m.to === 'out').length, words: shortMoves(g[0].kind, g.map((m) => ({ name: m.short, to: m.to }))), ran: g.map((m) => ({ row: m.row, to: m.to })) })
     i = j
   }
   return out
@@ -243,11 +305,11 @@ export function subText(sub: Pick<DayRosterSub, 'kind' | 'in' | 'out' | 'pos'>):
   }
 }
 /** 「右投 王」, 「左投」, 「王」, '' */
-export const oppPitcherName = (p?: { name?: string; hand?: OppHand }): string => [p?.hand ? OPP_HAND_LABEL[p.hand] : '', p?.name ?? ''].filter(Boolean).join(' ')
+export const oppPitcherName = (p?: { name?: string; hand?: OppHand }): string => [p?.hand ? OPP_HAND_LABEL[p.hand] : '', spoken(p?.name ?? '')].filter(Boolean).join(' ')
 const oppPitcherKey = (p: { oppPitcher?: string; oppHand?: OppHand }) => `${p.oppPitcher ?? ''}|${p.oppHand ?? ''}`
 export const oppPitchSub = (from: string, to: string) => `對方更換投手：${from || '對方投手'} → ${to || '對方投手'}`
-export const oppPinchHitSub = (from: string, name: string) => `對方更換代打：${from} → ${name || '代打'}`
-export const oppPinchRunSub = (from: string, runner: string) => `對方更換代跑：${from} → ${runner === OPP_PR_UNNAMED || !runner ? '代跑' : runner}`
+export const oppPinchHitSub = (from: string, name: string) => `對方更換代打：${spoken(from)} → ${spoken(name) || '代打'}`
+export const oppPinchRunSub = (from: string, runner: string) => `對方更換代跑：${spoken(from)} → ${runner === OPP_PR_UNNAMED || !runner ? '代跑' : spoken(runner)}`
 
 /**
  * The opponent pitcher each of these plate appearances was the first one against (keyed by row index): 「對方先發・右投 王」,
@@ -296,8 +358,10 @@ export type FeedItem =
       pitches: Array<{ n: number; /** the pitch's code (B, CS, SS, F, IP …): its colour */ code: string; word: string; count: string; /** 球速 when measured */ kmh?: number }>; plays: string[]; /** the same plays without 「第 n 球」, by when they happened (the expanded pitch list) */ moves: Array<{ at: number; text: string }>; pitcher: string
       runs: number; score?: Score2; outs?: number; hr: boolean
       /** a hit (the 安打 filter), the batter's RBI, and the batted ball as recorded (落點 code, 軌跡, 強度 強／中／弱): the small field when opened */
-      hit: boolean; rbi: number; ball?: { loc?: number; traj?: string; quality?: string } }
-  | { kind: 'event'; key: string; side: FeedSide; text: string; at: number; runs: number; score?: Score2; outs?: number; /** a play of the plate appearance in progress (shown in its block) */ during?: boolean }
+      hit: boolean; rbi: number; ball?: { loc?: number; traj?: string; quality?: string }
+      /** the same play in the board's short words, and the row it is (its index in our batting / pitching rows) */
+      words: PlayWords; /** what the runners did between its pitches (「甲盜壘上二壘、趁暴投上三壘」), and of that only who came home (「4 棒趁暴投回本壘」): what its own ending does not tell of */ between?: string; earlier?: string; row: number; result: string; /** 全壘打: his season's number, when he played earlier this season */ hrNo?: number }
+  | { kind: 'event'; key: string; side: FeedSide; text: string; at: number; runs: number; score?: Score2; outs?: number; /** a play of the plate appearance in progress (shown in its block) */ during?: boolean; words: PlayWords; /** which runners it moved, and where to */ ran: Array<{ row: number; to: PlayEvent['to'] }> }
   | { kind: 'sub'; key: string; side: FeedSide; text: string }
   | { kind: 'placed'; key: string; side: FeedSide; text: string }
   | { kind: 'live'; key: string; side: FeedSide; who: string; order?: number; bats?: string; count: string; tokens: string; /** 球速 of the latest pitch, when measured */ kmh?: number; plays: string[]; runs: number; score?: Score2; outs?: number }
@@ -317,7 +381,7 @@ export interface FeedHalf {
 export function liveSourceOf(s: RecordState, dueUp?: string): LiveSource {
   const us = offense(s) === 'us'
   const side = us ? undefined : s.oppBatsBySlot?.[s.oppOrder]
-  const batter = us ? { order: s.slot + 1, label: s.lineup[s.slot]?.name || '打者' } : { order: s.oppOrder, label: oppBatterName(oppBatterOf(s)) || `對方第 ${s.oppOrder} 棒`, ...(side === 'L' || side === 'R' ? { bats: OPP_BATS_LABEL[side] } : {}) }
+  const batter = us ? { order: s.slot + 1, label: s.lineup[s.slot]?.name || '打者' } : { order: s.oppOrder, label: spoken(oppBatterName(oppBatterOf(s))) || `對方第 ${s.oppOrder} 棒`, ...(side === 'L' || side === 'R' ? { bats: OPP_BATS_LABEL[side] } : {}) }
   return {
     inning: s.inning, half: s.half, outs: s.outs, pitches: s.pitches, ...(s.speeds ? { speeds: s.speeds } : {}), plays: s.plays ?? [], runners: s.runners, batter,
     pitcher: s.pitcher, ...(s.oppPitcher ? { oppPitcher: s.oppPitcher } : {}), ...(s.oppBatter ? { oppBatter: s.oppBatter } : {}), ...(dueUp ? { dueUp } : {}),
@@ -464,7 +528,7 @@ const producedRuns = (r: Row): number => Math.max(r.rbi ?? 0, r.result === '全�
 
 /** A stand-in row for the plate appearance in progress, so the timeline sees its runner plays (and the runs and outs on
  *  them) as its own, not as the end of the last finished plate appearance. */
-function liveRow(live: LiveSource, side: FeedSide, inning: number): Row {
+export function liveRow(live: LiveSource, side: FeedSide, inning: number): Row {
   const on = live.runners.filter((r) => r.side === side).map((r) => r.base).sort().join('') || '無'
   return { gameId: '', inning, outsBefore: live.outs, basesBefore: on, pitches: live.pitches, result: '', events: live.plays, sb: 0, cs: 0, advOnError: 0, outOnBase: 0, run: 0, rbi: 0, batter: '', pitcher: '', sba: 0, wp: 0, pb: 0, pk: 0 } as unknown as Row
 }
@@ -534,12 +598,12 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
       const st = steps.get(i)
       const outCode = OUT_CODES.has(r.code ?? '') ? ['I', 'II', 'III'].indexOf(r.code!) + 1 : 0
       let runs = 0, madeOuts = 0
-      const clauses: string[] = []
+      const clauses: string[] = [], short: string[] = []
       let moves: ReturnType<typeof groupMoves> = []
       const later: FeedItem[] = []
       let reached: boolean | undefined
       if (st) {
-        moves = groupMoves(st.moves.map((m) => ({ at: m.at, kind: m.kind, name: nameAt(m.row, i, m.at), to: m.to })))
+        moves = groupMoves(st.moves.map((m) => ({ at: m.at, kind: m.kind, name: nameAt(m.row, i, m.at), to: m.to, row: m.row, short: shortWho(rows[m.row], side, true) })))
         runs = moves.reduce((a, m) => a + m.runs, 0) + homesIn(st)
         madeOuts = outsIn(st)
         const mid = midOf(st)
@@ -565,6 +629,10 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
           if (k >= 0) { howOf.set(o.row, extra[k].kind === 'throw' ? '趁傳' : '因失誤'); extra.splice(k, 1) }
         }
         const homeHow = (o: (typeof mid)[number]) => howOf.get(o.row) ?? ''
+        // (a home run brings the batter home too: named with the others, so a grand slam reads as its four; alone, 「全壘打」 already
+        // says it. Any other result he scored on by himself names him: 「保送」 with a run after it said nobody)
+        const home = [...scorers.map((o) => shortWho(rows[o.row], side, true)), ...(st.batter === 'home' && (scorers.length || r.result !== '全壘打') ? [shortWho(r, side)] : [])]
+        if (home.length) short.push(`${home.join('、')}回本壘`)
         for (const how of ['', '趁傳', '因失誤']) {
           const who = scorers.filter((o) => homeHow(o) === how)
           if (who.length) clauses.push(`${who.map((o) => name(o.row)).join('、')}${how}回本壘得分`)
@@ -584,7 +652,8 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
         const hiOut = st.outs.length ? Math.max(...st.outs.map(outNo)) : 0
         const lateRow = st === lastStep && hiOut ? st.outs.find((x) => outNo(x) === hiOut && !(x === i && (atPlate || oppK)) && laterReason(rows, x, st, i, side)) : undefined
         const laterLine = (x: number) => {
-          later.push({ kind: 'event', key: `ev:${side}:${i}:${x}`, side, at: r.pitches.length, text: `${name(x)}${laterOut(rows, x, st, i, side)}。`, runs: 0, outs: outNo(x) })
+          const how = laterOut(rows, x, st, i, side)
+          later.push({ kind: 'event', key: `ev:${side}:${i}:${x}`, side, at: r.pitches.length, text: `${name(x)}${how}。`, runs: 0, outs: outNo(x), words: { who: shortWho(rows[x], side, true), what: how.replace('盜壘刺', '盜壘').replace('遭牽制', '牽制'), back: '' }, ran: [{ row: x, to: 'out' }] })
           madeOuts--
         }
         const batterOut = st.batter === 'out' && lateRow !== i
@@ -604,6 +673,7 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
           if (d === 'out') {
             if (isLater(o.row)) { laterLine(o.row); continue }
             clauses.push(`${name(o.row)}${inPAReason(o.row) || outPhrase(outMarkOf(o.base)) || '出局'}`)
+            short.push(`${shortWho(rows[o.row], side, true)}${outAtOf(outMarkOf(o.base))}出局`)
             continue
           }
           const e = onPlay(d, false)
@@ -611,14 +681,15 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
         }
         const be = st.batter !== 'out' ? onPlay(st.batter, true) : undefined
         if (be) clauses.push(`打者${be.kind === 'throw' ? '趁傳' : '因失誤'}${destPlain(be.to)}`)
+        else if (st.batter === 'home' && r.result !== '全壘打') clauses.push('打者回本壘得分')
         // a batter who reached and was put out on the same play (thrown out stretching it)
-        if (batterOut && !atPlate && r.result !== '三振' && !isPlaced(r)) clauses.push(`打者${outPhrase(outMarkOf(null)) || '出局'}`)
+        if (batterOut && !atPlate && r.result !== '三振' && !isPlaced(r)) { clauses.push(`打者${outPhrase(outMarkOf(null)) || '出局'}`); short.push(`打者${outAtOf(outMarkOf(null))}出局`) }
         if (lateRow === i) laterLine(i)
         later.sort((a, b) => ((a as { outs: number }).outs - (b as { outs: number }).outs))
       } else {
         // no timeline: the row's own code tells whether the batter made an out
         madeOuts = outCode && BATTER_OUTS.has(r.result) ? 1 : 0
-        moves = groupMoves((r.events ?? []).filter((e) => !e.play).map((e) => ({ at: e.at, kind: e.kind, name: `${BASE_ZH[e.from]}跑者`, to: e.to })))
+        moves = groupMoves((r.events ?? []).filter((e) => !e.play).map((e) => ({ at: e.at, kind: e.kind, name: `${BASE_ZH[e.from]}跑者`, to: e.to, row: -1, short: `${BASE_ZH[e.from]}跑者` })))
       }
       let hrNo: number | undefined
       if (side === 'us' && r.result === '全壘打' && src.priorHr) {
@@ -639,6 +710,8 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
         pitches: pitchList(r.pitches, r.speeds), plays: moves.map((m) => m.text), moves: moves.map((m) => ({ at: m.at, text: m.body })), pitcher: pitcherOf(r),
         runs: st ? runs : producedRuns(r), ...(st && runs > 0 ? { score: scoreNow() } : {}), ...(madeOuts > 0 ? { outs } : {}), hr: r.result === '全壘打',
         hit: r.result in HIT_BASE_COUNT, rbi: r.rbi ?? 0, ...(r.loc || r.traj ? { ball: { ...(r.loc ? { loc: r.loc } : {}), ...(r.traj ? { traj: r.traj } : {}), ...(r.quality ? { quality: r.quality } : {}) } } : {}),
+        words: { who: shortWho(r, side), what: shortResult(r, side, { reached }), back: short.join('，') }, row: i, result: r.result, ...(hrNo ? { hrNo } : {}),
+        ...(moves.length ? { between: betweenPitches(moves) } : {}), ...(moves.some((m) => m.runs) ? { earlier: moves.filter((m) => m.runs).map((m) => cameHome(m.words)).join('，') } : {}),
       })
       for (const e of later) { outs = (e as { outs: number }).outs; items.push(e) }
     }
@@ -649,7 +722,7 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
       items.push(...(anchors.live.get(key) ?? []))
       const lv = live!
       let named: NamedMove[]
-      if (liveStep) named = liveStep.moves.map((m) => ({ at: m.at, kind: m.kind, name: name(m.row), to: m.to }))
+      if (liveStep) named = liveStep.moves.map((m) => ({ at: m.at, kind: m.kind, name: name(m.row), to: m.to, row: m.row, short: shortWho(rows[m.row], side, true) }))
       else {
         // (no timeline: undo the plays over the runners now on base to tell who made each one)
         const on = new Map(lv.runners.filter((r) => r.side === side).map((r) => [r.base as number, r.name]))
@@ -660,7 +733,7 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
           on.set(e.from, n ?? `${BASE_ZH[e.from]}跑者`)
           who.unshift(n ?? `${BASE_ZH[e.from]}跑者`)
         }
-        named = lv.plays.map((e, n) => ({ at: e.at, kind: e.kind, name: who[n], to: e.to }))
+        named = lv.plays.map((e, n) => ({ at: e.at, kind: e.kind, name: who[n], to: e.to, row: -1, short: who[n] }))
       }
       const groups = groupMoves(named)
       let liveRuns = 0, liveOuts = 0
@@ -669,7 +742,7 @@ export function buildFeed(src: FeedSource): FeedHalf[] {
         if (liveStep) add(g.runs)
         liveRuns += g.runs
         if (g.outs) { outs += g.outs; liveOuts += g.outs }
-        items.push({ kind: 'event', key: `live:${key}:${n}`, side, text: `${g.body}。`, at: g.at, runs: g.runs, ...(g.runs ? { score: scoreNow() } : {}), ...(g.outs ? { outs } : {}), during: true })
+        items.push({ kind: 'event', key: `live:${key}:${n}`, side, text: `${g.body}。`, at: g.at, runs: g.runs, ...(g.runs ? { score: scoreNow() } : {}), ...(g.outs ? { outs } : {}), during: true, words: g.words, ran: g.ran })
       })
       if (!(fresh && lv.dueUp)) items.push({ kind: 'live', key: 'live', side, who: lv.batter.label, order: lv.batter.order, ...(lv.batter.bats ? { bats: lv.batter.bats } : {}), count: countText(count(lv.pitches)), tokens: pitchTokens(lv.pitches), ...(lastKmh(lv) ? { kmh: lastKmh(lv)! } : {}), plays: groups.map((g) => g.text), runs: liveRuns, ...(liveRuns ? { score: scoreNow() } : {}), ...(liveOuts ? { outs } : {}) })
     }
@@ -738,10 +811,10 @@ export function oppPitcherToday(rows: BattingPA[]): string {
 /** A runner on the board's 壘上 row: ours (or a pinch runner) by name; theirs by name, else 「第 3 棒」. */
 export function runnerShort(row: Row | undefined, side: FeedSide, fallback = ''): string {
   if (!row) return fallback
-  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : row.runner
+  if (row.runner) return row.runner === OPP_PR_UNNAMED ? '代跑' : spoken(row.runner)
   if (side === 'us') return (row as BattingPA).batter || fallback
   const p = row as PitchingPA
-  return oppBatterName(p.oppBatter) || (p.oppOrder ? `第 ${p.oppOrder} 棒` : fallback)
+  return spoken(oppBatterName(p.oppBatter)) || (p.oppOrder ? `第 ${p.oppOrder} 棒` : fallback)
 }
 
 /** Today's plate appearances of the batter up now (ours by name; theirs by batting slot, not another named batter in it). */
@@ -759,9 +832,10 @@ export function basesLine(runners: Array<{ base: number; name: string }>): strin
   return runners.length ? [...runners].sort((a, b) => b.base - a.base).map((r) => `${BASE_ZH[r.base]} ${r.name}`).join('・') : '無人'
 }
 
-/** Who is up, short: ours 「7 謝昊瑾」; theirs 「8 陳某」 or, nobody named, 「第 8、9 棒」 (`opp` = 「對方第 8、9 棒」). */
+/** Who is up, short: ours 「7 謝昊瑾」; theirs 「8 陳某」, 「8 棒 27 號」 when only his number is known (two bare numbers side by side said nothing),
+ *  or, nobody named, 「第 8、9 棒」 (`opp` = 「對方第 8、9 棒」). */
 export function upList(list: Array<{ us: boolean; order: number; name: string; avg?: string }>, opts: { opp?: boolean } = {}): string {
   if (!list.length) return ''
   if (list.every((b) => !b.us && !b.name)) return `${opts.opp ? '對方' : ''}第 ${list.map((b) => b.order).join('、')} 棒`
-  return list.map((b) => (b.name ? `${b.order} ${b.name}${b.avg ? ` ${b.avg}` : ''}` : `第 ${b.order} 棒`)).join('・')
+  return list.map((b) => (b.name ? `${b.order} ${spoken(b.name) === b.name ? '' : '棒 '}${spoken(b.name)}${b.avg ? ` ${b.avg}` : ''}` : `第 ${b.order} 棒`)).join('・')
 }

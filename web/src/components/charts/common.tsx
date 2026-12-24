@@ -99,7 +99,7 @@ export function useChartAnimation() {
 }
 
 /** Shared axis props: tick text in --muted 12px, no axis line, no tick line. */
-export const axisTick = { fontSize: 11, fill: 'var(--muted)' }
+export const axisTick = { fontSize: 12, fill: 'var(--muted)' }
 /** room on the right for half of the last date (it stands centred under the last point, and was cut there: 「12/13」, and twice as
  *  wide 「2026/12/13」 across seasons) */
 export const endRoom = (data: ReadonlyArray<{ name?: unknown }>): number => Math.min(40, 4 + Math.ceil(String(data[data.length - 1]?.name ?? '').length * 3))
@@ -234,7 +234,7 @@ export function ChartFrame({ height = 260, legend, footer, children, wipe, ...ca
         {/* (the box that is watched is never clipped itself: a fully clipped box would not count as on screen) */}
         <div ref={plot} style={{ height, width: '100%' }} className="min-w-0" onPointerDownCapture={primeTouch}>
           {wipe && !reduced ? (
-            <motion.div className="size-full" initial={false} animate={{ clipPath: seen ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)' }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}>
+            <motion.div className="size-full print:[clip-path:none]!" initial={false} animate={{ clipPath: seen ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)' }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}>
               {children}
             </motion.div>
           ) : children}

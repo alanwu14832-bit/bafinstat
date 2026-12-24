@@ -2,58 +2,62 @@
  * 即時比分, 2026-12-22: the narrow line score opens on the inning in play and follows it, 球速 only where it is
  * measured, the rest warning for 教練以上, and the one line read aloud when a run scores or the sides change.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { LivePage } from '../pages/Live'
-import { OutfieldLineScore, type BoardTeam } from '../components/ui/Scoreboard'
+import { LineScore, type BoardTeam } from '../components/live/ScoreBoard'
+import { boardSize } from '../components/live/boardSize'
+import type { BoardSide, BoardState } from '../data/boardPlay'
+import { rest } from '../lib/scoreMotion'
 import { DRAFT_KEY, writeDraft } from '../record/draft'
 import { addPitch, commitPA, defaultPlan, newGame, setSpeedOn, type PAPlan, type RecordState } from '../record/model'
 import { useDataStore } from '../store/data'
 import { TEAM } from '../config/team'
 import { EMPTY_DATASET, type Dataset, type Game, type PitchingPA } from '../data/types'
+import { atBatEl, noMotion, readAtBat } from './boardRead'
 
-const team = (name: string): BoardTeam => ({ name, line: Array(9).fill(0), r: 0, h: 0 })
-const board = (inning?: number) => <OutfieldLineScore top={team('客隊')} bottom={team('主隊')} innings={9} accent="#fff" current={inning ? { inning, half: 'top' } : undefined} />
+const teams: [BoardTeam, BoardTeam] = [{ name: '客隊', mark: () => null }, { name: '主隊', mark: () => null }]
+const side: BoardSide = { runs: 0, line: Array(12).fill(0), h: 0, e: 0 }
+/** the line score of a game gone to twelve innings, on a phone; no inning: it is over */
+const board = (inning?: number) => {
+  const b: BoardState = { half: 0, inning: inning ?? 12, innings: 12, sides: [side, side], us: 0, outs: 0, balls: 0, strikes: 0, runners: [], last: { who: '', what: '', back: '' }, ks: [], over: !inning }
+  return <LineScore s={boardSize(390)} f={rest(b)} teams={teams} />
+}
 
-describe('the narrow line score', () => {
-  // a 358 px strip: innings of 44 px from 30 on, R H E pinned from 240 on
-  const lay = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const strip = this.closest('.scroll-x')
-    const i = this.getAttribute('data-inning')
-    const right = i ? 30 + 44 * Number(i) - (strip?.scrollLeft ?? 0) : 0
-    return { left: this.hasAttribute('data-pinned') ? 240 : 0, right } as DOMRect
-  })
-  const strip = (c: HTMLElement) => c.querySelector('.scroll-x') as HTMLElement
+describe('the narrow line score in extra innings', () => {
+  // twelve cells of 18 + 3 px do not fit beside R H E on a phone
+  const lay = () => { vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(460); vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390) }
+  const strip = (c: HTMLElement) => c.querySelector('[role="table"]') as HTMLElement
   afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
   it('opens with the inning in play in view, at the start for the first innings, at the end when it is over', () => {
     lay()
-    // the 6th ends at 294: 54 past R, and the fade's 24
-    expect(strip(render(board(6)).container).scrollLeft).toBe(78)
-    expect(strip(render(board(3)).container).scrollLeft).toBe(0)
-    expect(strip(render(board()).container).scrollLeft).toBe(30 + 44 * 9 - 240)
+    // two innings before the 9th stay in view
+    expect(strip(render(board(9)).container).scrollLeft).toBe(6 * 21)
+    expect(strip(render(board(2)).container).scrollLeft).toBe(0)
+    expect(strip(render(board()).container).scrollLeft).toBe(460)
   })
   it('follows a new inning, and leaves a strip the reader has scrolled alone within the same one', () => {
     lay()
     const into = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
-    const { container, rerender } = render(board(6))
+    const { container, rerender } = render(board(9))
     const el = strip(container)
-    el.scrollTo = vi.fn()
-    fireEvent.pointerDown(el); el.scrollLeft = 5
-    rerender(board(6))
+    el.scrollLeft = 5
+    rerender(board(9))
     expect(el.scrollLeft).toBe(5)
-    expect(el.scrollTo).not.toHaveBeenCalled()
-    rerender(board(7))
-    expect(el.scrollTo).toHaveBeenCalledWith({ left: 122, behavior: 'smooth' })
+    rerender(board(10))
+    expect(el.scrollLeft).toBe(7 * 21)
+    // the page itself is left where it is
     expect(into).not.toHaveBeenCalled()
   })
-  it('without motion it jumps', () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q.includes('reduced-motion'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList)
-    lay()
-    const { container, rerender } = render(board(6))
-    rerender(board(7))
-    expect(strip(container).scrollLeft).toBe(122)
+  it('R H E and the marks stay while the innings go by', () => {
+    const { container } = render(board(9))
+    const rows = within(container).getAllByRole('row')
+    for (const r of rows) { expect(r.querySelector('[data-pinned]')?.className).toContain('sticky right-0'); expect((r.firstElementChild as HTMLElement).className).toContain('sticky left-0') }
+  })
+  it('an inning that fits is not scrolled at all', () => {
+    expect(strip(render(board(9)).container).scrollLeft).toBe(0)
   })
 })
 
@@ -62,22 +66,23 @@ const start = () => newGame(GAME, ['甲', '乙', '丙', '丁', '戊', '己', '�
 const pitch = (s: RecordState, ps: string[]) => ps.reduce((a, p) => addPitch(a, p), s)
 const pa = (s: RecordState, ps: string[], result: string, edit?: (p: PAPlan) => void) => { s = pitch(s, ps); const plan = defaultPlan(s, result); edit?.(plan); return commitPA(s, plan) }
 const show = (s: RecordState, base: Dataset = EMPTY_DATASET) => { writeDraft(s); useDataStore.setState({ base }); return render(<MemoryRouter><LivePage /></MemoryRouter>) }
-const card = async () => (await screen.findByText('本打席', { selector: 'h2' })).closest('section')!
+const card = atBatEl
 /** the recorder's device saved again */
 const saved = (s: RecordState) => act(() => { writeDraft(s); window.dispatchEvent(new StorageEvent('storage', { key: DRAFT_KEY })) })
 
 describe('本打席', () => {
   const cloud0 = useDataStore.getState().cloud
   const open0 = TEAM.openPregame
+  let undo = () => {}
+  beforeAll(() => { undo = noMotion() })
+  afterAll(() => undo())
   afterEach(() => { cleanup(); writeDraft(null); useDataStore.setState({ cloud: cloud0 }); TEAM.openPregame = open0 })
 
   it('球速 (and 未測) only while speeds are taken for the pitcher on the mound', async () => {
     show(pitch(start(), ['B', 'S']))
-    expect(within(await card()).queryByText('球速')).toBeNull()
     expect(within(await card()).queryByText('未測')).toBeNull()
     cleanup()
     show(pitch(setSpeedOn(start(), 'us', true), ['B', 'S']))
-    expect(within(await card()).getByText('球速')).toBeTruthy()
     expect(within(await card()).getAllByText('未測')).toHaveLength(2)
   })
 
@@ -108,7 +113,7 @@ describe('本打席', () => {
     const line = () => container.querySelector('[aria-live="polite"]')!.textContent
     expect(line()).toBe('')
     saved(s = pitch(s, ['S']))
-    await waitFor(() => expect(within(screen.getByRole('table', { name: '本打席 2 球' })).getAllByRole('row')).toHaveLength(3))
+    await waitFor(async () => expect(readAtBat(await card()).marks).toHaveLength(2))
     expect(line()).toBe('')
     saved(s = pa(s, ['IP'], '全壘打', (p) => { p.loc = 7; p.traj = 'F' }))
     await waitFor(() => expect(line()).toMatch(/^1局上，對手 1 比 .+ 0$/))

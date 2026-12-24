@@ -39,6 +39,33 @@
   --shadow-card: var(--shadow-card);
 }
 
+/* 九種字級、滿版開場 (2026-12-24, the art direction the user picked). A page listed in components/layout/nine.ts gets `data-nine` from the
+   shell. Its type then comes in nine sizes only — 12 for codes on a chart, 14 for headings and notes, 17 for reading and for
+   the figures of a table, 20 for names, 28 for a card's title, 40, 60, 88 and 136 for the figures that lead —: the build step
+   scripts/nine-sizes.ts points every size in the stylesheet at one of these nine variables, which only have a value here.
+   data-nine="off": a tool inside such a page that keeps the sizes it was laid out with (修改資料). */
+:root {
+  --page-x: 16px; --page-gap: 24px; --card-x: 20px; --card-y: 20px; --card-hb: 12px; --card-hbf: 16px; --card-rule: 1px; --table-x: 16px;
+  --bleed: calc(-1 * var(--page-x)); --row-x: var(--page-x);
+}
+@media (min-width: 768px) { :root { --page-x: 40px; --page-gap: 32px; } }
+[data-nine] {
+  --nine-12: 12px; --nine-14: 14px; --nine-17: 17px; --nine-20: 20px; --nine-28: 28px; --nine-40: 40px; --nine-60: 60px; --nine-88: 88px; --nine-136: 136px;
+  --text-xs: 14px; --text-sm: 14px; --text-base: 17px; --text-lg: 17px; --text-xl: 20px; --text-2xl: 28px; --text-3xl: 28px; --text-4xl: 40px; --text-5xl: 40px; --text-6xl: 60px;
+  --page-x: 8px; --page-gap: 8px; --card-x: 12px; --card-y: 22px; --card-hb: 14px; --card-hbf: 8px; --card-rule: 0px; --table-x: var(--card-x);
+  --card-title: 28px; --card-title-lh: 1.3; --card-title-wrap: normal; --card-title-flow: visible;
+  /* where the cards' own words begin, for a row that runs from edge to edge: on a wide screen that is inside --content-max (as .lead-in) */
+  --bleed: 0px; --row-x: calc(var(--page-x) + var(--card-x) + max(0px, (100% - var(--content-max) - 2 * var(--page-x)) / 2));
+}
+@media (min-width: 768px) { [data-nine] { --page-x: 10px; --page-gap: 10px; --card-x: 24px; --card-y: 30px; } }
+@media (min-width: 1024px) { [data-nine] { --page-x: 16px; --page-gap: 12px; } }
+[data-nine="off"] {
+  --nine-12: initial; --nine-14: initial; --nine-17: initial; --nine-20: initial; --nine-28: initial; --nine-40: initial; --nine-60: initial; --nine-88: initial; --nine-136: initial;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-base: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 1.875rem; --text-4xl: 2.25rem; --text-5xl: 3rem; --text-6xl: 3.75rem;
+  --page-gap: 20px; --card-x: 20px; --card-y: 20px; --card-hb: 12px; --card-hbf: 16px; --card-rule: 1px; --table-x: 16px;
+  --card-title: initial; --card-title-lh: initial; --card-title-wrap: initial; --card-title-flow: initial;
+}
+
 /* Which shell the site wears (2026-12-17, the user: 「Ipad也要有APP版，像是手機」). Three states that never overlap:
    app  — the phone's shell: bottom tabs, the full menu behind 更多 (a phone, and a touch tablet either way up: an iPad Pro
           13" is 1376 px wide on its side);
@@ -164,6 +191,47 @@
     font-feature-settings: "tnum", "lnum";
     letter-spacing: 0.005em;
   }
+  /* a card's title (components/ui/Card): 16 px on one line; on the nine pages 28 px and it may take a second line */
+  .card-title { font-size: var(--card-title, 16px); line-height: var(--card-title-lh, 24px); white-space: var(--card-title-wrap, nowrap); overflow: var(--card-title-flow, hidden); text-overflow: ellipsis; text-wrap-style: balance; }
+  /* 計分牌 (components/ui/Plate): a number on its plate; dark in either theme */
+  .plate { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; padding-bottom: 0.05em; border-radius: 6px; background: var(--board-plate); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.11), inset 0 -2px 0 rgb(0 0 0 / 0.32); color: var(--board-ink); font-family: var(--font-figure); font-weight: 700; line-height: 1; font-variant-numeric: lining-nums; }
+  .plate.is-dim { color: var(--board-dim); }
+  .plate.is-lit { background: var(--board-lit); color: var(--board-lit-ink); }
+  .plate.is-slot { background: var(--board-slot); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.8); padding-bottom: 0; font-family: inherit; }
+  /* 區塊快捷鈕's row between a page's parts; on the nine pages it hangs from the opening above it */
+  .section-row { margin-block: -8px; }
+  .nine-page > .section-row { margin-block: calc(-1 * var(--page-gap)) 0; }
+  /* the nine pages' column: every part keeps --page-x from the edges and stops at --content-max; the opening, the chip row and
+     a pinned score run from edge to edge */
+  .nine-page { display: flex; flex-direction: column; gap: var(--page-gap); }
+  .nine-page > * { width: calc(100% - 2 * var(--page-x)); max-width: var(--content-max); margin-inline: auto; }
+  .nine-page > :is(.lead, .section-row, [data-bleed]) { width: 100%; max-width: none; margin-inline: 0; }
+  /* (a page that opens with a plain card, the sign-in notice say: not glued to the top bar) */
+  .nine-page > :first-child:not(.lead, .page-head, .section-row, [data-bleed], .sr-only) { margin-top: 24px; }
+  /* what is laid out in px, or already as large as the screen is wide, keeps its size where the reader asked for larger text: the
+     digits outgrew their plates and lay over each other (2026-12-24). The cards under it grow. */
+  .lead, [data-board] { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  /* a page's own title (the list of games, a stats page with nothing to show) on the cards' text edge */
+  .nine-page > .page-head { box-sizing: border-box; padding: 20px var(--card-x) 6px; }
+  /* what the numbers cover, on the same edge */
+  .scope-line { margin-block: -8px 4px; }
+  .nine-page > .scope-line { box-sizing: border-box; padding: 6px var(--card-x) 0; margin-block: 0; }
+  .nine-page > .section-row + .scope-line { padding-top: 10px; }
+  /* the opening of a page: dark, from edge to edge under the top bar, its words on the same left edge as the cards' */
+  .lead { position: relative; overflow: clip; background: var(--board); color: var(--board-ink); }
+  .lead-in { position: relative; width: 100%; max-width: calc(var(--content-max) + 2 * var(--page-x)); margin-inline: auto; padding-inline: calc(var(--page-x) + var(--card-x)); }
+  /* 即時比分 (2026-12-24): 本打席 hangs from the board as a strip on a phone and is the first card elsewhere; with room for two columns
+     the pitchers stand beside it and the scoring plays beside the text */
+  .live-grid { display: grid; grid-template: "bat" "text" "runs" "arms" / minmax(0, 1fr); gap: var(--page-gap); }
+  @container live (min-width: 1000px) { .live-grid { grid-template: "bat arms" auto "text runs" 1fr / minmax(0, 626fr) minmax(0, 522fr); } }
+  .live-atbat { --row-in: var(--card-x); grid-area: bat; border-radius: var(--radius); box-shadow: var(--shadow-card); }
+  @media (max-width: 599.98px) { .live-atbat { --row-in: calc(var(--page-x) + var(--card-x)); margin: calc(-1 * var(--page-gap)) calc(-1 * var(--page-x)) 0; border-radius: 0; box-shadow: none; } }
+  /* 大螢幕 on a screen held upright: the strip right under the board, edge to edge, in line with it */
+  [data-board-wall] .live-atbat { --row-in: var(--wall-in); margin: 0; border-radius: 0; box-shadow: none; }
+  /* the ground behind a player lit on a white card: his own photo, bleached */
+  .photo-pale { filter: grayscale(0.7) brightness(1.7) contrast(0.42); opacity: 0.34; }
+  :root[data-theme="dark"] .photo-pale { filter: grayscale(0.4) brightness(0.4); opacity: 0.7; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .photo-pale { filter: grayscale(0.4) brightness(0.4); opacity: 0.7; } }
   .eyebrow {
     font-size: 11px;
     font-weight: 500;
@@ -185,29 +253,15 @@
     to { opacity: 1; transform: none; }
   }
   .hero-settle { animation: hero-settle 700ms var(--ease-out) both; }
-  /* 球員卡照片 (components/ui/PlayerArt.tsx PlayerPhotoPlanes): the photo fills the whole card (滿版, 2026-12-05) and a dark
-     wash carries the words — on a phone below the photo band, from sm up from the left and along the bottom. The words
-     over it are set light by .on-photo, in either theme. */
-  .pcard-scrim, .pcard-scrim-phone {
-    background: linear-gradient(180deg, rgb(0 0 0 / 0.1) 0, rgb(0 0 0 / 0.2) 170px, rgb(0 0 0 / 0.72) 300px, rgb(0 0 0 / 0.8) 100%);
+  /* 球員頁的開場 (components/ui/PlayerArt.tsx): the words stand on the left and along the foot of his picture, so the dark comes
+     from there; the top is let down a little under the name. The cut-out's own feet fade before the foot does. */
+  .pcard-wash {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--board) 40%, transparent) 0, transparent 26%, transparent 50%, color-mix(in srgb, var(--board) 58%, transparent) 72%, color-mix(in srgb, var(--board) 90%, transparent) 88%, var(--board) 100%),
+      linear-gradient(90deg, color-mix(in srgb, var(--board) 84%, transparent) 0, color-mix(in srgb, var(--board) 50%, transparent) 34%, transparent 62%);
   }
-  /* on a phone the background photo is sharp in the band on top and blurred behind the rest of the card (a wide photo
-     over the whole tall card showed only a thin strip of its middle: the user's phone, 2026-12-05) */
-  .pcard-bg-band { height: 300px; mask-image: linear-gradient(to bottom, #000 70%, transparent); }
-  .pcard-bg-full.is-phone { filter: blur(18px) brightness(0.7); transform: scale(1.1); }
-  @media (max-width: 639.98px) { .pcard-bg-full { filter: blur(18px) brightness(0.7); transform: scale(1.1); } }
-  @media (min-width: 640px) { .pcard-bg-band:not(.is-phone) { display: none; } }
-  .pcard-fg { left: var(--fg-px, 50%); height: calc(var(--fg-h, 100%) * 0.8); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 16%, #000 38%); }
-  @media (min-width: 640px) {
-    .pcard-scrim {
-      background:
-        linear-gradient(90deg, rgb(0 0 0 / 0.72) 0%, rgb(0 0 0 / 0.5) 28%, rgb(0 0 0 / 0.14) 56%, transparent 74%),
-        linear-gradient(0deg, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.22) 22%, transparent 42%);
-    }
-    /* (his feet fade before the card's bottom row of buttons, which sits over the photo now) */
-    .pcard-fg:not(.pcard-fg-phone) { left: var(--fg-x, 72%); height: var(--fg-h, 100%); mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.3) 11%, #000 28%); }
-  }
-  /* words over a photo: the dark theme's inks whatever the theme (the 球員 card with photos, its dialog's preview) */
+  .pcard-fg { mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / 0.4) 10%, #000 24%); }
+  /* controls on a dark ground: the dark theme's inks whatever the theme (the row under the 球員 page's opening, 球員快看's head) */
   .on-photo {
     --bg: #111114;
     /* the 看點 cards and the compare picker's list are glass in the card colour: the dark one here (light mode read white on white) */
@@ -375,6 +429,14 @@ html.record-large .record-zoom { zoom: 1.2; }
   .reveal { opacity: 1 !important; transform: none !important; }
   [data-bottom-nav] { display: none !important; }
   main { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* the board was measured on the screen, and paper is narrower than most of them: its two halves one under the other, or the line
+     score's innings stood under the marks; the win chart by itself (2026-12-24) */
+  [data-board-layout="side"] > div:nth-child(2) { display: block !important; padding-inline: 0 !important; }
+  [data-board-layout="side"] > div:nth-child(2) > div { width: auto !important; border-left: 0 !important; }
+  /* a row is not cut in two between two sheets */
+  main :is(li, tr) { break-inside: avoid; }
+  /* (recharts drew its picture as large as it was on the screen: over the card under it on paper) */
+  .recharts-responsive-container > div, .recharts-wrapper, .recharts-wrapper > .recharts-surface { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
 }
 /* what stands over the page's top and end, so a control reached by the keyboard scrolls clear of the bars (2026-12-22: on
    a phone 32 of 146 stops lay hidden behind them). --bars-top: the top bar, and the 區塊快捷鈕 row where it is pinned. */
@@ -382,9 +444,12 @@ html.record-large .record-zoom { zoom: 1.2; }
 @media (min-height: 480.02px) and (max-width: 1023.98px), (min-height: 480.02px) and (pointer: coarse) and (max-width: 1400px) {
   :root:has([data-section-nav]) { --bars-top: calc(var(--topbar-h) + 60px); }
 }
+/* (a game's page keeps its 摘要｜文字轉播 row pinned at every width) */
+@media (min-height: 480.02px) { :root:has([data-game-views]) { --bars-top: calc(var(--topbar-h) + 60px); } }
 html { scroll-padding-top: var(--bars-top); scroll-padding-bottom: calc(12px + var(--bottom-nav) + env(safe-area-inset-bottom, 0px)); }
 /* the sections' own scroll margins were measured from the top of the screen and say where a jump lands: less what the
    padding already gives, a jump lands where it did */
+.scroll-mt-14 { scroll-margin-top: calc(56px - var(--bars-top)); }
 .scroll-mt-20 { scroll-margin-top: calc(80px - var(--bars-top)); }
 .scroll-mt-28 { scroll-margin-top: calc(112px - var(--bars-top)); }
 .scroll-mt-40 { scroll-margin-top: calc(160px - var(--bars-top)); }
@@ -393,14 +458,6 @@ html { scroll-padding-top: var(--bars-top); scroll-padding-bottom: calc(12px + v
 @media (min-width: 640px) { .sm\:scroll-mt-\[150px\] { scroll-margin-top: calc(150px - var(--bars-top)); } }
 /* the dark scoreboard (Live.tsx's boards keep the sans face whatever 宋 says; data-board: any other): a light ring */
 :is([style*="--font-sans"], [data-board]):focus-visible, :is([style*="--font-sans"], [data-board]) :focus-visible { outline-color: rgb(255 255 255 / 0.9); }
-
-/* the card's actions (照片／限動／成績卡, the arrows and 「3 / 23」) lie over the photo's lit corner: a dark pill of their own
-   (2026-12-22: 2.3:1 on some photos). A phone's photo is blurred and dark there and the row needs its whole width.
-   (No layer: it has to win over the row's own utilities) */
-.on-photo div:has(> [aria-label="上一位"]) > .figure { color: var(--ink-2); }
-@media (min-width: 640px) {
-  .on-photo div:has(> [aria-label="上一位"]) { margin-right: 0; padding: 2px 4px; border-radius: 999px; background: rgb(0 0 0 / 0.64); text-shadow: none; }
-}
 
 /* 玻璃 (2026-12-17, the user: 「做玻璃統一」): the one frosted material of the bars that float over the page — the top bar,
    the 區塊快捷鈕 row, the phone's bottom tabs (.glass) and 即時比分's pinned score bar (.glass-dark, the board's own dark,

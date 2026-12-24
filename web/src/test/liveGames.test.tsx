@@ -92,9 +92,11 @@ describe('比賽進行中 where 勝／敗 would be', () => {
     expect(within(head).queryByText('敗')).toBeNull()
     expect(head.textContent).toContain('2:1')
     expect(screen.getByRole('link', { name: '看即時比分' }).getAttribute('href')).toBe('/live')
-    // the recap card says so too
-    const recap = screen.getByRole('region', { name: '本場重點' })
-    expect(within(recap).getByRole('group', { name: `比賽進行中：2:1，${TEAM_NAME} 對 對手` })).toBeTruthy()
+    // the board says so too, with no 勝 on it and nobody's runs in grey
+    const board = screen.getByRole('region', { name: `${TEAM_NAME} 2:1 對手 比賽進行中` })
+    expect(within(board).getByText('進行中')).toBeTruthy()
+    expect(within(board).queryByText('終場')).toBeNull()
+    expect(within(board).queryByText('勝')).toBeNull()
     // 結束比賽: the draft is gone
     writeDraft(null)
     await act(() => refreshLiveGames())
@@ -129,10 +131,10 @@ describe('比賽進行中 where 勝／敗 would be', () => {
     cleanup()
     render(<MemoryRouter><Probe /></MemoryRouter>)
     page()
-    const board = screen.getAllByRole('table')[0]
-    // (the team name is the row's th; the tds are the innings, then R H E)
-    const cells = (name: string) => [...within(board).getByText(name, { exact: false }).closest('tr')!.querySelectorAll('td')].slice(0, 7).map((c) => c.textContent)
-    expect(cells(TEAM_NAME)).toEqual(['2', '', '', '', '', '', ''])
+    const board = screen.getByRole('table', { name: '逐局比分' })
+    // (the team name is the row's header; its cells are the innings, then R H E)
+    const cells = (name: string) => within(within(board).getByText(name, { exact: false }).closest<HTMLElement>('[role="row"]')!).getAllByRole('cell').slice(0, 7).map((c) => c.textContent)
+    expect(cells(TEAM_NAME)).toEqual(['2', ...Array(6).fill('還沒打')])   // (said to a screen reader; the plate itself is empty)
     cleanup()
     // the printed scoresheet: line score and the per-inning totals stop at the 1st
     const sheet = buildScoresheet(ds.batting.filter((r) => r.gameId === LIVE.id), 'bat', { innings: 7 })
@@ -143,16 +145,19 @@ describe('比賽進行中 where 勝／敗 would be', () => {
   it('the overview: the record, the run differential and the runs beside it count the finished games only', () => {
     writeDraft(recording())
     render(<MemoryRouter><Probe /></MemoryRouter>)
-    const ss = [summarizeGame(ds, DONE), summarizeGame(ds, LIVE)]
-    render(<MemoryRouter><SeasonHero summary={teamSummary(ss)} summaries={ss} stories={[]} title="系隊" /></MemoryRouter>)
+    // (the same 1:0 win once more: 2026-12-24 the runs are the last column of the opening's 整季計分牌, there from two finished games on)
+    const again = game('G20261007-01', '2026-10-07'), both = { ...ds, games: [DONE, again, LIVE], batting: [...ds.batting, ...ds.batting.filter((r) => r.gameId === DONE.id).map((r) => ({ ...r, gameId: again.id }))], pitching: [...ds.pitching, ...ds.pitching.filter((r) => r.gameId === DONE.id).map((r) => ({ ...r, gameId: again.id }))] }
+    const ss = both.games.map((g) => summarizeGame(both, g))
+    render(<MemoryRouter><SeasonHero summary={teamSummary(ss)} summaries={ss} title="系隊" /></MemoryRouter>)
     const hero = screen.getByRole('region', { name: '球季概況' })
-    expect(within(hero).getByLabelText('戰績 1 勝 0 敗')).toBeTruthy()
-    // 1:0 win only (the live 2:1 is left out): +1, 1 / 0
-    expect(within(hero).getByText('+1')).toBeTruthy()
-    expect(within(hero).getByText('得分／失分').nextElementSibling!.textContent).toBe('1/0')
-    // the 近 N 場 chip of the live game: 進行中 in the small box, the full words in its label
-    const chip = within(hero).getByRole('link', { name: `${LIVE.date} vs 對手 比賽進行中，目前 2：1` })
-    expect(chip.textContent).toBe('進行中2:1')
-    expect(chip.className).toContain('w-11')
+    expect(within(hero).getByLabelText('戰績 2 勝 0 敗')).toBeTruthy()
+    // two 1:0 wins only (the live 2:1 is left out): +2, 2 : 0
+    expect(within(hero).getByText('+2')).toBeTruthy()
+    expect(within(hero).getByText('總分 2 比 0，每場 1.0 比 0.0')).toBeTruthy()
+    expect(within(hero).getByText('比賽進行中，戰績先不算')).toBeTruthy()
+    // the live game's column (it was a small box of 近 5 場): 進行中 under its score, the full words in its label
+    const column = within(hero).getByRole('link', { name: '10/13（二）對對手，比賽進行中，目前 2 比 1' })
+    expect(column.textContent).toContain('進行中')
+    expect([...column.querySelectorAll('.plate')].map((x) => x.textContent)).toEqual(['2', '1'])
   })
 })

@@ -45,6 +45,11 @@ describe('the game page', () => {
   it('lists pitchers in the order they pitched, with 勝敗 in its own column', () => {
     show()
     expect(summarizeGame(ds, game)).toMatchObject({ runsUs: 5, runsOpp: 3 })
+    // 摘要: the short list says the same
+    const short = within(screen.getByRole('table', { name: '投手' })).getAllByRole('row').slice(1).map((r) => r.textContent)
+    expect(short.map((r) => r?.slice(0, 1))).toEqual(['甲', '乙'])
+    expect(short[0]).toContain('勝'); expect(short[1]).toContain('中繼'); expect(short[1]).toContain('5.0')
+    fireEvent.click(screen.getByRole('tab', { name: '攻守成績' }))
     const t = tableWith('投手')
     const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent?.trim())
     const rows = [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()))

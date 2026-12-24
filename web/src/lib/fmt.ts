@@ -1,3 +1,5 @@
+import { monthDay } from './dates'
+
 /** Null-safe baseball formatting for table cells and tiles. */
 export const DASH = '—'
 
@@ -35,7 +37,8 @@ export const int = (v: number | null | undefined): string => (v === null || v ==
 export const signedInt = (v: number): string => (v > 0 ? `+${v}` : String(v))
 
 /** yyyy-mm-dd → mm/dd */
-export const shortDate = (iso: string): string => (iso.length >= 10 ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}` : iso)
+/** 「9/28」 on the charts, their cards and the per-game tables: the same day reads the same everywhere (2026-12-24: 12/1 stood over 12/01) */
+export const shortDate = (iso: string): string => (iso.length >= 10 ? monthDay(iso) : iso)
 export const yearOf = (iso: string): string => iso.slice(0, 4)
 
 export const POSITION_LABEL: Record<string, string> = {

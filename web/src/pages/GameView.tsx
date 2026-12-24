@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Camera, CheckCircle2, Info, Maximize2, Pencil, Printer, Share2, Smartphone, Trash2, Video, X } from 'lucide-react'
-import { TeamLogo } from '../components/ui/TeamLogo'
-import { OppMark } from '../components/ui/GameCard'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { AlertTriangle, Camera, CheckCircle2, Info, Maximize2, Pencil, Printer, Share2, Smartphone, Trash2, Video } from 'lucide-react'
 import { Sheet } from '../components/ui/Sheet'
 import { findNavItem } from '../components/layout/nav'
 import { useAccess } from '../hooks/useAccess'
-import { useMediaQuery } from '../hooks/useMediaQuery'
-import { LineScoreBoard, PlateBadge } from '../components/ui/Scoreboard'
+import { useMediaQuery, usePrefersReducedMotion } from '../hooks/useMediaQuery'
+import { PlateBadge } from '../components/ui/Scoreboard'
+import { BarActions, BarTitle } from '../components/layout/BarActions'
+import { FinalBoard, type GameStage } from '../components/live/IdleBoard'
+import { GameActs, MiniScore, QuickView, type GameAct } from '../components/game/GameBar'
+import { GameStarsCard } from '../components/game/GameStarsCard'
+import { ScoringPlays, scoringRows } from '../components/ui/ScoringPlays'
+import { Fig, FigureTable, NameCell } from '../components/ui/FigureTable'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Tabs } from '../components/ui/Tabs'
@@ -30,11 +34,12 @@ import { applyEarnedRepairs, EARNED_BY_HAND_NOTE, earnedRepairs } from '../recor
 import { auditGame } from '../data/audit'
 import { gameAppearances, hasRosterNames, SUB_KIND_LABEL, type AppearanceRow, type GameAppearances } from '../data/gameRoster'
 import { gameRecap } from '../data/recap'
-import { FindingTiles } from '../components/ui/FindingTiles'
+import { gameStars } from '../data/gameStars'
+import { gameLayout, LONG_STORY, type GamePart } from '../data/gameLayout'
+import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
 import { gameTimeText } from '../data/gameTime'
 import { useStats } from '../hooks/useStats'
-import { boardLine, resultText, shownLine, withLiveResult, type BattingLine, type GameSummary, type PitchingLine } from '../data/stats'
-import { PendingBadge, resultBadge } from '../components/ui/ResultBadge'
+import { resultText, shownLine, withLiveResult, type BattingLine, type GameSummary, type PitchingLine } from '../data/stats'
 import { mayBeLive } from '../data/liveGames'
 import { useLiveGames } from '../hooks/useLiveGames'
 import { f2, f3, pct, signedPts } from '../lib/fmt'
@@ -46,7 +51,7 @@ import { keyPlays, keyRowSets, rowWins, withWinBatting, withWinPitching, WPA_DIS
 import { TEAM_NAME } from '../data/seed'
 import { intraView, isIntra, mirrorId, sideNames, withSideNames } from '../data/intrasquad'
 import { cx } from '../lib/format'
-import { readerDate } from '../lib/dates'
+import { monthDay, readerDate } from '../lib/dates'
 import { downloadGameImage } from '../lib/shareImage'
 import { siteUrl } from '../lib/siteUrl'
 import { gameMedia } from '../data/albums'
@@ -82,7 +87,7 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
   // without a saved roster the bench is unknown, so 未上場 only shows when there is something to list
   const showBench = !a.inferred || a.bench.length > 0
   const group = (title: string, count: number, body: ReactNode) => (
-    <section className="px-5 py-4 min-w-0">
+    <section className="px-[var(--card-x)] py-4 min-w-0">
       <h4 className="text-[11px] font-medium text-muted mb-2">{title} <span className="tnum">{count}</span></h4>
       {body}
     </section>
@@ -130,23 +135,6 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
         ) : <p className="text-[12px] text-muted">到場的人都上場了</p>)}
       </div>
     </Card>
-  )
-}
-
-function LineScore({ s, usName = TEAM_NAME }: { s: GameSummary; /** our side's name (a 隊內賽's stored side) */ usName?: string }) {
-  // (every inning a column; a game being recorded leaves the innings not reached yet blank)
-  const n = Math.max(s.game.innings ?? 0, s.lineUs.length, s.lineOpp.length)
-  // each team's E is the errors that team made (ours from our fielding lines, theirs from our batters reaching on 失誤)
-  const opp = { name: s.game.opponent, line: boardLine(s, 'opp'), r: s.runsOpp, h: s.hitsOpp, e: s.errorsOpp, us: false }
-  const us = { name: usName, line: boardLine(s, 'us'), r: s.runsUs, h: s.hitsUs, e: s.errorsUs, us: true }
-  const top = s.game.homeAway === '主' ? opp : us
-  const bottom = s.game.homeAway === '主' ? us : opp
-  // a phone: the compact board (the teams' marks, R H E pinned at the right edge) so the final score is on screen without
-  // scrolling sideways (2026-11-27 audit: R/H/E were cut off at 390 px; /live already did this)
-  const narrow = useMediaQuery('(max-width: 639px)')
-  const mark = (t: typeof us) => (t.us || isIntra(s.game) ? <TeamLogo size={18} /> : <OppMark name={t.name} size={18} />)
-  return (
-    <LineScoreBoard innings={n} compact={narrow} top={{ name: top.name, line: top.line, r: top.r, h: top.h, e: top.e, us: top.us, mark: mark(top) }} bottom={{ name: bottom.name, line: bottom.line, r: bottom.r, h: bottom.h, e: bottom.e, us: bottom.us, mark: mark(bottom) }} />
   )
 }
 
@@ -300,7 +288,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   // 文字轉播: both sides in one story, with who ran where (the 逐球 tables stay the detailed view)
   // (隊內賽: 「我隊」「對方」 read as the two sides' names; no 本季第幾支 for a game the season does not count)
   const feed = useMemo(() => {
-    if (tab !== 'feed') return []
+    if (tab !== 'feed' && tab !== 'summary') return []
     const f = buildFeed({ homeAway: current.game.homeAway, opponent: current.game.opponent, batting: pbpBat, pitching: pbpPit, subs: current.game.dayRoster?.subs, priorHr: intra ? undefined : seasonHrBefore(official, current.game) })
     return intra ? withSideNames(f, names) : f
   }, [tab, current.game, pbpBat, pbpPit, official, intra, names])
@@ -360,7 +348,8 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   // the part of the header that stays while reading, and where a jump has to stop (components/game/usePinned)
   const narrow = useMediaQuery('(max-width: 639px)')
   const bar = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null)
-  usePinned(bar, body, mode === 'page', narrow)
+  usePinned(bar, body, mode === 'page', `${narrow}${editing}`)
+  const glide = usePrefersReducedMotion() ? 'auto' as const : 'smooth' as const
   // open a half-inning in its 逐球 tab (from the recap, or a link with ?inning=)
   const [target, setTarget] = useState<number | undefined>(inning)
   const goInning = (side: 'bat' | 'pit', n: number) => { setTab(side); setTarget(n); setFilter('all') }
@@ -372,12 +361,12 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
     if (!toMedia || tab !== 'summary') return
     setToMedia(false)
     const el = document.getElementById('game-media')
-    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: glide }))
   }, [toMedia, tab])
   useEffect(() => {
     if (!target || (tab !== 'bat' && tab !== 'pit')) return
     const el = document.getElementById(`inning-${target}`)
-    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: glide }))
   }, [target, tab])
   const shareImage = () => {
     const g = current.game
@@ -412,7 +401,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const activeFilter: PbpFilter = chips.includes(filter) ? filter : 'all'
   const visible = activeFilter === 'all' ? undefined : chipSets[activeFilter]
   const filterTabs = chips.length > 1 && <Tabs size="sm" aria-label="篩選打席" value={activeFilter} onChange={setFilter} items={chips.map((f) => ({ value: f, label: PBP_FILTER_LABEL[f], ...(f === 'all' ? {} : { count: chipSets[f].size }) }))} />
-  const filterBar = filterTabs && <div className="px-4 py-2.5 border-b border-border">{filterTabs}</div>
+  const filterBar = filterTabs && <div className="px-[var(--card-x)] py-2.5 border-b border-border">{filterTabs}</div>
   const pbpSubtitle = (base: string) => (
     <>
       {activeFilter === 'all' ? base : `只顯示：${PBP_FILTER_LABEL[activeFilter]}（${visible!.size} 個打席）`}
@@ -425,95 +414,119 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
     { value: 'bat' as const, label: '逐球・打擊', count: pbpBat.length }, { value: 'pit' as const, label: '逐球・投球', count: pbpPit.length },
     { value: 'roster' as const, label: '登錄名單' },
   ]
-  const page = mode === 'page'
-  // the full game page's score line is the page's one main heading (screen readers jump to it); in the quick view it sits under the list's
+  const page = mode === 'page', g = current.game
+  // the page's one main heading, for screen readers (they jump to it); in the quick view it sits under the list's. The board says it to everyone else.
   const Title = page ? 'h1' : 'h2'
-  // the header's parts, laid out twice below. A phone keeps one score line and the tabs pinned; the buttons, the date and the
-  // pitchers scroll away (2026-12-22: the whole header stayed, about 40% of the screen with the bars). Wider: all of it stays.
-  // On a screen too short for either (a phone on its side, a page zoomed in) nothing is pinned.
-  // (z 4: over the fade at the edge of a wide table, which is 3)
-  const pinned = cx('sticky [@media(max-height:480px)]:static z-[4] bg-surface border-b border-border', page ? 'top-[var(--topbar-h)] -mx-4 md:-mx-10' : 'top-0')
-  const dateLine = <div className="text-[12px] text-muted tnum">{readerDate(current.game.date)}・{current.game.tournament}・{intra ? `${names.us}${current.game.homeAway === '主' ? '後攻' : '先攻'}` : current.game.homeAway === '主' ? '主場' : '客場'}{current.game.venue ? `・${current.game.venue}` : ''}{gameTimeText(current.game) ? `・${gameTimeText(current.game)}` : ''}</div>
-  const badges = <span className="inline-flex items-center gap-1.5">{intra && !live ? <Badge>隊內賽</Badge> : unsure ? <PendingBadge /> : resultBadge(current.result, current.game.id)}{current.game.isDemo && <Badge variant="outline">示範</Badge>}</span>
-  const liveLink = live && <Link to="/live" className="inline-flex items-center min-h-9 text-[13px] font-medium text-accent-text underline underline-offset-2">看即時比分</Link>
-  const who = !!(current.game.winningPitcher || current.game.losingPitcher || current.game.savePitcher || current.game.holds?.length || current.game.recorder) && (
-    <p className="text-[12px] text-ink-2 flex flex-wrap gap-x-3">
-      {current.game.winningPitcher && <span><span className="text-muted">勝投</span> {current.game.winningPitcher}</span>}
-      {current.game.losingPitcher && <span><span className="text-muted">敗投</span> {current.game.losingPitcher}</span>}
-      {current.game.savePitcher && <span><span className="text-muted">救援</span> {current.game.savePitcher}</span>}
-      {!!current.game.holds?.length && <span><span className="text-muted">中繼</span> {current.game.holds.join('、')}</span>}
-      {current.game.recorder && <span><span className="text-muted">紀錄</span> {current.game.recorder}</span>}
-    </p>
-  )
-  const actions = (
+  const empty = !live && !unsure && !pbpBat.length && !pbpPit.length
+  const stage: GameStage = live ? 'live' : unsure ? 'unsure' : empty ? 'empty' : 'over', word = unsure ? '確認中' : empty ? '還沒紀錄' : intra && !live ? '隊內賽' : resultText(current.result, id)
+  const both = [{ name: names.us, ours: !intra, runs: current.runsUs }, { name: names.opp, ours: false, runs: current.runsOpp }], sides = g.homeAway === '主' ? [both[1], both[0]] : both
+  const scoreText = `${names.us} ${current.runsUs}:${current.runsOpp} ${names.opp}`
+  const [away, setAway] = useState(false), top = useRef<HTMLHeadingElement>(null)
+  const photos = usePlayerPhotos().photos
+  const stars = useMemo(() => gameStars(current, ds), [current, ds]), lead = stars[0]
+  const played = pbpBat.length > 0 || pbpPit.length > 0
+  const acts: GameAct[] = [
+    { key: 'share', first: true, icon: <Share2 />, label: '分享', title: '複製比分、戰報摘要和網址，貼到 LINE 群組', onClick: () => setSharing(true), popup: true },
+    ...(played ? [{ key: 'story', first: true, icon: <Smartphone />, label: '限動', title: '做一張球員這一場的成績圖，分享到 Instagram 限時動態', onClick: () => setStory(true) }] : []),
+    ...(!page ? [{ key: 'page', icon: <Maximize2 />, label: '完整頁', title: '開啟完整比賽頁（可分享、可直接連到某一局）', to: `/games/${encodeURIComponent(id)}` }] : []),
+    { key: 'print', icon: <Printer />, label: '列印', title: '印出這場的傳統記分表（A4 橫式），也能存成 PDF', to: `/print/game/${encodeURIComponent(id)}` },
+    ...(media.photos.length === 1 ? [{ key: 'album', icon: <Camera />, label: '相簿', title: '開啟這場的相簿', href: media.photos[0].url }] : media.photos.length > 1 ? [{ key: 'album', icon: <Camera />, label: `相簿 ${media.photos.length}`, title: '這場有多本相簿', onClick: showMedia }] : []),
+    ...(media.videos.length === 1 ? [{ key: 'video', icon: <Video />, label: '影片', title: '開啟這場的比賽影片（新分頁）', href: media.videos[0].url }] : media.videos.length > 1 ? [{ key: 'video', icon: <Video />, label: `影片 ${media.videos.length}`, title: '這場有多段影片', onClick: showMedia }] : []),
+    ...(editable && !editing && canEdit ? [
+      { key: 'edit', icon: <Pencil />, label: '修改資料', title: '修改這場比賽的輸入資料（僅登入的紀錄員）', onClick: () => { setNotice(null); setEditing(true) } },
+      { key: 'delete', icon: <Trash2 />, label: '刪除這場比賽', tone: 'critical' as const, short: true, disabled: cloud.pushing,
+        onClick: () => { if (window.confirm(`確定刪除 ${id}（${g.date} vs ${g.opponent}）？這會移除這場所有打席與守備紀錄，無法復原。`)) void deleteGame(id).then(onClose).catch((e) => setNotice({ kind: 'warn', lines: [e instanceof Error ? e.message : String(e)] })) } },
+    ] : []),
+  ]
+  const leave = () => { if (confirmLeave()) onClose() }
+  const heading = away && !editing
+    ? <MiniScore sides={sides} decided={stage === 'over'} label={`${scoreText} ${word}`} onClick={() => top.current?.scrollIntoView({ block: 'end', behavior: glide })} />
+    : <span className="min-w-0 truncate text-[17px] font-bold text-ink">{monthDay(g.date)} {intra ? `${names.us}－${names.opp}` : g.opponent}</span>
+  const where = [intra && g.tournament !== '隊內賽' && '隊內賽', g.isDemo && '示範', g.tournament, g.venue].filter(Boolean).join('　')
+  const start = g.time && g.endTime ? `${g.time}–${g.endTime}` : g.time ? `${g.time} 開始` : ''
+  const boardHead = (
     <>
-      {!page && <Button variant="ghost" size="sm" icon={<Maximize2 />} to={`/games/${encodeURIComponent(id)}`} title="開啟完整比賽頁（可分享、可直接連到某一局）">完整頁</Button>}
-      <Button variant="ghost" size="sm" icon={<Share2 />} onClick={() => setSharing(true)} aria-haspopup="dialog" title="複製比分、戰報摘要和網址，貼到 LINE 群組">分享</Button>
-      {(pbpBat.length > 0 || pbpPit.length > 0) && <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張球員這一場的成績圖，分享到 Instagram 限時動態">限動</Button>}
-      <Button variant="ghost" size="sm" icon={<Printer />} to={`/print/game/${encodeURIComponent(id)}`} title="印出這場的傳統記分表（A4 橫式），也能存成 PDF">列印</Button>
-      {media.photos.length === 1 ? <Button variant="ghost" size="sm" icon={<Camera />} href={media.photos[0].url} title="開啟這場的相簿">相簿</Button> : media.photos.length > 1 ? <Button variant="ghost" size="sm" icon={<Camera />} onClick={showMedia} title="這場有多本相簿">相簿 {media.photos.length}</Button> : null}
-      {media.videos.length === 1 ? <Button variant="ghost" size="sm" icon={<Video />} href={media.videos[0].url} title="開啟這場的比賽影片（新分頁）">影片</Button> : media.videos.length > 1 ? <Button variant="ghost" size="sm" icon={<Video />} onClick={showMedia} title="這場有多段影片">影片 {media.videos.length}</Button> : null}
-      {editable && !editing && canEdit && (
-        <>
-          <Button variant="outline" size="sm" icon={<Pencil />} onClick={() => { setNotice(null); setEditing(true) }} title="修改這場比賽的輸入資料（僅登入的紀錄員）">修改資料</Button>
-          <Button variant="ghost" size="sm" icon={<Trash2 />} aria-label="刪除這場比賽" title="刪除這場比賽" className="text-critical-text hover:text-critical-text" disabled={cloud.pushing}
-            onClick={() => { if (window.confirm(`確定刪除 ${id}（${current.game.date} vs ${current.game.opponent}）？這會移除這場所有打席與守備紀錄，無法復原。`)) void deleteGame(id).then(onClose).catch((e) => setNotice({ kind: 'warn', lines: [e instanceof Error ? e.message : String(e)] })) }} />
-        </>
-      )}
+      <span className="min-w-0 truncate"><span className="max-sm:hidden">{readerDate(g.date)}　</span>{where}</span>
+      {start && <span className="ml-auto shrink-0 tnum">{start}</span>}
     </>
   )
-  const closeButton = <Button variant="ghost" size="sm" onClick={() => { if (confirmLeave()) onClose() }} aria-label={page ? '回比賽列表' : '關閉'} icon={<X />} />
-  const viewTabs = <Tabs size="sm" aria-label="檢視" value={tab} onChange={(t) => { setTab(t); setTarget(undefined); setFilter('all') }} items={tabs} />
-  const check = issues.length > 0 ? (
-    <button type="button" onClick={() => setShowIssues((v) => !v)} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-[12px] font-medium bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-ink cursor-pointer"><AlertTriangle className="size-3.5 text-warning-text" />{issues.length} 項待核對</button>
-  ) : canEdit ? <span className="inline-flex items-center gap-1.5 text-[12px] text-muted"><CheckCircle2 className="size-3.5 text-good-text" />已核對：{AUDIT_SCOPE}</span> : null
-  return (
+  const check = issues.length > 0 && (
+    <button type="button" aria-expanded={showIssues} onClick={() => setShowIssues((v) => !v)} className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[14px] font-medium bg-[color-mix(in_srgb,var(--warning)_16%,var(--surface))] text-ink cursor-pointer"><AlertTriangle aria-hidden className="size-4 text-warning-text" />{issues.length} 項待核對</button>
+  )
+  const sideHead = (name: string) => other && <h2 className="px-[var(--card-x)] pt-3 font-display font-bold text-[28px] leading-[1.3] text-ink">{name}</h2>
+  const otherCards = other && <>
+    {sideHead(names.opp)}
+    <Card title="打擊" subtitle={tapNote} flush><DataTable columns={boxBat} rows={other.bat} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
+    <Card title="投球" subtitle="依上場順序" flush><DataTable columns={boxPit} rows={other.pit} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
+  </>
+  // ---- 摘要: the parts, and where they stand beside each other (data/gameLayout)
+  const plays = useMemo(() => (tab === 'summary' ? scoringRows(feed).length : 0), [tab, feed])
+  const has: Record<GamePart, boolean> = { runs: played, stars: stars.length > 0, arms: !other && boxP.length > 0, bat: !other && boxBatRows.length > 0, prob: !intra && winEvents.length > 0, keys: !intra && keys.length > 0 }
+  const layout = gameLayout(plays, boxP.length, has)
+  const summary = (
     <>
-      {narrow ? (
-        <>
-          {/* (-mb-6: the page's own gap between its parts, so the two read as one header) */}
-          <div className={cx('bg-surface px-5 pt-3 flex flex-col gap-2', page && '-mx-4 -mb-6')}>
-            <div className="flex items-center justify-end gap-1 flex-wrap -mr-2">{actions}</div>
-            {dateLine}
-            {liveLink}
+      <div className="@container/game">
+        <div className="grid grid-cols-1 gap-[var(--page-gap)] [&>*]:min-w-0 print:block print:[&>*]:mb-[var(--page-gap)] @min-[760px]/game:grid-cols-2 @min-[1000px]/game:grid-cols-[626fr_522fr] @min-[760px]/game:[grid-template-areas:var(--areas)] @min-[760px]/game:[grid-template-rows:var(--rows)]" style={{ '--areas': layout.areas, '--rows': layout.rows } as CSSProperties}>
+          {has.runs && <ScoringPlays feed={feed} weTop={g.homeAway === '客'} story split={plays > LONG_STORY} note={live ? '還沒有得分' : '沒有得分'} className="@min-[760px]/game:[grid-area:runs]" />}
+          {lead && <div className="@min-[760px]/game:[grid-area:stars] flex flex-col"><GameStarsCard stars={stars} photo={photos.get(lead.name)} number={base.roster.find((r) => r.name === lead.name)?.number || undefined} open={mayRead} /></div>}
+          {has.bat && <div className="@min-[760px]/game:[grid-area:bat]">{batCard}</div>}
+          {has.arms && (
+            <Card title="投手" className="@min-[760px]/game:[grid-area:arms]" bodyClassName="!pb-3 md:!pb-4">
+              <FigureTable label="投手" rows={boxP} rowKey={(r) => r.name} onRow={openPitcher} rowLabel={(r) => `${r.name}，看球員`} columns={[
+                { key: 'name', width: 28, align: 'left', cell: (r) => <span className="inline-flex flex-wrap items-baseline gap-x-2 max-w-full"><NameCell name={r.name} />{decisionText(r) && <span className="text-[14px] font-medium leading-none text-ink-2">{decisionText(r)}</span>}</span> },
+                { key: 'ip', head: '局數', width: 14, cell: (r) => <Fig lead>{r.ipDisplay}</Fig> }, { key: 'h', head: '被安打', width: 18, cell: (r) => <Fig>{r.h}</Fig> },
+                { key: 'r', head: '失分', width: 13, cell: (r) => <Fig>{r.r}</Fig> }, { key: 'k', head: '三振', width: 13, cell: (r) => <Fig>{r.k}</Fig> }, { key: 'pc', head: '用球', width: 14, cell: (r) => <Fig>{r.pc || '—'}</Fig> },
+              ]} />
+            </Card>
+          )}
+          {has.prob && (
+            <Card title="獲勝機率走勢" subtitle={`${TEAM_NAME}每個打席後的獲勝機率。描述這場發生了什麼，不代表預測能力。`} className="@min-[760px]/game:[grid-area:prob]" bodyClassName="flex flex-col !pb-3">
+              <div className="flex flex-col gap-1 grow">
+                <WinProbChart events={winEvents} rows={{ bat: pbpBat, pit: pbpPit }} teamName={TEAM_NAME} resultLabel={resultText(current.result, id)} live={live} onPick={pickEvent} />
+                <Button variant="ghost" size="sm" icon={<Info />} aria-expanded={modelNote} onClick={() => setModelNote((v) => !v)} className="self-end -mr-2">模型說明</Button>
+                {modelNote && (
+                  <div className="border-t border-border pt-4 pb-2 flex flex-col gap-3">
+                    <div className="flex flex-col gap-0.5 text-[14px] text-ink-2">{winNotes(win.coverage.trainGames, win.coverage.trainPas, winRulesText(win.rules), win.approxHalves.get(id) ?? 0, win.model.run.sample.halves).map((t) => <p key={t}>{t}</p>)}</div>
+                    <WinModelNote win={win} />
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+          {has.keys && (
+            <Card title="本場關鍵 5 打席" subtitle="依獲勝機率變化排序。描述這場發生了什麼，不代表預測能力。" className="@min-[760px]/game:[grid-area:keys]">
+              <KeyPlays events={keys} rows={{ bat: pbpBat, pit: pbpPit }} onPick={pickEvent} />
+            </Card>
+          )}
+        </div>
+      </div>
+      {other && <>{sideHead(names.us)}{batCard}{pitCard}{otherCards}</>}
+      <GameNotesCard sections={notes} />
+      <GameMediaCard gameId={id} canEdit={canEditAlbums} />
+    </>
+  )
+  // (the day in full, how long it took and who kept the book: for the reader who wants it, at the end)
+  const foot = [`${readerDate(g.date)}　${intra ? `${names.us}${g.homeAway === '主' ? '後攻' : '先攻'}` : g.homeAway === '主' ? '主場' : '客場'}`, gameTimeText(g), g.recorder && `紀錄 ${g.recorder}`, canEdit && !issues.length && played && `已核對：${AUDIT_SCOPE}`].filter(Boolean)
+  const content = (
+    <>
+      <Title ref={top} className="sr-only">{scoreText} <span>{word}</span></Title>
+      {!editing && <FinalBoard g={current} ds={ds} stage={stage} label={`${scoreText} ${word}`} head={boardHead} link={live ? { to: '/live', text: '看即時比分' } : undefined} onAway={setAway} />}
+      {!editing && (
+        <div ref={bar} data-game-views className="glass print:hidden sticky [@media(max-height:480px)]:static section-row top-14 z-20 border-b border-border">
+          <div className="flex items-center gap-2">
+            <Tabs look="chips" aria-label="檢視" value={tab} onChange={(t) => { setTab(t); setTarget(undefined); setFilter('all') }} items={tabs} className="flex-1 min-w-0 px-[var(--row-x)]" />
+            {!narrow && check && <div className="shrink-0 pr-[var(--row-x)]">{check}</div>}
           </div>
-          <div ref={bar} className={cx(pinned, 'px-5 pt-1 pb-2.5 flex flex-col gap-1.5')}>
-            <div className="flex items-center gap-2">
-              <Title className="flex-1 min-w-0 flex items-center gap-2 text-[18px] font-semibold tracking-[-0.02em] leading-7 text-ink">
-                <span className="min-w-0 truncate">{names.us}</span> <span className="shrink-0 tnum">{current.runsUs}<span className="text-muted mx-1">:</span>{current.runsOpp}</span> <span className="min-w-0 truncate">{current.game.opponent}</span>
-                <span className="shrink-0 inline-flex">{badges}</span>
-              </Title>
-              <span className="shrink-0 -mr-2">{closeButton}</span>
-            </div>
-            {!editing && viewTabs}
-          </div>
-        </>
-      ) : (
-        <div ref={bar} className={cx(pinned, 'px-5 md:px-6 pt-5 pb-3 flex flex-col gap-3', page && 'md:px-10')}>
-          <div className="flex flex-row items-start justify-between gap-4">
-            {/* (a tablet: the buttons take a second row before the score is squeezed into three) */}
-            <div className="min-w-[20rem] shrink-[6]">
-              {dateLine}
-              <Title className="text-[20px] md:text-[22px] font-semibold tracking-[-0.02em] leading-7 text-ink mt-1 flex items-center gap-x-3 gap-y-1 flex-wrap">
-                <span>{names.us} <span className="tnum">{current.runsUs}</span><span className="text-muted mx-1.5">:</span><span className="tnum">{current.runsOpp}</span> {current.game.opponent}</span>
-                {badges}
-                {liveLink}
-              </Title>
-              {who && <div className="mt-1.5">{who}</div>}
-            </div>
-            <div className="flex items-center gap-1 flex-wrap justify-end">{actions}{closeButton}</div>
-          </div>
-          {!editing && <div className="flex items-center gap-3 flex-wrap">{viewTabs}{check}</div>}
         </div>
       )}
-      <div ref={body} className={cx('flex flex-col gap-5 [&>*]:shrink-0', page ? 'pb-5 sm:pt-5' : 'px-5 md:px-6 py-5')}>
-        {narrow && (who || (!editing && check)) && <div className="-mb-1 flex flex-col items-start gap-2">{who}{!editing && check}</div>}
+      <div ref={body} className={cx('flex flex-col gap-[var(--page-gap)] [&>*]:shrink-0', editing && 'pt-[var(--page-gap)]')}>
+        {narrow && !editing && check && <div className="px-[var(--card-x)]">{check}</div>}
         <Sheet open={sharing} onClose={() => setSharing(false)} ariaLabel="分享" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-lg">
           <SharePanel text={shareText} link={shareLink} onImage={shareImage} onClose={() => setSharing(false)} />
         </Sheet>
         <StoryDialog open={story} onClose={() => setStory(false)} gameId={id} />
         {notice && (
-          <div role="status" className={cx('flex items-start gap-2 rounded-[var(--radius-sm)] border px-3 py-2.5 text-[13px] text-ink', notice.kind === 'ok' ? 'border-[color-mix(in_srgb,var(--good)_35%,transparent)] bg-[color-mix(in_srgb,var(--good)_8%,transparent)]' : 'border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]')}>
+          <div role="status" className={cx('flex items-start gap-2 rounded-[var(--radius-sm)] border px-3 py-2.5 text-[14px] text-ink', notice.kind === 'ok' ? 'border-[color-mix(in_srgb,var(--good)_35%,transparent)] bg-[color-mix(in_srgb,var(--good)_8%,transparent)]' : 'border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]')}>
             {notice.kind === 'ok' ? <CheckCircle2 className="size-4 shrink-0 mt-0.5 text-good-text" /> : <AlertTriangle className="size-4 shrink-0 mt-0.5 text-warning-text" />}
             <ul className="flex flex-col gap-0.5">{notice.lines.map((l) => <li key={l}>{l}</li>)}</ul>
           </div>
@@ -521,112 +534,83 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
         {editing && editable ? (
           // after a save the editor stays open on what was being fixed: it starts again from the saved game (key), at the
           // same tab and plate appearance (view); 結束修改 goes back to the game page
-          <GameEditor key={editRound} initial={editable} roster={rosterNames(base.roster, sortMode)} busy={cloud.pushing}
-            view={editView.current} onViewChange={(v) => { editView.current = v }}
-            savedNote={editRound > 0 ? (notice?.kind === 'warn' ? '已儲存，請看上方的提醒' : '已儲存，可以繼續修改') : undefined}
-            onCancel={() => { setEditing(false); setEditRound(0); editView.current = undefined }}
-            onSave={async (edit, opened) => {
-              const m = await withNewer(edit, opened), newer = newerText(m)
-              const warnings = await saveGame(m.edit)
-              // (saved: the editor that opens next starts clean, with no 接著改 offer)
-              writeEditDraft(edit.game.id, null)
-              setEditRound((n) => n + 1)
-              setNotice(warnings.length ? { kind: 'warn', lines: [`已儲存。${newer}請核對：`, ...warnings.map((w) => w.message)] } : { kind: 'ok', lines: [newer ? `已儲存。${newer}` : '已儲存，所有統計已重新計算。'] })
-            }}
-            onDelete={async () => { await deleteGame(id); onClose() }} />
+          <div data-nine="off" className="flex flex-col gap-5 rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] px-[var(--card-x)] py-5">
+            <GameEditor key={editRound} initial={editable} roster={rosterNames(base.roster, sortMode)} busy={cloud.pushing}
+              view={editView.current} onViewChange={(v) => { editView.current = v }}
+              savedNote={editRound > 0 ? (notice?.kind === 'warn' ? '已儲存，請看上方的提醒' : '已儲存，可以繼續修改') : undefined}
+              onCancel={() => { setEditing(false); setEditRound(0); editView.current = undefined }}
+              onSave={async (edit, opened) => {
+                const m = await withNewer(edit, opened), newer = newerText(m)
+                const warnings = await saveGame(m.edit)
+                // (saved: the editor that opens next starts clean, with no 接著改 offer)
+                writeEditDraft(edit.game.id, null)
+                setEditRound((n) => n + 1)
+                setNotice(warnings.length ? { kind: 'warn', lines: [`已儲存。${newer}請核對：`, ...warnings.map((w) => w.message)] } : { kind: 'ok', lines: [newer ? `已儲存。${newer}` : '已儲存，所有統計已重新計算。'] })
+              }}
+              onDelete={async () => { await deleteGame(id); onClose() }} />
+          </div>
         ) : (
           <>
             {showIssues && issues.length > 0 && (
-              <ul className="rounded-[var(--radius-sm)] border border-border divide-y divide-[var(--border)] text-[12px]">
-                {issues.map((i, k) => <li key={k} className="px-3 py-2 flex gap-2 items-start"><AlertTriangle className="size-3.5 text-warning-text shrink-0 mt-0.5" /><button type="button" className="text-left text-ink hover:underline cursor-pointer" onClick={() => setTab(i.side)}>{i.message}</button></li>)}
+              <ul className="rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] divide-y divide-[var(--border)] text-[14px] px-[var(--card-x)] py-1.5">
+                {issues.map((i, k) => <li key={k} className="py-2.5 flex gap-2 items-start"><AlertTriangle aria-hidden className="size-4 text-warning-text shrink-0 mt-0.5" /><button type="button" className="text-left text-ink hover:underline cursor-pointer" onClick={() => setTab(i.side)}>{i.message}</button></li>)}
                 {repairs.length > 0 && (
-                  <li className="px-3 py-2.5 flex flex-col gap-2 bg-surface-2/50">
+                  <li className="py-3 flex flex-col gap-2">
                     <span className="text-ink-2">盜壘次數比跑壘紀錄多 {repairs.length} 處：{repairs.map((f) => `${f.name} ${f.from}→${f.to}`).join('、')}。這通常是舊版「修改資料」重複計算造成的。</span>
                     {editable && canEdit
                       ? <Button size="sm" variant="outline" className="self-start" disabled={cloud.pushing} onClick={() => void repairSteals()}>依跑壘紀錄修正盜壘次數</Button>
-                      : <span className="text-muted">登入紀錄員帳號後可以一鍵修正。</span>}
+                      : <span className="text-ink-2">登入紀錄員帳號後可以一鍵修正。</span>}
                   </li>
                 )}
               </ul>
             )}
             {earnedFixes.length > 0 && (
-              <div className="rounded-[var(--radius-sm)] border border-border bg-surface-2/50 px-3 py-2.5 flex flex-col gap-2 text-[12px]">
-                <span className="font-medium text-ink">自責分判定：有 {earnedFixes.length} 分和規則判定不同</span>
+              <div className="rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] px-[var(--card-x)] py-4 flex flex-col gap-2 text-[14px]">
+                <span className="font-bold text-ink">自責分判定：有 {earnedFixes.length} 分和規則判定不同</span>
                 <ul className="flex flex-col gap-0.5 text-ink-2">
                   {earnedFixes.map((f) => <li key={f.index}>第 {f.inning} 局 {f.name}：目前{earnedLabel(f.from)}，依規則是<span className="font-medium text-ink">{earnedLabel(f.to)}</span>{f.why ? `（${f.why}）` : ''}</li>)}
                 </ul>
-                <span className="text-muted">系統依失誤、捕逸把這半局重建一次來判定（規則 9.16）。如果是你刻意的判定（例如漏接界外飛球讓打者多了機會），可以不用理會；這段只有紀錄員看得到。</span>
+                <span className="text-ink-2">系統依失誤、捕逸把這半局重建一次來判定（規則 9.16）。如果是你刻意的判定（例如漏接界外飛球讓打者多了機會），可以不用理會；這段只有紀錄員看得到。</span>
                 <span className="flex items-center gap-2 flex-wrap">
                   <Button size="sm" variant="outline" disabled={cloud.pushing} onClick={() => void keepEarned()}>這是我的判定，不用再提醒</Button>
                   <Button size="sm" variant="ghost" disabled={cloud.pushing} onClick={() => void repairEarned()}>依規則重新判定自責分</Button>
                 </span>
               </div>
             )}
-            <LineScore s={current} usName={names.us} />
-            {tab === 'summary' && (
-              <FindingTiles title="本場重點" note={issues.length ? <span className="text-[12px] text-warning-text">這場有 {issues.length} 項待核對，依目前紀錄</span> : undefined}
-                items={recap.map((l) => ({ tag: l.label, name: l.name, figure: l.figure, unit: l.unit, facts: l.facts,
-                  ...(l.inning && l.side ? { onPick: () => goInning(l.side!, l.inning!), hint: '看逐球' }
-                    : l.player && mayRead ? { href: `/players?player=${encodeURIComponent(l.player)}${l.kind === 'pitch' ? '&tab=pitching' : ''}`, hint: '看球員' } : {}) }))} />
-            )}
-            {tab === 'summary' && !intra && (
-              <>
-                <Card title="獲勝機率走勢" subtitle={`${TEAM_NAME}每個打席後的獲勝機率。描述這場發生了什麼，不代表預測能力。`}
-                  action={<Button variant="ghost" size="sm" icon={<Info />} aria-expanded={modelNote} onClick={() => setModelNote((v) => !v)}>模型說明</Button>}>
-                  <div className="flex flex-col gap-3">
-                    <WinProbChart events={winEvents} rows={{ bat: pbpBat, pit: pbpPit }} teamName={TEAM_NAME} resultLabel={resultText(current.result, id)} live={live} onPick={pickEvent} />
-                    {winEvents.length > 0 && (
-                      <div className="flex flex-col gap-0.5 text-[12px] text-muted">
-                        {winNotes(win.coverage.trainGames, win.coverage.trainPas, winRulesText(win.rules), win.approxHalves.get(id) ?? 0, win.model.run.sample.halves).map((t) => <p key={t}>{t}</p>)}
-                      </div>
-                    )}
-                    {modelNote && <div className="border-t border-border pt-4"><WinModelNote win={win} /></div>}
-                  </div>
-                </Card>
-                {keys.length > 0 && (
-                  <Card title="本場關鍵 5 打席" subtitle="依獲勝機率變化排序。描述這場發生了什麼，不代表預測能力。">
-                    <KeyPlays events={keys} rows={{ bat: pbpBat, pit: pbpPit }} onPick={pickEvent} />
-                  </Card>
-                )}
-              </>
-            )}
-            {tab === 'summary' && (
-              <>
-                {other && <p className="text-[13px] font-semibold text-ink -mb-2">{names.us}</p>}
-                {batCard}
-                {pitCard}
-                {other && <>
-                  <p className="text-[13px] font-semibold text-ink -mb-2">{names.opp}</p>
-                  <Card title="打擊" subtitle={tapNote} flush><DataTable columns={boxBat} rows={other.bat} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
-                  <Card title="投球" subtitle="依上場順序" flush><DataTable columns={boxPit} rows={other.pit} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
-                </>}
-                <GameNotesCard sections={notes} />
-                <GameMediaCard gameId={id} canEdit={canEditAlbums} />
-              </>
-            )}
+            {tab === 'summary' && summary}
             {tab === 'box' && (
               <>
-                {other && <p className="text-[13px] font-semibold text-ink -mb-2">{names.us}</p>}
+                {sideHead(names.us)}
                 {batCard}
                 {pitCard}
-                {other ? <>
-                  <p className="text-[13px] font-semibold text-ink -mb-2">{names.opp}</p>
-                  <Card title="打擊" subtitle={tapNote} flush><DataTable columns={boxBat} rows={other.bat} rowKey={(r) => r.name} onRowClick={openPlayer} dense /></Card>
-                  <Card title="投球" subtitle="依上場順序" flush><DataTable columns={boxPit} rows={other.pit} rowKey={(r) => r.name} onRowClick={openPitcher} dense /></Card>
-                </> : oppCard}
+                {otherCards || oppCard}
                 {!other && oppPit.length > 0 && <Card title="對方投手" subtitle="依上場順序；沒填姓名的照左右投分開" flush><DataTable columns={boxOppPit} rows={oppPit} rowKey={(r) => r.key} dense /></Card>}
                 <GameNotesCard sections={notes} />
-                {!intra && current.game.opponent.trim() && <OpponentScoutCard ds={official} opponent={current.game.opponent} title={`歷來對 ${current.game.opponent}`} />}
+                {!intra && g.opponent.trim() && <OpponentScoutCard ds={official} opponent={g.opponent} title={`歷來對 ${g.opponent}`} />}
               </>
             )}
             {tab === 'bat' && <Card title={`${intra ? names.us : '我隊'}打擊・逐球紀錄`} subtitle={pbpSubtitle(`每一列是一個打席，依局數分組${openPa ? '；點一列直接修改那個打席' : ''}${winRows.bat.size ? `；WPA ${WPA_DISCLAIMER}` : ''}`)} action={<PitchLegend />} flush>{filterBar}<BattingPlayByPlay pas={pbpBat} flags={flags.bat} visible={visible} wording="phrase" win={winRows.bat} onOpen={openPa && ((i) => openPa('bat', i))} /></Card>}
             {tab === 'pit' && <Card title={`${intra ? names.us : '我隊'}投手・逐球紀錄`} subtitle={pbpSubtitle(`${intra ? names.opp : '對方'}每個打席；換投以分隔線標示${openPa ? '；點一列直接修改那個打席' : ''}${winRows.pit.size ? `；WPA ${WPA_DISCLAIMER}` : ''}`)} action={<PitchLegend />} flush>{filterBar}<PitchingPlayByPlay pas={pbpPit} flags={flags.pit} visible={visible} wording="phrase" win={winRows.pit} onOpen={openPa && ((i) => openPa('pit', i))} /></Card>}
-            {tab === 'feed' && <Broadcast halves={feed} weTop={current.game.homeAway === '客'} opponent={current.game.opponent} allOpen />}
-            {tab === 'roster' && <DayRosterCard a={{ ...appearances, bench: sortNames(appearances.bench, base.roster, sortMode) }} hasRoster={hasRosterNames(current.game.dayRoster)} reentry={!!current.game.dayRoster?.reentry} onPlayer={openPlayer} />}
-            {current.game.note && <p className="text-[12px] text-muted">{current.game.note}</p>}
+            {tab === 'feed' && (
+              <div className="@container/game">
+                {/* (wide enough: the scoring plays beside the text, as on 即時比分) */}
+                <div className="grid items-start gap-[var(--page-gap)] @min-[1000px]/game:grid-cols-[minmax(0,626fr)_minmax(0,522fr)]">
+                  <Broadcast halves={feed} weTop={g.homeAway === '客'} theirs={intra ? names.opp : undefined} allOpen />
+                  {has.runs && <ScoringPlays feed={feed} weTop={g.homeAway === '客'} className="hidden @min-[1000px]/game:block" />}
+                </div>
+              </div>
+            )}
+            {tab === 'roster' && <DayRosterCard a={{ ...appearances, bench: sortNames(appearances.bench, base.roster, sortMode) }} hasRoster={hasRosterNames(g.dayRoster)} reentry={!!g.dayRoster?.reentry} onPlayer={openPlayer} />}
+            <div className="px-[var(--card-x)] pt-1 pb-3 text-[14px] leading-[1.6] text-ink-2">
+              {g.note && <p>{g.note}</p>}
+              <p>{foot.join('　')}</p>
+            </div>
           </>
         )}
       </div>
     </>
   )
+  // the full page: the bar over the site carries what the game is and what can be done with it
+  if (page) return <><BarTitle onBack={leave} backLabel="回比賽列表">{heading}</BarTitle><BarActions><GameActs acts={acts} phone={narrow} /></BarActions>{content}</>
+  return <QuickView heading={heading} acts={acts} phone={narrow} onClose={leave}>{content}</QuickView>
 }

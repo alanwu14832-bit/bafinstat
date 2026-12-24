@@ -39,6 +39,12 @@ export const TEAM_DEFAULTS = {
    *  when it is dark enough. Dark mode uses VITE_TEAM_ACCENT_DARK. (2026-11-27 audit: the 系隊's amber was 3.2:1 as text.) */
   accentText: '#9a5f0c',
   accentInkDark: '#1a1207',
+  /** VITE_TEAM_OURS / _INK: our side on the charts (2026-12-24, the art direction's fixed meanings: ours in the team colour, the
+   *  opponents grey), and the figures drawn on it. The accent itself where it is bright enough to be told from the black
+   *  beside it (the 系隊's amber); a lighter tone of the team's colour where the accent is nearly black (the 校隊's and 霸龍's
+   *  navy). Dark mode uses VITE_TEAM_ACCENT_DARK and its ink. */
+  ours: '#c8811a',
+  oursInk: '#17120a',
   /** 投手休息表 (no VITE_ variable: edit here, per team). MLB Pitch Smart 19–22 歲建議 — a recommendation, not a league
    *  rule, and the site never blocks a pitching change with it. tiers = [most pitches that day, rest days]; past the last
    *  tier rest `over` days (the 2017 MLB/USA Baseball update; the live table leaves out 106–120). dailyMax = most pitches
@@ -127,6 +133,9 @@ export function resolveTeam(env: Record<string, string | boolean | undefined>): 
     accentDark: color('VITE_TEAM_ACCENT_DARK', TEAM_DEFAULTS.accentDark),
     accentInk: color('VITE_TEAM_ACCENT_INK', TEAM_DEFAULTS.accentInk),
     accentInkDark: color('VITE_TEAM_ACCENT_INK_DARK', TEAM_DEFAULTS.accentInkDark),
+    // (a team that sets its own accent but not this gets the accent)
+    ours: color('VITE_TEAM_OURS', accent === TEAM_DEFAULTS.accent ? TEAM_DEFAULTS.ours : accent),
+    oursInk: color('VITE_TEAM_OURS_INK', accent === TEAM_DEFAULTS.accent ? TEAM_DEFAULTS.oursInk : color('VITE_TEAM_ACCENT_INK', TEAM_DEFAULTS.accentInk)),
     pitchRest: TEAM_DEFAULTS.pitchRest,
     storyPosters: TEAM_DEFAULTS.storyPosters,
     siteUrl: siteUrl(str('VITE_TEAM_SITE_URL', '')) ?? TEAM_DEFAULTS.siteUrl,
@@ -150,11 +159,11 @@ function siteUrl(v: string): string | null {
 /** The team colour as CSS variables: :root for light mode, dark mode the same way tokens.css switches. `html:root` outranks
  *  tokens.css's `:root`, whichever stylesheet loads last. */
 export function accentCss(t: TeamConfig): string {
-  const vars = (accent: string, ink: string, text: string) => `--accent:${accent};--accent-ink:${ink};--accent-text:${text};`
-  const dark = vars(t.accentDark, t.accentInkDark, t.accentDark)
+  const vars = (accent: string, ink: string, text: string, ours: string, oursInk: string) => `--accent:${accent};--accent-ink:${ink};--accent-text:${text};--ours:${ours};--ours-ink:${oursInk};`
+  const dark = vars(t.accentDark, t.accentInkDark, t.accentDark, t.accentDark, t.accentInkDark)
   // the scoreboard surfaces are dark in either theme: they always take the dark-mode pair
   const board = `--accent-board:${t.accentDark};--accent-board-ink:${t.accentInkDark};`
-  return `html:root{${vars(t.accent, t.accentInk, t.accentText)}${board}}@media (prefers-color-scheme: dark){html:root:not([data-theme="light"]){${dark}}}html:root[data-theme="dark"]{${dark}}`
+  return `html:root{${vars(t.accent, t.accentInk, t.accentText, t.ours, t.oursInk)}${board}}@media (prefers-color-scheme: dark){html:root:not([data-theme="light"]){${dark}}}html:root[data-theme="dark"]{${dark}}`
 }
 
 /** A file in web/public (resolved against the site's base path) or an absolute URL, as is. */

@@ -71,7 +71,7 @@ export function MembersTeaser() {
         <div className="text-[15px] font-semibold text-ink">球員與紀錄員登入後看完整數據</div>
         <p className="text-[13px] text-ink-2 mt-0.5 leading-relaxed">帳號由球隊管理者開通。</p>
       </div>
-      <button type="button" onClick={() => setOpen(true)} className="press shrink-0 inline-flex items-center justify-center h-10 px-5 rounded-full bg-accent text-accent-ink text-[14px] font-semibold hover:brightness-110 transition-[filter] cursor-pointer">登入</button>
+      <button type="button" onClick={() => setOpen(true)} className="tap-44 press shrink-0 inline-flex items-center justify-center h-10 px-5 rounded-full bg-accent text-accent-ink text-[14px] font-semibold hover:brightness-110 transition-[filter] cursor-pointer">登入</button>
       <AuthDialog open={open} onClose={() => setOpen(false)} title="登入" />
     </section>
   )

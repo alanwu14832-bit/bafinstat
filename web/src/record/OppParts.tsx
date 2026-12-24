@@ -22,10 +22,6 @@ export function oppPitcherLabel(p?: OppPitcher): string {
   return p.hand ? `對方 ${OPP_HAND_LABEL[p.hand]}` : '對方投手'
 }
 const BATS: OppBats[] = ['L', 'R']
-/** 「右投 王」, 「左投」, 「王」 */
-export function oppPitcherText(p?: { name?: string; hand?: OppHand }): string {
-  return [p?.hand ? OPP_HAND_LABEL[p.hand] : '', p?.name ?? ''].filter(Boolean).join(' ')
-}
 
 /**
  * The question while we bat, before the first pitch of our first half and after every 對方換投 without a hand: one tap

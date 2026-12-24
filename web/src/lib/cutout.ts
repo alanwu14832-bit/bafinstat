@@ -3,7 +3,8 @@
  * mask on this device, and the mask cuts the photo (made at most 2048 px on its longer side), cropped to what is left.
  * Nothing is uploaded. The first run downloads the runtime (~11 MB) and the model (~44 MB); later runs use the cache.
  */
-import { alphaBounds, featherAlpha, fitWithin, refineAlpha, toAlpha } from './cutoutMath'
+import { alphaBounds, featherAlpha, fitWithin, refineAlpha, standing, toAlpha } from './cutoutMath'
+import type { PhotoWho } from '../data/playerPhotos'
 import type { CutoutReply } from './cutout.worker'
 
 const SIZE = 1024
@@ -116,4 +117,21 @@ export async function removeBackground(img: Photo, onProgress?: (p: CutoutProgre
   const cut = cutWith(img, mask.c)
   if (!cut) throw new Error('這張照片找不到可以留下的主體')
   return { cut, mask: mask.c }
+}
+
+/** Where the player stands in a photo, from the mask it was cut with: his box and a small soft copy of the mask (PhotoWho). When
+ *  more people were left in, the largest. */
+export function whoOf(mask: HTMLCanvasElement): PhotoWho | undefined {
+  const k = Math.min(1, 360 / Math.max(mask.width, mask.height)), w = Math.max(1, Math.round(mask.width * k)), h = Math.max(1, Math.round(mask.height * k))
+  const small = canvas(w, h)
+  small.g.imageSmoothingQuality = 'high'
+  small.g.drawImage(mask, 0, 0, w, h)
+  const px = small.g.getImageData(0, 0, w, h), alpha = new Uint8ClampedArray(w * h)
+  for (let i = 0; i < alpha.length; i++) alpha[i] = px.data[i * 4 + 3]
+  const s = standing(alpha, w, h)
+  if (!s) return undefined
+  for (let i = 0; i < alpha.length; i++) { px.data[i * 4] = px.data[i * 4 + 1] = px.data[i * 4 + 2] = 0; px.data[i * 4 + 3] = s.alpha[i] }
+  small.g.putImageData(px, 0, 0)
+  const pct = (v: number, of: number) => Math.round((v / of) * 1000) / 10
+  return { r: Math.round((mask.width / mask.height) * 1e4) / 1e4, x: pct(s.x, w), y: pct(s.y, h), w: pct(s.w, w), h: pct(s.h, h), c: pct(s.c, w), m: small.c.toDataURL('image/webp', 0.5) }
 }

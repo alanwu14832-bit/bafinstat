@@ -87,7 +87,7 @@ export function ErrorsByGameCard({ games, usName, onPick, onMonth, id, className
                     return (
                       <button key={c.id} type="button" aria-label={c.aria} aria-pressed={on} title={c.aria} onClick={() => setPicked(on ? null : c.id)}
                         className={cx('relative flex-1 min-w-[2.4rem] flex flex-col items-center bg-transparent p-0 border-0 rounded-md cursor-pointer', on ? 'bg-accent-soft' : 'hover:bg-surface-2',
-                          c.divider && i > 0 && 'before:absolute before:left-0 before:top-1 before:bottom-1 before:border-l before:border-dashed before:border-axis')}>
+                          c.divider && i > 0 && 'before:absolute before:left-0 before:top-1 before:bottom-1 before:border-l before:border-dashed before:border-[var(--axis)]')}>
                         <span className="relative w-full" style={{ height: TOP + H }}>
                           <span className={cx('absolute left-1/2 -translate-x-1/2 text-[12px] tabular-nums text-ink', on ? 'font-bold' : 'font-medium')} style={{ top: y(c.us) - 17 }}>{fmt(c.us)}</span>
                           {c.us > 0 && <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-3.5 rounded-t-[4px]" style={{ height: (c.us / peak) * H, background: 'var(--series-1)', opacity: on || !pick ? 1 : 0.7 }} />}

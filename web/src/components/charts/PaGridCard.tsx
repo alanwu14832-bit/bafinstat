@@ -4,6 +4,7 @@ import { Card } from '../ui/Card'
 import { EmptyState } from '../ui/EmptyState'
 import { cx } from '../../lib/format'
 import { paAtBats, paSummary, type PaCell } from '../../data/playerView'
+import { monthDay } from '../../lib/dates'
 
 export interface PaGame { id: string; date: string; opponent: string; text: string }
 
@@ -21,11 +22,12 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
   const selCells = sel ? cells.get(sel.id) ?? [] : []
   const tallest = Math.max(1, ...shown.map((g) => (cells.get(g.id) ?? []).length))
   return (
-    <Card id={id} title="每一場的每一個打席" className={className} subtitle="一格一個打席，由下往上：實心是安打（安 二 三 全），框線是保送、觸身、失誤、野選上壘，灰色是出局（振＝三振）">
+    <Card id={id} title="每一場的每一個打席" className={className} subtitle="一格一個打席，由下往上：實心是安打（安 二 三 全），框線是保送、觸身、失誤、野選上壘，灰色是出局（振＝三振、殺＝雙殺、飛＝犧飛、犧＝犧觸）">
       {shown.length === 0 ? <EmptyState title="還沒有打席紀錄" /> : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-x-8 gap-y-4">
-          <ScrollX fromEnd>
-            <div className="flex gap-1.5 min-w-max" role="group" aria-label="每場打席">
+          <ScrollX fromEnd wrapClassName="-mx-0.5">
+            {/* (room for the ring round the picked game: the row clips what stands outside it) */}
+            <div className="flex gap-1 sm:gap-1.5 min-w-max p-0.5" role="group" aria-label="每場打席">
               {shown.map((g) => {
                 const c = cells.get(g.id) ?? []
                 const on = sel?.id === g.id
@@ -37,7 +39,7 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
                       {c.map((x, i) => <span key={i} title={`${x.inning} 局 ${x.result}`} className="size-[30px] rounded-[7px] grid place-items-center text-[12px] font-bold" style={sq(x)}>{x.label}</span>)}
                     </span>
                     <b className="figure-body text-[14px]">{h}-{paAtBats(c)}</b>
-                    <span className="figure-body text-[12px] text-ink-2">{g.date.slice(5).replace('-', '/')}</span>
+                    <span className="figure-body text-[12px] text-ink-2">{monthDay(g.date)}</span>
                     <span className="text-[11px] text-muted truncate max-w-full" >{g.opponent}</span>
                   </button>
                 )
@@ -47,7 +49,7 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
           {sel && (
             <aside aria-live="polite" className="min-w-0 lg:border-l lg:border-border lg:pl-6 flex flex-col gap-2">
               <div><span className="text-[12px] text-muted">選到的場次</span>
-                <h3 className="m-0 text-[17px] text-ink">{sel.date.slice(5).replace('-', '/')} 對 {sel.opponent} <span className="figure-body text-[14px] text-ink-2 font-medium">{sel.text}</span></h3>
+                <h3 className="m-0 text-[17px] text-ink">{monthDay(sel.date)} 對 {sel.opponent} <span className="figure-body text-[14px] text-ink-2 font-medium">{sel.text}</span></h3>
                 <span className="figure-body text-[13px] text-ink-2">{paSummary(selCells)}</span></div>
               <ul className="m-0 p-0 list-none">
                 {selCells.map((x, i) => (
@@ -58,7 +60,7 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
                   </li>
                 ))}
               </ul>
-              {onGame && <button type="button" onClick={() => onGame(sel.id)} className="self-start text-[13px] text-accent-text hover:underline cursor-pointer bg-transparent p-0">打開這一場 →</button>}
+              {onGame && <button type="button" onClick={() => onGame(sel.id)} className="tap-44 self-start text-[13px] text-accent-text hover:underline cursor-pointer bg-transparent p-0">打開這一場 →</button>}
             </aside>
           )}
         </div>

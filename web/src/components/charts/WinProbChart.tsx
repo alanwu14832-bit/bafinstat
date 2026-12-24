@@ -73,7 +73,8 @@ export function WinProbChart({ events, rows, teamName, resultLabel, live = false
   const height = mobile ? 200 : 240
   return (
     <>
-      <div style={{ height, width: '100%' }} className="min-w-0" onPointerDownCapture={(e) => { pointer.current = e.pointerType; primeTouch(e) }} aria-hidden="true">
+      {/* (at least this tall; in a flex column it takes what the card beside it leaves) */}
+      <div style={{ minHeight: height }} className="relative min-w-0 w-full grow"><div className="absolute inset-0" onPointerDownCapture={(e) => { pointer.current = e.pointerType; primeTouch(e) }} aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           {/* (the summary under it is what a screen reader reads: no stop of the keyboard inside a hidden chart) */}
           <ComposedChart accessibilityLayer={false} data={points} margin={{ top: 10, right: 12, bottom: 0, left: 0 }} {...chartClick(points, onPick && pick)}>
@@ -87,14 +88,14 @@ export function WinProbChart({ events, rows, teamName, resultLabel, live = false
             </defs>
             <CartesianGrid stroke="var(--grid)" strokeDasharray="0" vertical={false} />
             <XAxis dataKey="x" type="number" domain={[0, n]} ticks={ticks} interval="preserveStartEnd" minTickGap={4} tickFormatter={(v: number) => labels.get(v) ?? ''} {...axisCommon} axisLine={{ stroke: 'var(--axis)' }} />
-            <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickFormatter={(v: number) => `${v}%`} {...axisCommon} width={40} />
+            <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickFormatter={(v: number) => `${v}%`} {...axisCommon} width={46} />
             {starts.filter(({ x }) => x > 0).map(({ x }) => <ReferenceLine key={x} x={x} stroke="var(--grid)" strokeWidth={1} />)}
             <ReferenceLine y={50} stroke="var(--axis)" strokeDasharray="4 4" strokeWidth={1} />
             <Tooltip cursor={{ stroke: 'var(--axis)', strokeWidth: 1 }} content={({ active, payload }) => <WinTooltip active={active} point={payload?.[0]?.payload as Point | undefined} rows={rows} />} />
             <Area type="linear" dataKey="v" name="獲勝機率" baseValue={50} stroke="var(--series-1)" strokeWidth={2} fill={`url(#${gradId})`} dot={false} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} {...anim} />
           </ComposedChart>
         </ResponsiveContainer>
-      </div>
+      </div></div>
       {onPick && tapped && (
         <div className="flex justify-end -mt-1">
           <button type="button" onClick={() => onPick(tapped)} className="min-h-9 px-3 rounded-[6px] text-[13px] font-medium text-accent-text hover:bg-surface-2/60 cursor-pointer">

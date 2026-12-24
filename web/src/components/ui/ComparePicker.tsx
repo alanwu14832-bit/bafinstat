@@ -50,7 +50,7 @@ export function ComparePicker({ names, selected, main, onChange, onDone, max = 8
         <span key={n} className="inline-flex items-center h-9 pointer-fine:h-8 pl-3 pr-0 rounded-full bg-surface-2 text-[13px] text-ink">
           {n}
           <button type="button" aria-label={`移除 ${n}`} onClick={() => onChange(selected.filter((x) => x !== n))}
-            className="ml-0.5 grid place-items-center size-9 pointer-fine:size-7 pointer-fine:mr-1 rounded-full text-muted hover:text-ink hover:bg-surface-3 cursor-pointer"><X className="size-3.5" /></button>
+            className="tap-44 ml-0.5 grid place-items-center size-9 pointer-fine:size-7 pointer-fine:mr-1 rounded-full text-muted hover:text-ink hover:bg-surface-3 cursor-pointer"><X className="size-3.5" /></button>
         </span>
       ))}
       {selected.length > 0 && <Button size="sm" variant="ghost" onClick={() => onChange([])}>清除比較</Button>}

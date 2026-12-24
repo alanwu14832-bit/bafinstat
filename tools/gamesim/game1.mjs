@@ -1,6 +1,7 @@
 // 模擬比賽: play a scripted 5-inning game through the real 紀錄比賽 screen (local mode, nothing goes to the cloud),
 // then read what the site shows (line score, box score) and compare it with the answer key written below by hand,
 // the way a recorder would check the stats against the game video.
+import { boxScore } from './gamepage.mjs'
 import { createRequire } from 'node:module'
 // playwright from next to this script, or from the folder it is run in (npm i --no-save playwright there)
 const { chromium } = await import('playwright').catch(() => createRequire(`${process.cwd()}/`)('playwright'))
@@ -263,22 +264,14 @@ await p.getByRole('button', { name: '儲存並結束' }).click(); await p.waitFo
 log('url', p.url())
 const dlg = p.getByRole('dialog').last()
 await p.screenshot({ path: `${S}/game1-game.png`, fullPage: true })
-const tableRows = async (header) => {
-  const t = dlg.locator('table', { has: p.locator('th', { hasText: new RegExp(`^${header}$`) }) }).first()
-  const heads = (await t.locator('thead th').allTextContents()).map((x) => x.trim())
-  const rows = []
-  for (const tr of await t.locator('tbody tr').all()) rows.push((await tr.locator('td').allTextContents()).map((x) => x.trim()))
-  return { heads, rows }
-}
-const bat = await tableRows('打者'), pit = await tableRows('投手')
-const lineText = (await dlg.locator('section, div').filter({ hasText: /^.*R.*H.*E/ }).first().innerText().catch(() => ''))
+const { bat, pit, lineText } = await boxScore(p, dlg)
 writeFileSync(`${S}/game1-shown.json`, JSON.stringify({ N, bat, pit, lineText, dialogs, notes, errs }, null, 1))
 const ds = await p.evaluate(() => JSON.parse(localStorage.getItem('bafin.dataset.v1') || 'null'))
 writeFileSync(`${S}/game1-dataset.json`, JSON.stringify(ds))
 // 中繼 on the game page, 對方投手 on every saved plate appearance of ours, and the badge in 逐球・打擊
 const fails = []
-const header = await dlg.innerText()
-if (!header.includes(`中繼 ${B4}`)) fails.push(`比賽頁沒有顯示「中繼 ${B4}」`)
+const relief = pit.rows.find((r) => r[0] === B4)
+if (!relief?.includes('中繼')) fails.push(`比賽頁的投手表，${B4} 那一列沒有「中繼」：${relief}`)
 const saved = ds?.base?.games?.find((g) => g.opponent === '模擬隊')
 if (!saved) fails.push('找不到存好的比賽')
 else {

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
+import { PeopleTiles } from '../components/ui/PeopleTiles'
 import { SeasonHero } from '../components/ui/SeasonHero'
 import { Reveal } from '../components/motion/Reveal'
 import { GamesPage } from '../pages/Games'
@@ -16,7 +17,7 @@ import { restBoard } from '../data/pitchRest'
 import { summarizeGame, teamSummary } from '../data/stats'
 import { useDataStore } from '../store/data'
 import type { Role } from '../data/supabase'
-import type { Story } from '../data/stories'
+import type { PersonFact } from '../data/people'
 import { EMPTY_DATASET, type BattingPA, type Dataset, type Game, type PitchingPA } from '../data/types'
 
 const TODAY = '2026-12-22'
@@ -41,31 +42,36 @@ const as = (role: Role | null, ds: Dataset = base) => {
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 22, 10, 0)) })
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear(); useDataStore.setState({ registrations: [], cloud: { ...useDataStore.getState().cloud, configured: false } }) })
 
+// 2026-12-24: the pills of the opening (最近一場, 下一場) are columns of 整季計分牌, and its story cards are the four people under it.
+// What these tests guard is as before: the last game's date, the next one's place, no way in to a page the reader cannot open.
 describe('the opening of 總覽', () => {
-  const stories: Story[] = [{ id: 'hit', kicker: '連續安打', figure: '4', text: '甲 連續 4 場', tone: 'good', player: '甲' }]
-  const hero = (next?: Game, links?: boolean) => { const ss = PLAYED.map((x) => summarizeGame(base, x)); render(<MemoryRouter><SeasonHero summary={teamSummary(ss)} summaries={ss} stories={stories} next={next} title="系隊" links={links} /></MemoryRouter>) }
+  const hero = (next?: Game) => { const ss = PLAYED.map((x) => summarizeGame(base, x)); render(<MemoryRouter><SeasonHero summary={teamSummary(ss)} summaries={ss} next={next} title="系隊" /></MemoryRouter>) }
   it('the last game says its date, the next one its place when there is one', () => {
     as(null)
     hero({ ...NEXT, venue: '新生球場' })
-    expect(screen.getByRole('link', { name: /^最近一場 12\/21 1:/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /^下一場 12\/25（五） 14:30 vs 政治 ?・新生球場$/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^12\/21（一）對電機，1 比 / })).toHaveAttribute('href', '/games?game=G20261221-01')
+    expect(screen.getByRole('link', { name: '下一場 12/25（五）14:30 對政治，主場，新生球場' })).toBeInTheDocument()
     cleanup()
     hero(NEXT)
-    expect(screen.getByRole('link', { name: '下一場 12/25（五） 14:30 vs 政治' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '下一場 12/25（五）14:30 對政治，主場' })).toBeInTheDocument()
   })
-  it('還沒排定 is a link only for someone who can add a game', () => {
-    as(null); hero()
-    expect(screen.getByText('下一場還沒排定')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /下一場/ })).toBeNull()
-    cleanup(); as('recorder'); hero()
-    expect(screen.getByRole('link', { name: '下一場 還沒排定' })).toBeInTheDocument()
+  // (it used to read 還沒排定, a link for the staff: an empty place says nothing the other columns need; games are added on 比賽 › 賽程)
+  it('nothing scheduled: no place for a next game, whoever looks', () => {
+    for (const role of [null, 'recorder'] as const) {
+      as(role); hero()
+      expect(screen.queryByText(/下一場|還沒排定/)).toBeNull()
+      expect(within(screen.getByRole('list', { name: '各場比分' })).getAllByRole('link')).toHaveLength(PLAYED.length)
+      cleanup()
+    }
   })
-  it('the story cards lead to the player only where his page is open', () => {
-    as(null); hero(NEXT, false)
-    expect(screen.getByText('甲 連續 4 場')).toBeInTheDocument()
+  it('the four people lead to the player only where his page is open', () => {
+    const people: PersonFact[] = [{ id: 'hit', player: '甲', side: 'bat', figure: '4', unit: '場', what: '連續安打', note: '' }]
+    const tiles = (links: boolean) => render(<MemoryRouter><PeopleTiles people={people} numberOf={() => undefined} links={links} /></MemoryRouter>)
+    as(null); tiles(false)
+    expect(screen.getByRole('img', { name: '甲：連續安打 4 場' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /連續安打/ })).toBeNull()
-    cleanup(); hero(NEXT)
-    expect(screen.getByRole('link', { name: /連續安打/ })).toHaveAttribute('href', `/players?player=${encodeURIComponent('甲')}`)
+    cleanup(); tiles(true)
+    expect(screen.getByRole('link', { name: /連續安打/ })).toHaveAttribute('href', `/players?player=${encodeURIComponent('甲')}&tab=batting`)
   })
 })
 

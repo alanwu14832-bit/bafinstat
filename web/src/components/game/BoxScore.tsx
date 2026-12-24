@@ -33,7 +33,7 @@ const oppPitCols: Column<BoxOppPitcher>[] = [
 function Notes({ notes }: { notes: BoxNote[] }) {
   if (!notes.length) return null
   return (
-    <p className="px-4 py-2 text-[12px] text-ink-2 leading-relaxed border-t border-border">
+    <p className="px-[var(--card-x)] py-2 text-[12px] text-ink-2 leading-relaxed border-t border-border">
       {notes.map((n, i) => <span key={n.label}>{i > 0 && <span className="text-muted">・</span>}<span className="text-muted">{n.label}</span> {n.text}</span>)}
     </p>
   )
@@ -42,7 +42,7 @@ function Notes({ notes }: { notes: BoxNote[] }) {
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="border-t border-border first:border-t-0">
-      <h4 className="px-4 pt-3 pb-1.5 text-[12px] font-semibold text-ink-2">{title}</h4>
+      <h4 className="px-[var(--card-x)] pt-3 pb-1.5 text-[12px] font-semibold text-ink-2">{title}</h4>
       {children}
     </section>
   )

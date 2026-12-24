@@ -10,6 +10,8 @@ export interface CardProps {
   /** Open with the explanation showing (it says something the reader must not miss, e.g. 「這場有 2 項待核對」). */
   noteOpen?: boolean
   action?: ReactNode
+  /** A short button that keeps its place beside the title on a phone, where `action` takes a line of its own under it. */
+  corner?: ReactNode
   children?: ReactNode
   className?: string
   bodyClassName?: string
@@ -19,29 +21,34 @@ export interface CardProps {
   still?: boolean
   /** Anchor for links such as /pitching?sort=era#stats; clears the sticky top bar when scrolled to (on a game page the pinned header too). */
   id?: string
+  /** a card without a title of its own: what a screen reader calls it */
+  label?: string
 }
 
-/** The one container: white surface floating on the gray ground with a soft shadow, no border. Header and body share the same 20px inset. */
-export function Card({ title, subtitle, noteOpen, action, children, className, bodyClassName, flush, still, id }: CardProps) {
-  const hasHeader = !!(title || subtitle || action)
-  const info = useInfoNote(title ? subtitle : null, { what: typeof title === 'string' ? title : undefined, open: noteOpen })
+/** The one container: white surface floating on the gray ground with a soft shadow, no border. Header and body share the
+ *  same inset (--card-x: 20px; on the pages of components/layout/nine.ts 12 on a phone, 24 wider, under a 28px title). */
+export function Card({ title, subtitle, noteOpen, action, corner, children, className, bodyClassName, flush, still, id, label }: CardProps) {
+  const hasHeader = !!(title || subtitle || action || corner)
+  const info = useInfoNote(title ? subtitle : null, { what: typeof title === 'string' ? title : undefined, open: noteOpen, className: corner ? 'col-span-2' : undefined })
   const cls = cx('bg-surface rounded-[var(--radius)] shadow-[var(--shadow-card)] flex flex-col min-w-0', id && 'scroll-mt-[var(--game-pin,calc(112px-var(--bars-top)))]', className)
   const body = (
     <>
       {hasHeader && (
-        <header className={cx('flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2 sm:gap-x-4 px-5 pt-5', flush ? 'pb-4 border-b border-border' : 'pb-3')}>
-          <div className="min-w-0 sm:flex-1 sm:min-w-[9rem]">
-            {title && <div className="flex items-center gap-1.5 min-w-0"><h2 className="text-[16px] text-ink leading-6 truncate">{title}</h2>{info.button}</div>}
+        <header className={cx(corner ? 'grid grid-cols-[minmax(0,1fr)_auto] sm:flex' : 'flex flex-col', 'sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2 sm:gap-x-4 px-[var(--card-x)] pt-[var(--card-y)]', flush ? 'pb-[var(--card-hbf)] border-b-[length:var(--card-rule)] border-border' : 'pb-[var(--card-hb)]')}>
+          {/* (with a `corner`: title | corner, then the note and the action over the whole width) */}
+          <div className={cx(!!corner && 'contents sm:block', 'min-w-0 sm:flex-1 sm:min-w-[9rem]')}>
+            {title && <div className="flex items-center gap-1.5 min-w-0"><h2 className="card-title text-ink">{title}</h2>{info.button}</div>}
             {title ? info.panel : subtitle && <p className="text-xs text-muted leading-4 mt-0.5">{subtitle}</p>}
           </div>
-          {action && <div className="min-w-0 max-w-full flex items-center sm:justify-end gap-2 flex-wrap sm:-my-1">{action}</div>}
+          {action && <div className={cx('min-w-0 max-w-full flex items-center sm:justify-end gap-2 flex-wrap sm:-my-1', !!corner && 'col-span-2')}>{action}</div>}
+          {corner && <div className="col-start-2 row-start-1 self-center flex items-center sm:self-start sm:-my-1 sm:-ml-2">{corner}</div>}
         </header>
       )}
       {/* (clip, not hidden: a table's sticky header and first column go on working) */}
-      <div className={cx(flush ? cx('overflow-clip rounded-b-[var(--radius)]', !hasHeader && 'rounded-t-[var(--radius)]') : hasHeader ? 'px-5 pb-5' : 'p-5', 'min-w-0 flex-1', bodyClassName)}>{children}</div>
+      <div className={cx(flush ? cx('overflow-clip rounded-b-[var(--radius)]', !hasHeader && 'rounded-t-[var(--radius)]') : hasHeader ? 'px-[var(--card-x)] pb-[var(--card-y)]' : 'px-[var(--card-x)] py-[var(--card-y)]', 'min-w-0 flex-1', bodyClassName)}>{children}</div>
     </>
   )
-  if (still) return <section id={id} className={cls}>{body}</section>
+  if (still) return <section id={id} aria-label={label} className={cls}>{body}</section>
   return <Reveal as="section" id={id} className={cls}>{body}</Reveal>
 }
 

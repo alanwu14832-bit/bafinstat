@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, BellRing } from 'lucide-react'
 import { Button } from './Button'
+import { BarButton } from '../layout/BarActions'
 import { Sheet } from './Sheet'
 import { cx } from '../../lib/format'
 import { errorText } from '../../lib/errorText'
@@ -17,7 +18,7 @@ import {
  * push only to a site opened from there). The site's key comes first (2026-12-22): where there is none the sheet only
  * says 「通知還沒開放」, before any step or tick (a 管理者 reads what to do in Supabase).
  */
-export function PushButton({ className }: { className?: string }) {
+export function PushButton({ className, bar = false }: { className?: string; /** in the top bar: plain, the word only where there is room */ bar?: boolean }) {
   const support = pushSupport()
   const cloud = useDataStore((s) => s.cloud.configured)
   const [open, setOpen] = useState(false)
@@ -27,9 +28,11 @@ export function PushButton({ className }: { className?: string }) {
   if (support === 'archive' || !cloud) return null
   return (
     <>
-      <Button variant="outline" size="sm" icon={on ? <BellRing /> : <Bell />} onClick={() => setOpen(true)} className={className} aria-haspopup="dialog">
-        {on ? '通知已開啟' : '比賽通知'}
-      </Button>
+      {bar ? <BarButton icon={on ? <BellRing /> : <Bell />} label={on ? '通知已開啟' : '比賽通知'} onClick={() => setOpen(true)} popup className={className} /> : (
+        <Button variant="outline" size="sm" icon={on ? <BellRing /> : <Bell />} onClick={() => setOpen(true)} className={className} aria-haspopup="dialog">
+          {on ? '通知已開啟' : '比賽通知'}
+        </Button>
+      )}
       <PushSheet open={open} onClose={() => setOpen(false)} onChange={setOn} />
     </>
   )

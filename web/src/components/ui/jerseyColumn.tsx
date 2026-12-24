@@ -112,7 +112,7 @@ export function tagNameColumn<T>(cols: Column<WithNumber<T>>[], tag: (row: WithN
 
 /** A rate with what it is made of (".333  2/6"), so a small sample reads as one. */
 export function withFraction(text: string, num: number, den: number): ReactNode {
-  return <span className="inline-flex items-baseline gap-1.5 justify-end">{text}{den > 0 && <span data-frac className="text-[11px] text-muted font-normal max-[374px]:hidden">{num}/{den}</span>}</span>
+  return <span className="inline-flex items-baseline gap-1.5 justify-end">{text}{den > 0 && <span data-frac className="text-[11px] text-muted font-normal max-[399px]:hidden">{num}/{den}</span>}</span>
 }
 
 /** The small grey tag for a player below a ranking's minimum (his numbers are shown, but he is not ranked); with `gap`, how far
