@@ -9,10 +9,8 @@ import { SEED_DATASET } from '../data/seed'
 import { summarizeGame } from '../data/stats'
 import { Card } from '../components/ui/Card'
 import { SectionNav } from '../components/layout/SectionNav'
-import { StoryRow } from '../components/ui/SeasonHero'
 import { OverviewPage } from '../pages/Overview'
 import { TEAM } from '../config/team'
-import type { Story } from '../data/stories'
 
 afterEach(cleanup)
 
@@ -48,20 +46,6 @@ describe('總覽 opens with the team', () => {
     expect(within(hero).getByLabelText(/^戰績 \d+ 勝 \d+ 敗/)).toBeInTheDocument()
     // no scroll cue, and the stitches stay with the page titles
     expect(within(hero).queryByText(/捲動|往下滑|scroll/i)).toBeNull()
-  })
-})
-
-describe('本季看點 and its dots', () => {
-  const stories: Story[] = [1, 2, 3].map((i) => ({ id: `s${i}`, kicker: `看點 ${i}`, text: `第 ${i} 則` }) as unknown as Story)
-  it('one dot per story, the first one marked', () => {
-    render(<MemoryRouter><StoryRow stories={stories} /></MemoryRouter>)
-    const dots = screen.getByRole('group', { name: '看點：第 1 則，共 3 則' })
-    expect(within(dots).getAllByRole('button')).toHaveLength(3)
-    expect(within(dots).getByRole('button', { name: '第 1 則' })).toHaveAttribute('aria-current', 'true')
-  })
-  it('no dots for a single story', () => {
-    render(<MemoryRouter><StoryRow stories={stories.slice(0, 1)} /></MemoryRouter>)
-    expect(screen.queryByRole('group')).toBeNull()
   })
 })
 

@@ -186,7 +186,7 @@ A database change needs a migration in both repos, and the user must run it in b
   once the user had seen it): every stats page opens with its numbers and charts that each carry a reference line. **The site shows data,
   not prose** (the user, same day: 「網站只要呈現數據，不需要有太多敘述」): the head of each page is `components/ui/FindingTiles` — cards
   with the figure first, a name, a small ruler against the team's own number and one line of facts, written by `data/findings.ts`
-  (`overviewFindings`, `battingFindings`, `pitchingFindings`, `fieldingFindings`, `playerBatFindings`, `playerPitFindings`; a card
+  (`fieldingFindings`; since 2026-12-24 only 守備 opens with them; a card
   only when the sample and the gap carry it) — and a card with `to`
   **Only good news** on those cards and in 總覽's 本季看點 (the user, 2026-12-03: 「重點摘要的部分不要放不好的數據」): the best at
   something, a strength, a lead over the opponents (打擊 火力／選球 fewest K／左右投 the hand they hit better／紀律; 投球 王牌／三振／控球;

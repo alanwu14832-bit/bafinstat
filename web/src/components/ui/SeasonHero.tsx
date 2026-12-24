@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowUpRight } from 'lucide-react'
 import { cx } from '../../lib/format'
 import { f3, signed } from '../../lib/fmt'
 import { RollingNumber } from '../motion/RollingNumber'
@@ -8,71 +6,12 @@ import { Reveal } from '../motion/Reveal'
 import { HERO_STAGE_DRAWN, HERO_TITLE_DRAWN, HeroPlanes } from './HeroArt'
 import { HERO, heroArrived } from '../../config/hero'
 import { useDepthScroll } from '../../hooks/useDepthScroll'
-import type { Story } from '../../data/stories'
 import { isSuspendedGame } from '../../data/liveGames'
 import { finishedSummaries, liveText, teamSummary, type GameSummary, type TeamSummary } from '../../data/stats'
 import { recordWords } from '../../data/seasonBoard'
 import { LiveDot } from './ResultBadge'
 import { SeasonBoard, SeasonBoardWaiting } from './SeasonBoard'
 import type { Game } from '../../data/types'
-
-export function StoryCard({ s, i, link = true }: { s: Story; i: number; link?: boolean }) {
-  const body = (
-    <>
-      <div className="flex items-center justify-between gap-2">
-        <span className={cx('text-[11px] font-semibold tracking-[0.08em]', s.tone === 'bad' ? 'text-critical-text' : 'text-accent-text')}>{s.kicker}</span>
-        {s.player && link && <ArrowUpRight aria-hidden className="size-3.5 text-muted opacity-0 -translate-x-0.5 transition-[opacity,translate] duration-[var(--dur-base)] group-hover:opacity-100 group-hover:translate-x-0" />}
-      </div>
-      {s.figure && <div className="figure text-[30px] font-bold leading-none text-ink mt-2">{s.figure}</div>}
-      <p className="text-[13px] text-ink-2 leading-snug mt-2">{s.text}</p>
-    </>
-  )
-  const cls = 'group relative block h-full p-4 md:px-5 md:py-4 rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--surface)_72%,transparent)] ring-1 ring-[var(--border)] backdrop-blur-[2px]'
-  return (
-    <Reveal delay={0.06 * i} y={6} className="min-w-0 h-full">
-      {s.player && link ? <Link to={`/players?player=${encodeURIComponent(s.player)}`} className={cx(cls, 'lift')}>{body}</Link> : <div className={cls}>{body}</div>}
-    </Reveal>
-  )
-}
-
-/** Stories side by side; phones swipe through them (the row bleeds to the card's 20px edge) with dots under the row saying which one is in view. */
-export function StoryRow({ stories, link = true, className }: { stories: Story[]; link?: boolean; className?: string }) {
-  const row = useRef<HTMLDivElement>(null)
-  const [at, setAt] = useState(0)
-  const n = stories.length
-  // the card whose left edge is nearest the row's left edge; the last one when the row is scrolled to its end
-  const read = () => {
-    const box = row.current
-    if (!box) return
-    if (box.scrollWidth - box.clientWidth - box.scrollLeft < 4 && box.scrollLeft > 0) { setAt(n - 1); return }
-    const left = box.getBoundingClientRect().left
-    let best = 0, gap = Infinity
-    Array.from(box.children).forEach((c, i) => { const d = Math.abs(c.getBoundingClientRect().left - left - 20); if (d < gap) { gap = d; best = i } })
-    setAt(best)
-  }
-  const go = (i: number) => {
-    const box = row.current, card = box?.children[i] as HTMLElement | undefined
-    if (box && card) box.scrollTo({ left: card.offsetLeft - 20, behavior: 'smooth' })
-  }
-  return (
-    <div className={className}>
-      <div ref={row} onScroll={read} className={cx('-mx-5 px-5 pb-1 -mb-1 flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0 sm:grid sm:overflow-visible',
-        n >= 4 ? 'sm:grid-cols-2 xl:grid-cols-4' : n === 3 ? 'sm:grid-cols-3' : n === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-1')}>
-        {stories.map((s, i) => <div key={s.id} className={cx('snap-start shrink-0 sm:w-auto', n === 1 ? 'w-full' : 'w-[74%]')}><StoryCard s={s} i={i} link={link} /></div>)}
-      </div>
-      {n > 1 && (
-        <div className="sm:hidden mt-3 flex justify-center" role="group" aria-label={`看點：第 ${at + 1} 則，共 ${n} 則`}>
-          {stories.map((s, i) => (
-            // a 6px dot inside a 24 × 28px button
-            <button key={s.id} type="button" onClick={() => go(i)} aria-label={`第 ${i + 1} 則`} aria-current={i === at ? 'true' : undefined} data-press="none" className="w-6 h-7 inline-flex items-center justify-center cursor-pointer">
-              <span className={cx('h-1.5 rounded-full transition-[width,background-color] duration-[var(--dur-base)] motion-reduce:transition-none', i === at ? 'w-4 bg-accent' : 'w-1.5 bg-[var(--border-strong)]')} />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /** The team photo plane: fades in once it has loaded over the drawn ground, and travels the least (it is the far wall). */
 function HeroPhoto({ onError }: { onError: () => void }) {
