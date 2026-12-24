@@ -24,7 +24,7 @@ export function TopBattersCard({ batters, team, onOpen, id, className }: { batte
   const all = batters.filter((b) => b.pa > 0).sort((a, b) => b.pa - a.pa || (b.ops ?? 0) - (a.ops ?? 0)), rows = all.slice(0, 10)
   if (!rows.length) return null
   const most = Math.max(team.ops ?? 0, ...rows.map((r) => r.ops ?? 0)) * 1.04 || 1
-  const title = all.length > rows.length ? '打席最多的十個人' : '打者', wider = nameShare(rows.map((r) => r.name)), bar = 39 - wider
+  const title = all.length > rows.length ? '打席最多的十個人' : '打者', wider = nameShare(rows.map((r) => r.name)), bar = 35 - wider
   return (
     <Card id={id} title={title} className={className} bodyClassName="@container/table">
       <div className="relative h-full">
@@ -34,7 +34,7 @@ export function TopBattersCard({ batters, team, onOpen, id, className }: { batte
           { key: 'name', width: 23 + wider, align: 'left', cell: (r) => <NameCell name={r.name} /> },
           { key: 'pa', head: '打席', width: 10, cell: (r) => <Fig soft>{r.pa}</Fig> },
           { key: 'avg', head: '打擊率', width: 13, hide: '@max-lg/table:hidden', cell: (r) => <Fig>{f3(r.avg)}</Fig> },
-          { key: 'ops', head: 'OPS', width: 15, cell: (r) => <Fig lead>{f3(r.ops)}</Fig> },
+          { key: 'ops', head: 'OPS', width: 19, cell: (r) => <Fig lead>{f3(r.ops)}</Fig> },
           { key: 'bar', width: bar, align: 'left', head: team.ops !== null && <span className="block ml-3.5 @lg/table:ml-5"><RefHead line={team.ops} max={most}>全隊 {f3(team.ops)}</RefHead></span>,
             cell: (r) => <RefBar value={r.ops ?? 0} max={most} line={team.ops} className="ml-3.5 @lg/table:ml-5 pointer-coarse:h-[43px]! [&>[data-line]]:hidden" /> },
         ]} />

@@ -32,8 +32,21 @@ export const PEEK_SIDE = '(min-width: 640px)'
 const rowOf = (name: string): HTMLElement | null => {
   const all = [...document.querySelectorAll<HTMLElement>(`[data-row-key="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(name) : name.replace(/"/g, '\\"')}"]`)]
   const seen = all.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight })
-  return seen.find((el) => el.contains(document.activeElement) || el.matches(':hover')) ?? seen[0] ?? all[0] ?? null
+  return all.find((el) => el.contains(document.activeElement) || el.matches(':hover')) ?? seen[0] ?? all[0] ?? null
 }
+
+/** The row the summary was opened from, and its table: 投球 has a pitcher in several, and closing comes back to this one (the first on
+ *  the screen threw the page 530 px away, 2026-12-24). Stepping to another player looks in the same table first. */
+let from: { row: HTMLElement; table: Element | null } | null = null
+const rowFor = (name: string): HTMLElement | null => {
+  if (from?.row.isConnected && from.row.dataset.rowKey === name) return from.row
+  const near = from?.table?.isConnected ? [...from.table.querySelectorAll<HTMLElement>('[data-row-key]')].find((x) => x.dataset.rowKey === name) : undefined
+  const row = near ?? rowOf(name)
+  if (row) from = { row, table: row.closest('table, ul, ol') }
+  return row
+}
+/** what of a row takes the keyboard: the row itself, else the name in it */
+const keyStop = (row: HTMLElement | null): HTMLElement | null => (row?.matches('[tabindex], button, a[href]') ? row : row?.querySelector<HTMLElement>('button, a[href]') ?? null)
 
 /** the address carries the open summary (?peek=名字): a link opens it, the back button closes it */
 export const PEEK_PARAM = 'peek'
@@ -76,7 +89,9 @@ export function usePlayerPeek(tab: PeekTab): { name: string | null; open: (name:
     // the page's width only changes when the panel comes or goes on a wide screen
     const reflows = !was !== !value && typeof window !== 'undefined' && !!window.matchMedia?.(PEEK_DOCKED).matches
     const picked = next ?? was ?? ''
-    let anchor = reflows ? rowOf(picked) : null
+    if (next && !was) from = null
+    const row = picked ? rowFor(picked) : null
+    let anchor = reflows ? row : null
     const top = anchor?.getBoundingClientRect().top
     const y = back ? window.scrollY : null
     setPeek(value)
@@ -90,7 +105,7 @@ export function usePlayerPeek(tab: PeekTab): { name: string | null; open: (name:
     // how far to scroll to be where the reader was: by the picked row where the page changes its width, else by the scroll
     // position (going back, the browser returns to the one it had when the summary was opened)
     const off = () => {
-      if (top !== undefined) { if (!anchor?.isConnected) anchor = rowOf(picked); if (anchor) return anchor.getBoundingClientRect().top - top }
+      if (top !== undefined) { if (!anchor?.isConnected) anchor = rowFor(picked); if (anchor) return anchor.getBoundingClientRect().top - top }
       return y === null ? 0 : y - window.scrollY
     }
     // the page narrows (or widens) and the cards above the table change height, some a frame or two later (charts
@@ -408,7 +423,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
       if (!at || at.matches('input, textarea, select, [contenteditable="true"]')) return
       const mine = !!box.current && at !== document.body && at !== document.documentElement && (box.current.contains(at) || at.contains(box.current) || !!at.closest('[data-row-key]'))
       const { order, name, onPick } = live.current
-      if (e.key === 'Escape' && side) { e.preventDefault(); const row = name ? rowOf(name) : null; onPick(null); row?.focus?.({ preventScroll: true }); return }
+      if (e.key === 'Escape' && side) { e.preventDefault(); const row = name ? rowFor(name) : null; onPick(null); keyStop(row)?.focus({ preventScroll: true }); return }
       if (!mine || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
       const i = order.indexOf(name ?? '')
       const next = order[i + (e.key === 'ArrowDown' ? 1 : -1)]
@@ -427,7 +442,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   // motion that says where things come from: the panel leaves from the height of the picked row, and the next
   // player's numbers come in from the side of the list he is on (below → from below)
   const startY = useMemo(() => {
-    const r = open && name && typeof document !== 'undefined' ? rowOf(name)?.getBoundingClientRect() : null
+    const r = open && name && typeof document !== 'undefined' ? rowFor(name)?.getBoundingClientRect() : null
     return r ? Math.max(-24, Math.min(180, (r.top - 72) * 0.45)) : 0
     // (only when it opens: stepping keeps the panel where it is)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -439,7 +454,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
 
   if (typeof document === 'undefined') return null
   // (from ✕ too, not only Esc; the row is taken before the page moves on)
-  const close = () => { held.current = null; const row = side && name ? rowOf(name) : null; onPick(null); row?.focus({ preventScroll: true }) }
+  const close = () => { held.current = null; const row = side && name ? rowFor(name) : null; onPick(null); keyStop(row)?.focus({ preventScroll: true }) }
   const body = data ? (
     <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
       <PeekBody data={data} sub={sub} photo={photo} order={order} onPick={step} onClose={close} docked={side} />
@@ -448,7 +463,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
 
   if (!side) {
     return (
-      <Sheet open={open} onClose={close} ariaLabel={shown ? `${shown} 的摘要` : '球員摘要'} side="bottom" desktopFrom="never" returnTo={() => (lastShown.current ? rowOf(lastShown.current) : null)}>
+      <Sheet open={open} onClose={close} ariaLabel={shown ? `${shown} 的摘要` : '球員摘要'} side="bottom" desktopFrom="never" returnTo={() => (lastShown.current ? keyStop(rowFor(lastShown.current)) : null)}>
         <div ref={(el) => { box.current = el; setSheetBox(el) }}>{body}</div>
       </Sheet>
     )

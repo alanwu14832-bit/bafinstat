@@ -7,18 +7,20 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { vi } from 'vitest'
 import type { User } from '@supabase/supabase-js'
-import { cleanLit, cleanLook, DEFAULT_LIT, DEFAULT_LOOK, LOOK_VERSION, photoPath } from '../data/playerPhotos'
+import { cleanLit, cleanLook, cleanWho, DEFAULT_LIT, DEFAULT_LOOK, LOOK_VERSION, photoPath } from '../data/playerPhotos'
 import { featherAlpha } from '../lib/cutoutMath'
 import { SEED_DATASET } from '../data/seed'
 import { DEFAULT_FILTERS } from '../data/types'
 import { battingLead } from '../data/playerLead'
-import whos from '../data/photoWho.json'
 import { PlayerLead } from '../components/ui/PlayerLead'
 
 const star = SEED_DATASET.roster[2].name
 let rows: { player: string; bg: string | null; fg: string | null; look: unknown; updated_at: string }[] | null = []
 const saveRow = vi.fn(async (_row: unknown) => {})
 const removeFiles = vi.fn(async (_paths: string[]) => {})
+/** where he stands in two photos saved before that was worked out on saving (each site has its own file of them; 霸龍's is empty) */
+const places = vi.hoisted(() => ({ r: 1.5, x: 40, y: 20, w: 20, h: 70, c: 50, m: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }))
+vi.mock('../data/photoWho.json', () => ({ default: { 'bg/known.jpg': places, 'fg/known.png': places } }))
 vi.mock('../data/supabase', async (orig) => ({
   ...(await orig<typeof import('../data/supabase')>()),
   fetchPlayerPhotos: vi.fn(async () => rows),
@@ -26,8 +28,14 @@ vi.mock('../data/supabase', async (orig) => ({
   savePlayerPhotoRow: (row: unknown) => saveRow(row),
   removePlayerPhotoFiles: (paths: string[]) => removeFiles(paths),
   deletePlayerPhotoRow: vi.fn(async () => {}),
-  uploadPlayerPhoto: vi.fn(async () => {}),
+  uploadPlayerPhoto: (path: string) => upload(path),
 }))
+/** the pictures' own work (canvas, the 55 MB model) stands in: what is tested is what gets saved, and when */
+const upload = vi.fn(async (_path: string) => {})
+let seen: Promise<unknown> = Promise.resolve({ mask: null })
+vi.mock('../lib/storyImage', async (orig) => ({ ...(await orig<typeof import('../lib/storyImage')>()), loadPhoto: async () => ({ width: 30, height: 20 }) }))
+vi.mock('../lib/cutout', async (orig) => ({ ...(await orig<typeof import('../lib/cutout')>()), canCutout: () => true, removeBackground: () => seen, whoOf: () => who }))
+vi.mock('../data/playerPhotos', async (orig) => ({ ...(await orig<typeof import('../data/playerPhotos')>()), encodePhoto: async () => new Blob(['x'], { type: 'image/webp' }) }))
 const { PlayersPage } = await import('../pages/Players')
 const { useDataStore } = await import('../store/data')
 const { refreshPlayerPhotos, resetPlayerPhotos } = await import('../hooks/usePlayerPhotos')
@@ -36,7 +44,7 @@ const { fetchPlayerPhotos } = await import('../data/supabase')
 /** the photo dialog once its own file is here (components/ui/lazy; until then a sheet of the same name waits) */
 const desk = async () => (await screen.findByRole('button', { name: '儲存' }, { timeout: 10_000 })).closest<HTMLElement>('[role="dialog"][aria-label="球員卡照片"]')!
 /** a small mask (one clear pixel) and his box in the photo */
-const who = { r: 1.5, x: 40, y: 20, w: 20, h: 70, c: 50, m: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }
+const who = places
 /** the window's width queries answer yes (a computer) or no (jsdom as it is) */
 const media = (wide: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: wide && /min-width/.test(q), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false }))
 const signIn = (role: 'recorder' | 'admin' | null) => useDataStore.setState({
@@ -73,6 +81,10 @@ describe('a stored look', () => {
     expect(cleanLit('left')).toBeUndefined()
     expect(cleanLit({ x: 60 })).toEqual({ ...DEFAULT_LIT, x: 60 })
     expect(cleanLit({ x: 2, px: 99, size: 7 })).toEqual({ x: 30, px: 90, size: 1.6 })
+  })
+  it('this site\'s own file of places: every one can be used', async () => {
+    const own = (await vi.importActual<{ default: Record<string, unknown> }>('../data/photoWho.json')).default
+    for (const [k, v] of Object.entries(own)) { expect(k, k).toMatch(/(^|\/)(bg|fg)\/[\w-]+\.(jpe?g|png|webp)$/); expect(cleanWho(v), k).toBeTruthy() }
   })
   it('each new file gets a fresh name in its folder', () => {
     expect(photoPath('bg', 'image/webp')).toMatch(/^bg\/[\w-]+\.webp$/)
@@ -133,8 +145,8 @@ describe('the 球員 card', () => {
   })
   it('a front photo known to show him at bat leads on 打擊; on 投球 he is lit in the background he pitches in, and the 照片 dialog says so', async () => {
     signIn('admin')
-    // (data/photoWho.json knows where he stands in the photos saved before 2026-12-24; a front photo is in it only when it shows him at bat)
-    const known = (kind: 'bg/' | 'fg/') => Object.keys(whos).find((k) => k.startsWith(kind))!
+    // (a front photo is in data/photoWho.json only when it shows him at bat)
+    const known = (kind: 'bg/' | 'fg/') => (kind === 'bg/' ? 'bg/known.jpg' : 'fg/known.png')
     rows = [{ player: star, bg: known('bg/'), fg: known('fg/'), look: {}, updated_at: '2026-12-24' }]
     const { container } = page(star)
     await waitFor(() => expect(container.querySelector('#p-card [data-stage="front"]')).toBeTruthy())
@@ -191,7 +203,7 @@ describe('the 球員 card', () => {
     expect(save).toBeEnabled()
     await act(async () => { fireEvent.click(save) })
     expect(saveRow).toHaveBeenCalledWith({ player: star, bg: 'bg/a.webp', fg: 'fg/b.webp', look: { bg: { x: 30, y: 40, zoom: 1, dim: 0.6 }, fg: { x: 65, size: 1, bright: 1, soft: 0.5, px: 64 }, who: undefined, v: LOOK_VERSION } })
-    expect(removeFiles).toHaveBeenCalledWith([])
+    await waitFor(() => expect(removeFiles).toHaveBeenCalledWith([]))
   })
   it('the preview is the opening itself, with the page\'s own numbers in it; 電腦 and 手機 each move the player there', async () => {
     media(true)
@@ -229,17 +241,19 @@ describe('the 球員 card', () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '儲存' })) })
     expect(saveRow).toHaveBeenCalledWith(expect.objectContaining({ fg: null, look: expect.objectContaining({ who, lit: { x: DEFAULT_LIT.x, px: 80, size: 1.1 }, v: LOOK_VERSION }) }))
   })
-  it('照片 tapped before the list of photos is here: the dialog waits, then starts from what is saved', async () => {
+  it('照片 reads the list of photos first: the dialog waits for it, then starts from what is saved', async () => {
     signIn('admin')
     // (the reading the test before this one left behind ends first)
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     resetPlayerPhotos()
+    page(star)
+    const button = await screen.findByRole('button', { name: '照片' })
     let arrive = () => {}
     vi.mocked(fetchPlayerPhotos).mockImplementationOnce(() => new Promise((done) => { arrive = () => done(rows as never) }))
-    page(star)
-    fireEvent.click(await screen.findByRole('button', { name: '照片' }))
+    fireEvent.click(button)
     await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(button).toBeDisabled()
     await act(async () => { arrive() })
     const dialog = await desk()
     expect(within(dialog).getByLabelText('變暗')).toHaveValue('0.4')
@@ -253,6 +267,85 @@ describe('the 球員 card', () => {
     fireEvent.click(within(within(dialog).getByRole('region', { name: '前景照片' })).getByRole('button', { name: '拿掉' }))
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '儲存' })) })
     expect(saveRow).toHaveBeenCalledWith(expect.objectContaining({ bg: 'bg/a.webp', fg: null }))
-    expect(removeFiles).toHaveBeenCalledWith(['fg/b.webp'])
+    await waitFor(() => expect(removeFiles).toHaveBeenCalledWith(['fg/b.webp']))
+  })
+})
+
+/** 2026-12-24: a slow or lost answer from the cloud used to save an empty look over the stored one, or delete the photo just saved. */
+describe('照片 on a bad line', () => {
+  const open = async () => {
+    signIn('admin')
+    page(star)
+    fireEvent.click(await screen.findByRole('button', { name: '照片' }))
+    return desk()
+  }
+  const pick = async (dialog: HTMLElement) => { await act(async () => { fireEvent.change(within(dialog).getByLabelText('選背景照片'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } }) }) }
+  const save = (dialog: HTMLElement) => act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '儲存' })) })
+  beforeEach(() => { seen = Promise.resolve({ mask: null }); vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:new', revokeObjectURL: () => {} })) })
+
+  it('the list cannot be read: no dialog that starts from nothing, a line that says so, and 再試一次', async () => {
+    signIn('admin')
+    page(star)
+    const button = await screen.findByRole('button', { name: '照片' })
+    vi.mocked(fetchPlayerPhotos).mockRejectedValueOnce(new Error('Failed to fetch'))
+    await act(async () => { fireEvent.click(button) })
+    expect(await screen.findByText('讀不到目前的照片，還不能改')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '再試一次' }))
+    expect(within(await desk()).getByLabelText('變暗')).toHaveValue('0.4')
+  })
+  it('the answer to a save is lost, but it was saved: the dialog closes, only the replaced file goes', async () => {
+    const dialog = await open()
+    await pick(dialog)
+    saveRow.mockImplementationOnce(async (row) => { rows = [{ ...(row as NonNullable<typeof rows>[number]), updated_at: '2026-12-24' }]; throw new Error('Failed to fetch') })
+    await save(dialog)
+    await waitFor(() => expect(screen.queryByRole('button', { name: '儲存' })).toBeNull())
+    const kept = upload.mock.calls[0][0]
+    expect(kept).toMatch(/^bg\//)
+    expect(rows![0]).toMatchObject({ bg: kept, fg: 'fg/b.webp', look: { who } })
+    expect(removeFiles).toHaveBeenCalledWith(['bg/a.webp'])
+    expect(removeFiles.mock.calls.flat(2)).not.toContain(kept)
+  })
+  it('it was not saved: the error stands, the new file goes, the saved ones stay', async () => {
+    const dialog = await open()
+    await pick(dialog)
+    saveRow.mockRejectedValueOnce(new Error('權限不足'))
+    await save(dialog)
+    expect(await within(dialog).findByText('權限不足')).toBeInTheDocument()
+    expect(removeFiles.mock.calls).toEqual([[[upload.mock.calls[0][0]]]])
+  })
+  it('nobody can say whether it was saved: no file is removed', async () => {
+    const dialog = await open()
+    await pick(dialog)
+    saveRow.mockRejectedValueOnce(new Error('Failed to fetch'))
+    vi.mocked(fetchPlayerPhotos).mockRejectedValueOnce(new Error('Failed to fetch'))
+    await save(dialog)
+    expect(await within(dialog).findByText('Failed to fetch')).toBeInTheDocument()
+    expect(removeFiles.mock.calls.flat(2)).toEqual([])
+  })
+  it('the search for him in a new photo takes too long: saved without it after a minute, and said', async () => {
+    const dialog = await open()
+    seen = new Promise(() => {})
+    await pick(dialog)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      await save(dialog)
+      expect(within(dialog).getByRole('button', { name: /儲存|存/ })).toBeDisabled()
+      expect(within(dialog).getByRole('region', { name: '背景照片' }).closest('fieldset')).toBeDisabled()
+      expect(saveRow).not.toHaveBeenCalled()
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    } finally { vi.useRealTimers() }
+    expect(saveRow).toHaveBeenCalledWith(expect.objectContaining({ bg: upload.mock.calls[0][0], look: expect.objectContaining({ who: undefined }) }))
+    expect(await screen.findByText(/照片存好了，但還沒找到照片裡的球員/)).toBeInTheDocument()
+  })
+  it('a photo that is no longer there: his number stands in for it', async () => {
+    signIn(null)
+    const { container } = page(star)
+    await waitFor(() => expect(container.querySelector('#p-card [data-stage="front"]')).toBeTruthy())
+    const imgs = () => [...container.querySelectorAll<HTMLImageElement>('#p-card [data-stage] img')]
+    fireEvent.error(imgs()[1])
+    await waitFor(() => expect(container.querySelector('#p-card [data-stage="plain"]')).toBeTruthy())
+    fireEvent.error(imgs()[0])
+    await waitFor(() => expect(container.querySelector('#p-card [data-stage="number"]')).toBeTruthy())
   })
 })

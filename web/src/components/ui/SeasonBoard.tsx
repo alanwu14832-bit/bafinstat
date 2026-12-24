@@ -41,6 +41,8 @@ function useGamesThatFit(next: boolean) {
 const FIG = '[font-family:var(--font-figure)] lining-nums'
 /** a name written downwards: Chinese stands upright with whatever Latin is in it, a name all in Latin lies on its side */
 const lies = (name: string) => /^[\x20-\x7e]+$/.test(name)
+/** …each of those Latin letters in a character's own square (Safari gives an upright one its flat height: the A of 資機霸A stood on 霸) */
+const downwards = (name: string): ReactNode => (/[\x21-\x7e]/.test(name) && !lies(name) ? Array.from(name).map((c, i) => (/[\x21-\x7e]/.test(c) ? <span key={i} className="[text-combine-upright:all]">{c}</span> : c)) : name)
 /** The figure's size: three digits (更早's sums, a season's total) take the next size down where the plate is narrow. */
 const GAME = 'text-[20px] @2xl/lead:text-[40px]', SUM3 = 'text-[17px] @2xl/lead:text-[28px] @5xl/lead:text-[40px]'
 
@@ -53,7 +55,7 @@ const DAY = cx(FIG, 'row-start-2 @2xl/lead:row-start-1 @2xl/lead:mb-[calc(var(--
 const Head = ({ date, name }: { date: string; name: string }) => (
   <>
     <span className={cx('row-start-1 @2xl/lead:row-start-2', NAME_DOWN, lies(name) ? '[font-family:var(--font-figure-body)]' : '[text-orientation:upright]',
-      '@2xl/lead:[writing-mode:horizontal-tb] @2xl/lead:max-h-none @2xl/lead:w-full @2xl/lead:px-px @2xl/lead:whitespace-normal @2xl/lead:text-center @2xl/lead:text-balance @2xl/lead:[overflow-wrap:anywhere] @2xl/lead:line-clamp-2')}>{name}</span>
+      '@2xl/lead:[writing-mode:horizontal-tb] @2xl/lead:max-h-none @2xl/lead:w-full @2xl/lead:px-px @2xl/lead:whitespace-normal @2xl/lead:text-center @2xl/lead:text-balance @2xl/lead:[overflow-wrap:anywhere] @2xl/lead:line-clamp-2')}>{downwards(name)}</span>
     <span className={DAY}>{date}</span>
   </>
 )

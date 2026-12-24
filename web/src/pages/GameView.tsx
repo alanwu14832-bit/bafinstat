@@ -4,7 +4,7 @@ import { AlertTriangle, Camera, CheckCircle2, Info, Maximize2, Pencil, Printer, 
 import { Sheet } from '../components/ui/Sheet'
 import { findNavItem } from '../components/layout/nav'
 import { useAccess } from '../hooks/useAccess'
-import { useMediaQuery } from '../hooks/useMediaQuery'
+import { useMediaQuery, usePrefersReducedMotion } from '../hooks/useMediaQuery'
 import { PlateBadge } from '../components/ui/Scoreboard'
 import { BarActions, BarTitle } from '../components/layout/BarActions'
 import { FinalBoard, type GameStage } from '../components/live/IdleBoard'
@@ -51,7 +51,7 @@ import { keyPlays, keyRowSets, rowWins, withWinBatting, withWinPitching, WPA_DIS
 import { TEAM_NAME } from '../data/seed'
 import { intraView, isIntra, mirrorId, sideNames, withSideNames } from '../data/intrasquad'
 import { cx } from '../lib/format'
-import { md, readerDate } from '../lib/dates'
+import { monthDay, readerDate } from '../lib/dates'
 import { downloadGameImage } from '../lib/shareImage'
 import { siteUrl } from '../lib/siteUrl'
 import { gameMedia } from '../data/albums'
@@ -87,7 +87,7 @@ function DayRosterCard({ a, hasRoster, reentry, onPlayer }: { a: GameAppearances
   // without a saved roster the bench is unknown, so 未上場 only shows when there is something to list
   const showBench = !a.inferred || a.bench.length > 0
   const group = (title: string, count: number, body: ReactNode) => (
-    <section className="px-5 py-4 min-w-0">
+    <section className="px-[var(--card-x)] py-4 min-w-0">
       <h4 className="text-[11px] font-medium text-muted mb-2">{title} <span className="tnum">{count}</span></h4>
       {body}
     </section>
@@ -349,6 +349,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const narrow = useMediaQuery('(max-width: 639px)')
   const bar = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null)
   usePinned(bar, body, mode === 'page', `${narrow}${editing}`)
+  const glide = usePrefersReducedMotion() ? 'auto' as const : 'smooth' as const
   // open a half-inning in its 逐球 tab (from the recap, or a link with ?inning=)
   const [target, setTarget] = useState<number | undefined>(inning)
   const goInning = (side: 'bat' | 'pit', n: number) => { setTab(side); setTarget(n); setFilter('all') }
@@ -360,12 +361,12 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
     if (!toMedia || tab !== 'summary') return
     setToMedia(false)
     const el = document.getElementById('game-media')
-    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: glide }))
   }, [toMedia, tab])
   useEffect(() => {
     if (!target || (tab !== 'bat' && tab !== 'pit')) return
     const el = document.getElementById(`inning-${target}`)
-    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: glide }))
   }, [target, tab])
   const shareImage = () => {
     const g = current.game
@@ -400,7 +401,7 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const activeFilter: PbpFilter = chips.includes(filter) ? filter : 'all'
   const visible = activeFilter === 'all' ? undefined : chipSets[activeFilter]
   const filterTabs = chips.length > 1 && <Tabs size="sm" aria-label="篩選打席" value={activeFilter} onChange={setFilter} items={chips.map((f) => ({ value: f, label: PBP_FILTER_LABEL[f], ...(f === 'all' ? {} : { count: chipSets[f].size }) }))} />
-  const filterBar = filterTabs && <div className="px-4 py-2.5 border-b border-border">{filterTabs}</div>
+  const filterBar = filterTabs && <div className="px-[var(--card-x)] py-2.5 border-b border-border">{filterTabs}</div>
   const pbpSubtitle = (base: string) => (
     <>
       {activeFilter === 'all' ? base : `只顯示：${PBP_FILTER_LABEL[activeFilter]}（${visible!.size} 個打席）`}
@@ -416,7 +417,8 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const page = mode === 'page', g = current.game
   // the page's one main heading, for screen readers (they jump to it); in the quick view it sits under the list's. The board says it to everyone else.
   const Title = page ? 'h1' : 'h2'
-  const stage: GameStage = live ? 'live' : unsure ? 'unsure' : 'over', word = unsure ? '確認中' : intra && !live ? '隊內賽' : resultText(current.result, id)
+  const empty = !live && !unsure && !pbpBat.length && !pbpPit.length
+  const stage: GameStage = live ? 'live' : unsure ? 'unsure' : empty ? 'empty' : 'over', word = unsure ? '確認中' : empty ? '還沒紀錄' : intra && !live ? '隊內賽' : resultText(current.result, id)
   const both = [{ name: names.us, ours: !intra, runs: current.runsUs }, { name: names.opp, ours: false, runs: current.runsOpp }], sides = g.homeAway === '主' ? [both[1], both[0]] : both
   const scoreText = `${names.us} ${current.runsUs}:${current.runsOpp} ${names.opp}`
   const [away, setAway] = useState(false), top = useRef<HTMLHeadingElement>(null)
@@ -438,8 +440,8 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   ]
   const leave = () => { if (confirmLeave()) onClose() }
   const heading = away && !editing
-    ? <MiniScore sides={sides} decided={stage === 'over'} label={`${scoreText} ${word}`} onClick={() => top.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })} />
-    : <span className="min-w-0 truncate text-[17px] font-bold text-ink">{md(g.date)} {intra ? `${names.us}－${names.opp}` : g.opponent}</span>
+    ? <MiniScore sides={sides} decided={stage === 'over'} label={`${scoreText} ${word}`} onClick={() => top.current?.scrollIntoView({ block: 'end', behavior: glide })} />
+    : <span className="min-w-0 truncate text-[17px] font-bold text-ink">{monthDay(g.date)} {intra ? `${names.us}－${names.opp}` : g.opponent}</span>
   const where = [intra && g.tournament !== '隊內賽' && '隊內賽', g.isDemo && '示範', g.tournament, g.venue].filter(Boolean).join('　')
   const start = g.time && g.endTime ? `${g.time}–${g.endTime}` : g.time ? `${g.time} 開始` : ''
   const boardHead = (
@@ -464,16 +466,16 @@ export function GameView({ summary: given, mode, onClose, initialTab = 'summary'
   const summary = (
     <>
       <div className="@container/game">
-        <div className="grid grid-cols-1 gap-[var(--page-gap)] [&>*]:min-w-0 @min-[760px]/game:grid-cols-2 @min-[1000px]/game:grid-cols-[626fr_522fr] @min-[760px]/game:[grid-template-areas:var(--areas)] @min-[760px]/game:[grid-template-rows:var(--rows)]" style={{ '--areas': layout.areas, '--rows': layout.rows } as CSSProperties}>
+        <div className="grid grid-cols-1 gap-[var(--page-gap)] [&>*]:min-w-0 print:block print:[&>*]:mb-[var(--page-gap)] @min-[760px]/game:grid-cols-2 @min-[1000px]/game:grid-cols-[626fr_522fr] @min-[760px]/game:[grid-template-areas:var(--areas)] @min-[760px]/game:[grid-template-rows:var(--rows)]" style={{ '--areas': layout.areas, '--rows': layout.rows } as CSSProperties}>
           {has.runs && <ScoringPlays feed={feed} weTop={g.homeAway === '客'} story split={plays > LONG_STORY} note={live ? '還沒有得分' : '沒有得分'} className="@min-[760px]/game:[grid-area:runs]" />}
           {lead && <div className="@min-[760px]/game:[grid-area:stars] flex flex-col"><GameStarsCard stars={stars} photo={photos.get(lead.name)} number={base.roster.find((r) => r.name === lead.name)?.number || undefined} open={mayRead} /></div>}
           {has.bat && <div className="@min-[760px]/game:[grid-area:bat]">{batCard}</div>}
           {has.arms && (
             <Card title="投手" className="@min-[760px]/game:[grid-area:arms]" bodyClassName="!pb-3 md:!pb-4">
               <FigureTable label="投手" rows={boxP} rowKey={(r) => r.name} onRow={openPitcher} rowLabel={(r) => `${r.name}，看球員`} columns={[
-                { key: 'name', width: 30, align: 'left', cell: (r) => <span className="inline-flex flex-wrap items-baseline gap-x-2 max-w-full"><NameCell name={r.name} />{decisionText(r) && <span className="text-[14px] font-medium leading-none text-ink-2">{decisionText(r)}</span>}</span> },
-                { key: 'ip', head: '局數', width: 14, cell: (r) => <Fig lead>{r.ipDisplay}</Fig> }, { key: 'h', head: '被安打', width: 14, cell: (r) => <Fig>{r.h}</Fig> },
-                { key: 'r', head: '失分', width: 14, cell: (r) => <Fig>{r.r}</Fig> }, { key: 'k', head: '三振', width: 14, cell: (r) => <Fig>{r.k}</Fig> }, { key: 'pc', head: '用球', width: 14, cell: (r) => <Fig>{r.pc || '—'}</Fig> },
+                { key: 'name', width: 28, align: 'left', cell: (r) => <span className="inline-flex flex-wrap items-baseline gap-x-2 max-w-full"><NameCell name={r.name} />{decisionText(r) && <span className="text-[14px] font-medium leading-none text-ink-2">{decisionText(r)}</span>}</span> },
+                { key: 'ip', head: '局數', width: 14, cell: (r) => <Fig lead>{r.ipDisplay}</Fig> }, { key: 'h', head: '被安打', width: 18, cell: (r) => <Fig>{r.h}</Fig> },
+                { key: 'r', head: '失分', width: 13, cell: (r) => <Fig>{r.r}</Fig> }, { key: 'k', head: '三振', width: 13, cell: (r) => <Fig>{r.k}</Fig> }, { key: 'pc', head: '用球', width: 14, cell: (r) => <Fig>{r.pc || '—'}</Fig> },
               ]} />
             </Card>
           )}

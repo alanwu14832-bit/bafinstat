@@ -88,7 +88,7 @@ export function WinProbChart({ events, rows, teamName, resultLabel, live = false
             </defs>
             <CartesianGrid stroke="var(--grid)" strokeDasharray="0" vertical={false} />
             <XAxis dataKey="x" type="number" domain={[0, n]} ticks={ticks} interval="preserveStartEnd" minTickGap={4} tickFormatter={(v: number) => labels.get(v) ?? ''} {...axisCommon} axisLine={{ stroke: 'var(--axis)' }} />
-            <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickFormatter={(v: number) => `${v}%`} {...axisCommon} width={40} />
+            <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickFormatter={(v: number) => `${v}%`} {...axisCommon} width={46} />
             {starts.filter(({ x }) => x > 0).map(({ x }) => <ReferenceLine key={x} x={x} stroke="var(--grid)" strokeWidth={1} />)}
             <ReferenceLine y={50} stroke="var(--axis)" strokeDasharray="4 4" strokeWidth={1} />
             <Tooltip cursor={{ stroke: 'var(--axis)', strokeWidth: 1 }} content={({ active, payload }) => <WinTooltip active={active} point={payload?.[0]?.payload as Point | undefined} rows={rows} />} />

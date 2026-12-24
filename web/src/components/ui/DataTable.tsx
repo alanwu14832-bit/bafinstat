@@ -145,8 +145,9 @@ export function DataTable<Row extends object>({
   const toggleSort = (key: keyof Row & string) =>
     setSort((s) => (s && s.key === key ? (s.dir === 'desc' ? { key, dir: 'asc' } : null) : { key, dir: 'desc' }))
 
-  const cellPad = cx(snug ? 'px-2' : 'px-3', dense ? 'py-1.5' : 'py-2.5', tight && 'max-md:px-1.5')
-  const first = tight ? 'pl-[var(--table-x)] max-md:pl-3' : 'pl-[var(--table-x)]', last = tight ? 'pr-[var(--table-x)] max-md:pr-3' : 'pr-[var(--table-x)]'
+  // (on paper narrower: a box score's last column was cut off at the edge of an A4 sheet, 2026-12-24)
+  const cellPad = cx(snug ? 'px-2' : 'px-3', dense ? 'py-1.5' : 'py-2.5', tight && 'max-md:px-1.5', 'print:px-1.5')
+  const first = cx('pl-[var(--table-x)] print:pl-[var(--table-x)]', tight && 'max-md:pl-3'), last = cx('pr-[var(--table-x)] print:pr-[var(--table-x)]', tight && 'max-md:pr-3')
   const pin = (i: number) => (i === 0 ? 'sticky left-0 z-[1] bg-inherit' : '')
 
   return (

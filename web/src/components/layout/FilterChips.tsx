@@ -7,6 +7,7 @@ import { useLiveIds } from '../../hooks/useLiveGames'
 import { filterGames } from '../../data/filters'
 import { intraView, isMirror, withMirrors } from '../../data/intrasquad'
 import { DEFAULT_FILTERS, type Filters, type Game } from '../../data/types'
+import { monthDay } from '../../lib/dates'
 import { POSITION_LABEL } from '../../lib/fmt'
 import { periodName } from '../../data/seasons'
 
@@ -121,7 +122,6 @@ export function scopeText(filters: Filters, all: Array<Pick<Game, 'date' | 'dayR
   const last = games.reduce((m, g) => (g.date > m ? g.date : m), '')
   return `${parts.length ? `篩選：${parts.join('・')}` : '全部比賽'}・${games.length} 場${last ? `・資料截至 ${last}` : ''}`
 }
-const md = (iso: string) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '')
 
 /**
  * Under the page title: what the numbers on this page cover (how many games, up to which date) and every active
@@ -143,7 +143,7 @@ export function FilterChips({ aside }: { aside?: ReactNode } = {}) {
     for (const v of vs) chips.push({ key: `${key}:${v}`, label: label(v), clear: { [key]: vs.filter((x) => x !== v) } as Partial<Filters> })
   }
   each('tournament', (v) => v)
-  if (filters.from || filters.to) chips.push({ key: 'd', label: periodName(filters.from, filters.to) || `${filters.from ? md(filters.from) : '開始'} – ${filters.to ? md(filters.to) : '至今'}`, clear: { from: '', to: '' } })
+  if (filters.from || filters.to) chips.push({ key: 'd', label: periodName(filters.from, filters.to) || `${filters.from ? monthDay(filters.from) : '開始'} – ${filters.to ? monthDay(filters.to) : '至今'}`, clear: { from: '', to: '' } })
   each('opponent', (v) => `對手：${v}`)
   if (filters.homeAway !== 'all') chips.push({ key: 'h', label: filters.homeAway === '主' ? '主場' : '客場', clear: { homeAway: 'all' } })
   each('result', (v) => `${RESULT[v]}場`)
@@ -152,7 +152,7 @@ export function FilterChips({ aside }: { aside?: ReactNode } = {}) {
   const last = games.reduce((m, g) => (g.date > m ? g.date : m), '')
   return (
     <div className="scope-line flex items-center gap-1.5 flex-wrap text-[13px]" aria-label="資料範圍">
-      <span className="text-muted mr-1">{chips.length ? '篩選：' : '全部比賽・'}{games.length} 場{last ? `・資料截至 ${md(last)}` : ''}</span>
+      <span className="text-muted mr-1">{chips.length ? '篩選：' : '全部比賽・'}{games.length} 場{last ? `・資料截至 ${monthDay(last)}` : ''}</span>
       {chips.map((c) => (
         <button key={c.key} type="button" onClick={() => setFilters(c.clear)} aria-label={`移除篩選 ${c.label}`}
           className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1.5 rounded-full bg-accent-soft text-ink font-medium cursor-pointer hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]">

@@ -58,7 +58,7 @@ export function SprayChart({ counts, secondary, unit = '球', emptyText = '還�
         <div className="w-full max-w-[560px] mx-auto"><FieldSlices zones={zones} hits={hits} label={typeof card.title === 'string' ? card.title : '落點分佈'} unit={unit} pct={pct} /></div>
         <div className="flex items-center justify-between flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-2 mt-3">
           <span className="flex items-center gap-4"><span>{total === 0 ? emptyText : `${total} ${unit}`}</span>{total > 0 && <PctSwitch />}</span>
-          {total > 0 && <span>{pct ? '占全部球數' : hits ? '安打／球數，越深安打越多' : '越深越多'}</span>}
+          {total > 0 && <span>{pct ? '占全部球數' : hits ? '安打／球數，顏色越濃安打越多' : '顏色越濃越多'}</span>}
         </div>
       </motion.div>
     </Card>

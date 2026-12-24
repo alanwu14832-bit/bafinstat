@@ -51,9 +51,9 @@ function Tile({ f, number, wide, link, children }: { f: PersonFact; number?: str
  * first is the news and stands widest. Each leads to his page; `links` off for a reader the player pages are closed to.
  */
 export function PeopleTiles({ people, numberOf, links = true }: { people: PersonFact[]; numberOf: (name: string) => string | undefined; links?: boolean }) {
-  const { photos, loaded } = usePlayerPhotos()
+  const { photos, settled } = usePlayerPhotos()
   // his number stands in for a photo he does not have; while that is not known the ground stays bare, so no number comes and goes
-  const known = useDataStore((s) => !s.cloud.configured) || loaded
+  const known = useDataStore((s) => !s.cloud.configured) || settled
   if (!people.length) return null
   const n = people.length
   return (

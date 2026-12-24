@@ -108,11 +108,11 @@ function Overview() {
     <>
       {opening(false)}
       <section aria-label="近期比賽" className="flex flex-col gap-3 min-w-0">
-        <div className="flex items-end justify-between gap-3 px-1 pt-3">
+        <div className="flex items-end justify-between gap-3 px-[var(--card-x)] pt-3">
           <h2 className="text-[28px] text-ink leading-[1.35]">近期比賽</h2>
           <Button variant="ghost" size="sm" to="/games?view=results" aria-label="近期比賽：全部比賽">全部比賽 →</Button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-[var(--page-gap)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-[var(--page-gap)]">
           {[...summaries].reverse().slice(0, 4).map((g, i) => (
             <Reveal key={g.game.id} x={28} y={0} delay={0.07 * i} className={cx('min-w-0 flex', i === 3 && 'hidden sm:flex')}>
               <GameCard s={g} teamName={TEAM_NAME} star={gameStar(s.dataset, g.game.id)} onOpen={() => openGame({ id: g.game.id })} className="w-full" />

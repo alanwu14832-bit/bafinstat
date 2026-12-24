@@ -110,18 +110,18 @@ function ResultText({ p, wording }: { p: BattingPA | PitchingPA; wording: PbpWor
   const c = countBeforeText(p)
   return <span title={p.result}>{c && <span className="text-muted font-normal mr-1">{c}</span>}{resultPhrase(p.result, p.loc, p.traj, p.pitches)}</span>
 }
-const NoMatch = () => <div className="text-[13px] text-muted px-4 py-8 text-center">沒有符合的打席</div>
+const NoMatch = () => <div className="text-[13px] text-muted px-[var(--card-x)] py-8 text-center">沒有符合的打席</div>
 
 function InningHeader({ inning, half, cols = 9 }: { inning: number; half: string; cols?: number }) {
   return (
     <tr id={`inning-${inning}`} className="bg-surface-2/60 scroll-mt-[var(--game-pin,calc(160px-var(--bars-top)))]">
-      <td colSpan={cols} className="px-4 py-1.5 text-[11px] font-medium text-ink-2">第 {inning} 局<span className="text-muted">・{half}</span></td>
+      <td colSpan={cols} className="px-[var(--card-x)] py-1.5 text-[11px] font-medium text-ink-2">第 {inning} 局<span className="text-muted">・{half}</span></td>
     </tr>
   )
 }
 
-const th = 'px-2 sm:px-3 first:pl-4 last:pr-4 h-9 text-left text-[12px] font-medium text-muted whitespace-nowrap'
-const td = 'px-2 sm:px-3 first:pl-4 last:pr-4 py-2 align-top'
+const th = 'px-2 sm:px-3 first:pl-[var(--card-x)] last:pr-[var(--card-x)] h-9 text-left text-[12px] font-medium text-muted whitespace-nowrap'
+const td = 'px-2 sm:px-3 first:pl-[var(--card-x)] last:pr-[var(--card-x)] py-2 align-top'
 /** a phone: 局面 shortened (「1出 二」) and 結果 right after the batter, so who, when and what fit the screen and the pitches follow on
  *  scrolling (2026-12-22: the result was 226 px past the edge). The wide layout keeps its order. */
 const PHONE = '(max-width: 639px)'
@@ -169,7 +169,7 @@ function openRow(onOpen: ((i: number) => void) | undefined, i: number) {
 
 export function BattingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording = 'code', win }: { pas: BattingPA[]; flags?: Map<number, string[]>; onRbi?: (index: number, rbi: number) => void; /** (紀錄比賽) tapping a row opens it in the full editor */ onOpen?: (index: number) => void; visible?: Set<number>; wording?: PbpWording; win?: Map<number, RowWin> }) {
   const phone = useMediaQuery(PHONE)
-  if (!pas.length) return <div className="text-[13px] text-muted px-4 py-8 text-center">沒有逐打席紀錄</div>
+  if (!pas.length) return <div className="text-[13px] text-muted px-[var(--card-x)] py-8 text-center">沒有逐打席紀錄</div>
   if (visible && !pas.some((_, i) => visible.has(i))) return <NoMatch />
   const marks = oppPitcherMarksOf(pas)
   const placed = placedMap(pas)
@@ -227,7 +227,7 @@ export function BattingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording 
 /** Pitch-by-pitch log of our pitchers vs the opponent for one game. */
 export function PitchingPlayByPlay({ pas, flags, onRbi, onOpen, visible, wording = 'code', win }: { pas: PitchingPA[]; flags?: Map<number, string[]>; /** (紀錄比賽) their RBI −／＋, like ours */ onRbi?: (index: number, rbi: number) => void; onOpen?: (index: number) => void; visible?: Set<number>; wording?: PbpWording; win?: Map<number, RowWin> }) {
   const phone = useMediaQuery(PHONE)
-  if (!pas.length) return <div className="text-[13px] text-muted px-4 py-8 text-center">沒有逐打席紀錄</div>
+  if (!pas.length) return <div className="text-[13px] text-muted px-[var(--card-x)] py-8 text-center">沒有逐打席紀錄</div>
   if (visible && !pas.some((_, i) => visible.has(i))) return <NoMatch />
   const placed = placedMap(pas)
   // 換投: on the full list, so a change shows on its first row even when the rows before it are filtered out (and at an inning's start)

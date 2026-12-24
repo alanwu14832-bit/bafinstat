@@ -13,7 +13,7 @@ const Side = ({ label, value, dim, to, className }: { label: string; value: Reac
   const inner = (
     <>
       <span className={cx('block font-display font-bold text-[14px] @2xl/lead:text-[20px] mb-2 @2xl/lead:mb-3', dim && 'text-[var(--board-soft)]')}>{label}</span>
-      <Plate tone={dim ? 'dim' : 'ink'} className="flex! w-full h-[112px] @2xl/lead:h-[132px] @5xl/lead:h-[190px] @5xl/lead:rounded-[8px] text-[60px] min-[350px]:text-[88px] @5xl/lead:text-[136px]">{value}</Plate>
+      <Plate tone={dim ? 'dim' : 'ink'} className="flex! w-full h-[112px] @2xl/lead:h-[132px] @5xl/lead:h-[190px] @5xl/lead:rounded-[8px] text-[60px] min-[380px]:text-[88px] @5xl/lead:text-[136px]">{value}</Plate>
     </>
   )
   const cls = cx('min-w-0 @2xl/lead:w-[232px] @5xl/lead:w-[348px]', className)

@@ -1,7 +1,7 @@
 /**
  * 球數格: the 12 ball–strike counts as a 4 × 3 grid of buttons (rows 0–3 壞, columns 0–2 好), each with its OPS (被 OPS
  * for our pitchers) and plate appearances. 「經過這個球數」 counts every plate appearance that was ever in that count,
- * 「在這個球數結束」 the ones whose last pitch came in it. The deeper the colour, the better for us; counts with fewer
+ * 「在這個球數結束」 the ones whose last pitch came in it. The stronger the colour (ours), the better for us; counts with fewer
  * than 10 plate appearances are greyed out and not coloured. Tapping a count spells its numbers out in a live line.
  */
 import { useMemo, useState } from 'react'
@@ -24,7 +24,7 @@ export function CountGrid({ rows, ctx, side, roster }: { rows: Array<BattingPA |
   const shade = (ops: number | null, small: boolean) => {
     if (small || ops === null || !scored.length) return undefined
     const t = hi > lo ? (good(ops) - lo) / (hi - lo) : 0.5
-    return `color-mix(in srgb, var(--accent) ${Math.round(t * 30)}%, transparent)`
+    return `color-mix(in srgb, var(--ours) ${Math.round(t * 34)}%, transparent)`
   }
   const opp = side === 'pit' ? '被' : ''
   const cell = picked ? cells.find((c) => c.key === picked) : undefined

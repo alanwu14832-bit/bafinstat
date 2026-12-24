@@ -61,7 +61,7 @@ export function GameCard({ s, teamName, star, onOpen, className, issues = 0 }: {
   // game's 「X」 sat in the top row)
   const teams = g.homeAway === '主' ? [oppRow, usRow] : [usRow, oppRow]
   // innings at a fixed width (a 5-inning game does not stretch), R / H / E pinned right behind a divider
-  const cols = `repeat(${n}, minmax(0, 1.5rem)) minmax(0.25rem, 1fr) 1.6rem 1.6rem 1.6rem`
+  const cols = `repeat(${n}, minmax(0, 1.5rem)) minmax(0.5rem, 1fr) 1.6rem 1.6rem 1.6rem`
   const decided = [g.winningPitcher && `勝投 ${g.winningPitcher}`, g.losingPitcher && `敗投 ${g.losingPitcher}`, g.savePitcher && `救援 ${g.savePitcher}`].filter(Boolean).join('・')
   return (
     <button type="button" onClick={onOpen} aria-label={`${g.date} ${intra ? '隊內賽 ' : ''}${names.us} ${s.runsUs} 比 ${s.runsOpp} ${g.opponent}，${live ? `${liveText(g.id)}，目前比分` : intra ? '比賽結束' : resultText(s.result)}，看這場`}
@@ -70,7 +70,7 @@ export function GameCard({ s, teamName, star, onOpen, className, issues = 0 }: {
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[14px] text-ink-2 tnum">{readerDate(g.date)}</div>
-          <div className="text-[14px] text-ink-2 mt-0.5 truncate">{[g.tournament, intra ? `${names.us}${g.homeAway === '主' ? '後攻' : '先攻'}` : g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・')}</div>
+          <div className="text-[14px] text-ink-2 mt-0.5 line-clamp-2 text-pretty">{[g.tournament, intra ? `${names.us}${g.homeAway === '主' ? '後攻' : '先攻'}` : g.homeAway === '主' ? '主場' : '客場', g.venue].filter(Boolean).join('・')}</div>
         </div>
         {/* (a game being recorded: its wider 比賽進行中 plate goes under the other badges, so the date line keeps its width) */}
         <span className={cx('inline-flex gap-1.5 shrink-0', live ? 'flex-col items-end' : 'items-center')}>{issues > 0 && <Badge variant="warning">{issues} 項待核對</Badge>}{g.isDemo && <Badge variant="outline">示範</Badge>}{intra && !live ? <Badge>隊內賽</Badge> : <ResultPlate result={s.result} id={g.id} />}</span>
@@ -102,8 +102,8 @@ export function GameCard({ s, teamName, star, onOpen, className, issues = 0 }: {
       </div>
       {(decided || star) && (
         <div className="relative flex flex-col gap-0.5 text-[14px] text-ink-2 min-w-0">
-          {star && <span className="truncate"><span className="text-accent-text font-semibold">本場焦點</span> {star.name} {star.text}</span>}
-          {decided && <span className="truncate">{decided}</span>}
+          {star && <span className="line-clamp-2 text-pretty"><span className="text-accent-text font-semibold">本場焦點</span> {star.name} {star.text}</span>}
+          {decided && <span className="line-clamp-2 text-pretty">{decided}</span>}
         </div>
       )}
     </button>

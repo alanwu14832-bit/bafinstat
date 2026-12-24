@@ -431,8 +431,12 @@ html.record-large .record-zoom { zoom: 1.2; }
   main { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* the board was measured on the screen, and paper is narrower than most of them: its two halves one under the other, or the line
      score's innings stood under the marks; the win chart by itself (2026-12-24) */
-  [data-board-layout="side"] > div { display: block !important; padding-inline: 0 !important; }
-  [data-board-layout="side"] > div > div { width: auto !important; border-left: 0 !important; }
+  [data-board-layout="side"] > div:nth-child(2) { display: block !important; padding-inline: 0 !important; }
+  [data-board-layout="side"] > div:nth-child(2) > div { width: auto !important; border-left: 0 !important; }
+  /* a row is not cut in two between two sheets */
+  main :is(li, tr) { break-inside: avoid; }
+  /* (recharts drew its picture as large as it was on the screen: over the card under it on paper) */
+  .recharts-responsive-container > div, .recharts-wrapper, .recharts-wrapper > .recharts-surface { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
 }
 /* what stands over the page's top and end, so a control reached by the keyboard scrolls clear of the bars (2026-12-22: on
    a phone 32 of 146 stops lay hidden behind them). --bars-top: the top bar, and the 區塊快捷鈕 row where it is pinned. */

@@ -52,7 +52,8 @@ export function PitchingLead({ title, team, games, pitcher, number, photo, ready
     const ro = new ResizeObserver(read)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+    // (a filter with no pitching draws no box to measure: read again once there is one)
+  }, [!pitcher])
   if (!pitcher) return (
     <Lead title={title} art={<Bare />} bodyClassName="flex items-end h-[200px] pb-6 @2xl/lead:h-[240px] @2xl/lead:pb-[34px]">
       <p className="m-0 font-display font-bold text-[28px] @2xl/lead:text-[40px] leading-[1.3]">{games === 1 ? '這場' : <>這 <span className="figure">{games}</span> 場</>}沒有投球紀錄</p>

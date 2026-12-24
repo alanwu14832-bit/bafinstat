@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePageFilters } from '../hooks/usePageFilters'
 import { useSearchParams } from 'react-router-dom'
 import { useSwipeStep } from '../hooks/useSwipeStep'
@@ -11,7 +11,8 @@ import { filterGames } from '../data/filters'
 import { opponentLabel } from '../data/intrasquad'
 import { ChevronLeft, ChevronRight, ClipboardList, Download, ImagePlus, Pencil, Share2, Smartphone, X } from 'lucide-react'
 import { PlayerPhotoDialog, StoryDialog } from '../components/ui/lazy'
-import { usePlayerPhotos } from '../hooks/usePlayerPhotos'
+import { refreshPlayerPhotos, usePlayerPhotos } from '../hooks/usePlayerPhotos'
+import { Toast, type ToastData } from '../components/ui/Toast'
 import { photoFor } from '../data/playerPhotos'
 import { useAccess } from '../hooks/useAccess'
 import { Section, SectionNav } from '../components/layout/SectionNav'
@@ -200,7 +201,18 @@ export function PlayersPage() {
   const [showRegs, setShowRegs] = useState(false)
   const [story, setStory] = useState(false)
   // 球員卡照片 (2026-12-05): 管理者 add them; everyone sees them
-  const [photoEdit, setPhotoEdit] = useState(false)
+  // 照片: whose, and whether the list of photos has been read for it (the dialog starts from what is saved)
+  const [photoEdit, setPhotoEdit] = useState<{ name: string; read: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastData | null>(null)
+  const say = (text: string, action?: ToastData['action']) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, action, bad: !!action }))
+  const said = useCallback(() => setToast(null), [])
+  const editPhotos = (name: string) => {
+    setPhotoEdit({ name, read: false })
+    void refreshPlayerPhotos().then((ok) => {
+      setPhotoEdit((e) => (e?.name === name && !e.read ? (ok ? { name, read: true } : null) : e))
+      if (!ok) say('讀不到目前的照片，還不能改', { label: '再試一次', onClick: () => editPhotos(name) })
+    })
+  }
   const photos = usePlayerPhotos()
   const access = useAccess()
   const [rosterView, setRosterView] = useState<'all' | 'reg'>('all')
@@ -586,7 +598,7 @@ export function PlayersPage() {
               // (words alone on a phone, where the four of them share a row with the arrows)
               <div className="ml-auto -mr-3 flex flex-wrap items-center justify-end gap-x-0.5 @2xl/lead:gap-x-1 [&_button]:px-2.5 [&_button]:font-medium [&_button:not(:hover)]:bg-transparent [&_button>svg]:hidden @2xl/lead:[&_button]:px-3 @2xl/lead:[&_button>svg]:block">
                 {tab !== 'career' && !compareList.length && comparePicker}
-                {canPhoto && <Button variant="ghost" size="sm" icon={<ImagePlus />} onClick={() => setPhotoEdit(true)} title="放這位球員的背景照片和去背照片（只有管理者看得到這個按鈕）">照片</Button>}
+                {canPhoto && <Button variant="ghost" size="sm" icon={<ImagePlus />} disabled={photoEdit?.name === player.name && !photoEdit.read} onClick={() => editPhotos(player.name)} title="放這位球員的背景照片和去背照片（只有管理者看得到這個按鈕）">照片</Button>}
                 <Button variant="ghost" size="sm" icon={<Smartphone />} onClick={() => setStory(true)} title="做一張成績圖，分享到 Instagram 限時動態（單場或本季）">限動</Button>
                 {(bat || pit) && <Button variant="ghost" size="sm" icon={pictureIcon} onClick={sharePlayer} aria-label={canShare ? '分享成績卡' : undefined} title={`${canShare ? '分享' : '下載'}這位球員的成績卡（PNG），標明期間與樣本`}>成績卡</Button>}
               </div>
@@ -730,8 +742,8 @@ export function PlayersPage() {
         </>
       )}
       {player && <StoryDialog open={story} onClose={() => setStory(false)} player={player.name} />}
-      {/* (not before the list of photos is read: the dialog starts from what is saved, and would save an empty look over it) */}
-      {player && canPhoto && photoEdit && photos.loaded && <PlayerPhotoDialog open onClose={() => setPhotoEdit(false)} player={player.name} number={player.number} sub={playerSub(player)} lead={photoFor(photo, tab) === photo ? lead : battingLead(bat)} />}
+      <Toast toast={toast} onDone={said} ms={7000} />
+      {player && canPhoto && photoEdit?.name === player.name && photoEdit.read && <PlayerPhotoDialog open onClose={(note) => { setPhotoEdit(null); if (note) say(note) }} player={player.name} number={player.number} sub={playerSub(player)} lead={photoFor(photo, tab) === photo ? lead : battingLead(bat)} />}
     </>
   )
 }

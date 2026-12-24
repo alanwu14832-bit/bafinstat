@@ -107,8 +107,9 @@ export function BattingPage() {
   // (only the batted balls that have a 軌跡; the card says so when some lack it)
   const trajNote = s.team.bip > s.team.bipTraj ? `BIP ${s.team.bip} 球，${s.team.bip - s.team.bipTraj} 球沒記軌跡，不列入` : undefined
   // 強擊率 (Hard Hit%): the share of a batter's batted balls with a 強度 that were 強, highest first
-  const hardHit = useMemo(() => [...s.batters].filter((b) => b.bipQuality >= 3).sort((a, b) => (b.hardPct ?? 0) - (a.hardPct ?? 0) || b.hard - a.hard).slice(0, 12)
-    .map((b) => ({ name: b.name, hard: Number(((b.hardPct ?? 0) * 100).toFixed(1)), n: `${b.hard}/${b.bipQuality}` })), [s.batters])
+  // (of the same batters as 六項排行 over it: two lists of one number never disagree)
+  const hardHit = useMemo(() => chartPool.list.filter((b) => b.bipQuality >= 3).sort((a, b) => (b.hardPct ?? 0) - (a.hardPct ?? 0) || b.pa - a.pa).slice(0, 12)
+    .map((b) => ({ name: b.name, hard: Number(((b.hardPct ?? 0) * 100).toFixed(1)), n: `${b.hard}/${b.bipQuality}` })), [chartPool])
   const teamHard = s.team.hardPct
   // 選球紀律: the batters who came up most first (the numbers that mean the most on top), each with his plate appearances
   const discipline = useMemo(() => [...chartPool.list].sort((a, b) => b.pa - a.pa || (a.kPct ?? 0) - (b.kPct ?? 0)).slice(0, 12).map((b) => ({ name: b.name, pa: `${b.pa} 打席`, 'K%': Number(((b.kPct ?? 0) * 100).toFixed(1)), 'BB%': Number(((b.bbPct ?? 0) * 100).toFixed(1)) })), [chartPool])
@@ -119,9 +120,11 @@ export function BattingPage() {
   const rankMetrics = useMemo<RankMetric[]>(() => {
     const pool = chartPool.list
     const mk = (key: string, title: string, get: (b: BattingLine) => number | null, avg: number | null, format: (v: number) => string, low = false, ok: (b: BattingLine) => boolean = () => true): RankMetric => {
-      const rows = pool.filter((b) => ok(b) && get(b) !== null).map((b) => ({ name: b.name, value: get(b) as number })).sort((a, b) => (low ? a.value - b.value : b.value - a.value)).slice(0, 4)
+      // (level: the one who has batted more first; who is left out of the four by it is counted under them)
+      const all = pool.filter((b) => ok(b) && get(b) !== null).map((b) => ({ name: b.name, value: get(b) as number, pa: b.pa })).sort((a, b) => (low ? a.value - b.value : b.value - a.value) || b.pa - a.pa)
+      const rows = all.slice(0, 4), last = rows[3], more = last ? all.slice(4).filter((b) => format(b.value) === format(last.value)).length : 0
       const top = Math.max(0, ...rows.map((r) => r.value), avg ?? 0)
-      return { key, title, low, avg, max: top * 1.15 || 1, format, rows }
+      return { key, title, low, avg, max: top * 1.15 || 1, format, rows, more }
     }
     const p1 = (v: number) => `${(v * 100).toFixed(0)}%`
     return [
@@ -226,20 +229,21 @@ export function BattingPage() {
                 { key: 'name', width: 22, align: 'left', cell: (b) => <NameCell name={b.name} /> },
                 { key: 'pa', head: '打席', width: 10, cell: (b) => <Fig soft>{b.pa}</Fig> },
                 { key: 'avg', head: '打擊率', width: 13, hide: 'max-md:hidden', cell: (b) => <Fig>{f3(b.avg)}</Fig> },
-                { key: 'ops', head: 'OPS', width: 14, cell: (b) => <Fig lead>{f3(b.ops)}</Fig> },
-                { key: 'bar', head: s.team.ops === null ? undefined : <span className="block ml-3.5 md:ml-5"><RefHead line={s.team.ops} max={opsMax}>全隊 {f3(s.team.ops)}</RefHead></span>, width: 41, align: 'left', cell: (b) => <RefBar className="ml-3.5 md:ml-5" value={b.ops as number} max={opsMax} line={s.team.ops} /> },
+                { key: 'ops', head: 'OPS', width: 19, cell: (b) => <Fig lead>{f3(b.ops)}</Fig> },
+                { key: 'bar', head: s.team.ops === null ? undefined : <span className="block ml-3.5 md:ml-5"><RefHead line={s.team.ops} max={opsMax}>全隊 {f3(s.team.ops)}</RefHead></span>, width: 36, align: 'left', cell: (b) => <RefBar className="ml-3.5 md:ml-5" value={b.ops as number} max={opsMax} line={s.team.ops} /> },
               ]} />
           )}
         </Card>
         <RankGrid title="六項排行" subtitle={`${chartNote}；虛線是全隊`} metrics={rankMetrics} onPick={(name) => openPlayer({ name })} />
       </Section>
       <LeaderStrip id="leaders" leaders={leaders} numbers={numbers} rule={`打擊率、OPS：${college ? '規定打席' : '隊內'} PA ≥ ${minPA}`} caption={college ? `・規定打席：打擊率、OPS 需 PA ≥ ${minPA}（大專規程 2.1 × ${s.summary.games} 場，小數進位）；同數依規程比較` : `・依上方篩選；打擊率、OPS 需 PA ≥ ${minPA}`} />
-      <PlatoonCard id="platoon" side="bat" rows={s.batting} />
-      <SplitsCard id="splits" side="bat" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} perPlayer={!!splitWho} />
+      <PlatoonCard id="platoon" side="bat" rows={s.batting} tight />
+      {/* (the switch over the 球數 grid ends with its words, not with the card) */}
+      <div className="[&_div:has(>[role=tablist])]:self-start"><SplitsCard id="splits" side="bat" rows={splitRows} who={splitWho || '全隊'} action={splitPicker} perPlayer={!!splitWho} tight /></div>
       <Section id="charts">
       <ReachCard data={reach} onPlayer={(name) => openPlayer({ name })} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-[var(--page-gap)]">
-        <BarChartCard title="強擊率 Hard Hit%" subtitle={`強勁擊球 ÷ 有記強度的擊球，由高到低（有記強度的擊球 ≥ 3 的打者，前 12 名）${teamHard === null ? '' : `；全隊 ${(teamHard * 100).toFixed(1)}%`}`}
+        <BarChartCard title="強擊率 Hard Hit%" subtitle={`強勁擊球 ÷ 有記強度的擊球，由高到低（${chartNote}，有記強度的擊球 ≥ 3，前 12 名）${teamHard === null ? '' : `；全隊 ${(teamHard * 100).toFixed(1)}%`}`}
           data={hardHit} onBarClick={openPlayer} series={[{ key: 'hard', label: '強擊率', color: 'var(--ours)' }]} layout="horizontal" showLabels categoryWidth={64}
           formatValue={(v) => `${v.toFixed(1)}%`} nameFor={(_k, d) => `強擊率（強 ${d.n}）`} />
         <BarChartCard title="選球紀律" subtitle={`三振率 K% 與保送率 BB%，打席多的在上面（${chartNote}，前 12 名）；名字下面是打席數`} emptyText="還沒有打者打滿 5 個打席" data={discipline} onBarClick={openPlayer} series={[{ key: 'K%', label: 'K%', color: 'var(--ink-2)' }, { key: 'BB%', label: 'BB%', color: 'var(--ours)' }]} layout="horizontal" showLabels xSubKey="pa" categoryWidth={64} formatValue={(v) => `${v.toFixed(1)}%`} />

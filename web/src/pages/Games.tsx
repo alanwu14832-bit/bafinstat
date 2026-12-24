@@ -124,7 +124,7 @@ export function GamesPage() {
         )}
       </>)}
       <Sheet open={!!current} onClose={close} confirmClose={confirmLeave} ariaLabel="逐場成績" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-5xl !bg-bg">
-        {current && (notPlayed(s.full, current.game, liveIds)
+        {current && (notPlayed(s.full, current.game, liveIds, canCheck)
           ? <NotPlayed key={current.game.id} game={current.game} mode="sheet" onClose={close} />
           : <GameView key={current.game.id} summary={current} mode="sheet" onClose={close} />)}
       </Sheet>

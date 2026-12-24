@@ -3,6 +3,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { ScrollX } from '../ui/ScrollFade'
 import { cx } from '../../lib/format'
 import { byMonth, spansSeasons } from '../../data/timeScale'
+import { monthDay } from '../../lib/dates'
 
 export interface DiffGame { id: string; date: string; opponent: string; us: number; opp: number; result: string }
 
@@ -33,9 +34,9 @@ export function GameDiffCard({ games, onPick, onMonth, title = '逐場得失分�
     })
     : games.map((g): Col => {
       const d = g.us - g.opp
-      return { d, label: `${g.us}-${g.opp}`, date: g.date.slice(5).replace('-', '/'),
+      return { d, label: `${g.us}-${g.opp}`, date: monthDay(g.date),
         aria: `${g.date} 對 ${g.opponent}，${g.us} 比 ${g.opp}，${d > 0 ? '贏' : d < 0 ? '輸' : '和'} ${Math.abs(d)} 分`,
-        title: `${g.date.slice(5).replace('-', '/')} 對 ${g.opponent}　${g.us} 比 ${g.opp}`, onClick: onPick ? () => onPick(g) : undefined }
+        title: `${monthDay(g.date)} 對 ${g.opponent}　${g.us} 比 ${g.opp}`, onClick: onPick ? () => onPick(g) : undefined }
     })
   const max = Math.max(1, ...cols.map((c) => Math.abs(c.d)))
   // each half is only as tall as its longest bar (a season without a loss keeps no empty band under the line)

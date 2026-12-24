@@ -3,8 +3,9 @@ import type { ReachSummary } from '../../data/reach'
 
 /**
  * 「209 個打席」 (打擊, 2026-12-24): what every plate appearance of ours came to, as one bar — our own hits in our colour, the walks in
- * the page's ink, what the other side's errors gave us in their grey, the outs left white. A part too thin for its own words is
- * drawn as wide as they are, so the figures never run into each other.
+ * the page's ink, what the other side's errors gave us in their grey, the outs left white. The lengths are what it says, so only a
+ * part's figure may hold it open, never its words (2026-12-24: nine errors were drawn longer than 62 hits on a phone): those stand in
+ * a row of their own, on a phone each with a square of its colour.
  */
 export function PaPartsCard({ data, id, className }: { data: ReachSummary; id?: string; className?: string }) {
   const parts = [
@@ -16,14 +17,17 @@ export function PaPartsCard({ data, id, className }: { data: ReachSummary; id?: 
   if (!data.pa) return null
   return (
     <Card id={id} title={<><span className="figure mr-[0.18em]">{data.pa}</span>個打席</>} className={className}>
-      <div role="img" aria-label={parts.map((p) => `${p.label} ${p.n}`).join('、')} className="flex gap-0.5 md:gap-[3px]">
-        {parts.map((p, i) => (
-          <div key={p.key} data-part={p.key} className="min-w-max" style={{ flex: `${p.n} 1 0` }}>
-            <div className="figure h-12 md:h-16 px-[5px] md:px-3 flex items-center font-bold text-[20px] md:text-[40px]" style={p.style}>{p.n}</div>
-            {/* (on a phone the last part's words end where the bar does) */}
-            <div className={`mt-1.5 md:mt-2 pr-2 text-[14px] leading-snug whitespace-nowrap ${i === parts.length - 1 && i > 1 ? 'max-md:text-right max-md:pr-0' : ''}`}>{p.label}</div>
-          </div>
-        ))}
+      <div role="img" aria-label={parts.map((p) => `${p.label} ${p.n}`).join('、')}>
+        <div className="flex gap-0.5 md:gap-[3px]">
+          {parts.map((p) => <div key={p.key} data-part={p.key} className="min-w-max figure h-12 md:h-16 px-[3px] md:px-3 flex items-center font-bold text-[20px] md:text-[40px]" style={{ flex: `${p.n} 1 0`, ...p.style }}>{p.n}</div>)}
+        </div>
+        <div className="mt-2 flex max-md:flex-wrap gap-x-3.5 gap-y-1 md:gap-x-[3px] text-[14px] leading-snug">
+          {parts.map((p) => (
+            <span key={p.key} className="flex items-center gap-1.5 min-w-max whitespace-nowrap max-md:flex-none! md:pr-2" style={{ flex: `${p.n} 1 0` }}>
+              <span aria-hidden className="md:hidden size-2.5 shrink-0" style={p.style} />{p.label}
+            </span>
+          ))}
+        </div>
       </div>
     </Card>
   )

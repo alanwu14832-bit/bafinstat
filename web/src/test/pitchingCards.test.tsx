@@ -137,7 +137,7 @@ describe('最近四場的用球數', () => {
   it('no pitch thrown has no bar; pitches missing read 沒記完, not a number too low', () => {
     const { container } = card([{ name: '甲', by: by(['a', 0]) }, { name: '乙', by: by(['b', 12, 2]) }])
     expect(bars(container)).toBe(0)
-    expect(screen.getByRole('button', { name: '甲：10/04 對 資管 0 球' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '甲：10/4 對 資管 0 球' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '乙：10/10 對 會計 沒記完' })).toBeInTheDocument()
     expect(screen.queryByText('12')).toBeNull()
   })
@@ -179,7 +179,7 @@ describe('誰可以投', () => {
     const tired = Array.from({ length: 6 }, (_, i) => st(`休${i}`, '2026-11-30', 100, { earliest: '2026-12-05' }))
     show(<AvailabilityCard available={many} resting={tired} idle={[]} today="2026-12-01" room={3} />)
     expect(rows()).toEqual(['休0', '休1', '休2', '休3', '休4', '休5'])
-    expect(screen.getAllByText('12/05（六）起可投')).toHaveLength(6)
+    expect(screen.getAllByText('12/5（六）起可投')).toHaveLength(6)
   })
 })
 

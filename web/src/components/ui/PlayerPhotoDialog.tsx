@@ -8,9 +8,9 @@ import { stageKind, type Slack } from './PlayerArt'
 import { PlayerLead } from './PlayerLead'
 import { canCutout, featherCut, removeBackground, whoOf, type CutoutProgress } from '../../lib/cutout'
 import { loadPhoto } from '../../lib/storyImage'
-import { photoFor, DEFAULT_LIT, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, LOOK_VERSION, photoPath, type PhotoLit, type PhotoLook, type PhotoWho, type PlayerPhoto } from '../../data/playerPhotos'
+import { cleanLook, photoFor, DEFAULT_LIT, DEFAULT_LOOK, encodePhoto, hasTransparency, LOOK_LIMITS, LOOK_VERSION, photoPath, type PhotoLit, type PhotoLook, type PhotoWho, type PlayerPhoto } from '../../data/playerPhotos'
 import { battingLead, type PlayerLeadData } from '../../data/playerLead'
-import { deletePlayerPhotoRow, removePlayerPhotoFiles, savePlayerPhotoRow, uploadPlayerPhoto } from '../../data/supabase'
+import { deletePlayerPhotoRow, fetchPlayerPhotos, removePlayerPhotoFiles, savePlayerPhotoRow, uploadPlayerPhoto } from '../../data/supabase'
 import { refreshPlayerPhotos, usePlayerPhotos } from '../../hooks/usePlayerPhotos'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 
@@ -38,6 +38,10 @@ async function pngUrl(src: HTMLCanvasElement | Photo): Promise<string> {
 const progressText = (p: CutoutProgress): string => (p.stage === 'download'
   ? `下載去背工具 ${p.total ? Math.round((p.loaded / p.total) * 100) : Math.round(p.loaded / 1e6)}${p.total ? '%' : ' MB'}（約 55 MB，只有第一次要下載）`
   : p.stage === 'prepare' ? '準備去背工具…' : '正在去背，大約要 10～30 秒…')
+
+/** 儲存 waits this long for the player to be found in a new background; then it goes without (a slow line fetching 55 MB, 2026-12-24). */
+const WAIT = 60_000
+const NOT_FOUND = '照片存好了，但還沒找到照片裡的球員，先照原樣顯示。要再找一次，重選這張背景照片。'
 
 /** The two openings the preview shows, at their own size: a phone 390 px wide, the page of a 1440 px computer beside its sidebar. */
 const SCREEN = { phone: { width: 390, '--page-x': '8px', '--card-x': '12px' }, desk: { width: 1192, '--page-x': '16px', '--card-x': '24px' } }
@@ -69,8 +73,10 @@ function AtSize({ on, label, children }: { on: keyof typeof SCREEN; label: strin
  * each sits, and the page's own opening as phones and computers will show it (`sub` and `lead`: what the page has in it). A
  * background with the player found in it and no front photo is shown with him lit: 位置 and 大小 move him, not the photo.
  * 儲存 uploads the pictures (WebP) to the public `player-photos` bucket and saves where they sit; files no longer used are removed.
+ * It starts from what is saved: open it only after the list of photos was read (hooks/usePlayerPhotos `refreshPlayerPhotos`).
+ * `onClose(note)`: something to say about what was saved.
  */
-export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: { open: boolean; onClose: () => void; player: string; number?: string; sub?: string; lead?: PlayerLeadData }) {
+export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: { open: boolean; onClose: (note?: string) => void; player: string; number?: string; sub?: string; lead?: PlayerLeadData }) {
   const photos = usePlayerPhotos()
   const savedRow = photos.rows.get(player)
   const saved = photos.photos.get(player)
@@ -99,6 +105,8 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
   useEffect(() => () => { if (bg) URL.revokeObjectURL(bg.url) }, [bg])
   useEffect(() => () => { if (front?.url) URL.revokeObjectURL(front.url) }, [front])
   useEffect(() => () => { run.current++; found.current = null }, [])
+  const here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
 
   const bgUrl = bg?.url ?? (bgGone ? undefined : saved?.bg)
   const fgUrl = front?.url ?? (fgGone ? undefined : saved?.fg)
@@ -174,6 +182,8 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
   }
 
   const save = async () => {
+    // (as it stands at the tap: another photo or the dialog going would take it away)
+    const looking = bg ? found.current?.who : undefined, asked = Date.now()
     setBusy(true); setError(null)
     const uploaded: string[] = []
     try {
@@ -181,12 +191,19 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
       let fgPath = fgGone ? null : savedRow?.fg ?? null
       if (bg) { const blob = await encodePhoto(bg.photo, 1920, 'image/jpeg', 0.82); const path = photoPath('bg', blob.type); await uploadPlayerPhoto(path, blob); uploaded.push(path); bgPath = path }
       if (front) { const blob = await encodePhoto(front.cut, 1400, 'image/png', 0.9); const path = photoPath('fg', blob.type); await uploadPlayerPhoto(path, blob); uploaded.push(path); fgPath = path }
-      if (!bgPath && !fgPath) await deletePlayerPhotoRow(player)
-      else await savePlayerPhotoRow({ player, bg: bgPath, fg: fgPath, look: { ...look, who: !bgPath ? undefined : bg ? await found.current?.who : look.who, v: LOOK_VERSION } })
-      const unused = [savedRow?.bg, savedRow?.fg].filter((p): p is string => !!p && p !== bgPath && p !== fgPath)
-      await removePlayerPhotoFiles(unused)
-      await refreshPlayerPhotos()
-      onClose()
+      let late = false
+      const who = looking && await Promise.race([looking, new Promise<undefined>((done) => setTimeout(() => { late = true; done(undefined) }, Math.max(0, WAIT - (Date.now() - asked))))])
+      const row = { player, bg: bgPath, fg: fgPath, look: { ...look, who: !bgPath ? undefined : bg ? who : look.who, v: LOOK_VERSION } }
+      try { await (bgPath || fgPath ? savePlayerPhotoRow(row) : deletePlayerPhotoRow(player)) } catch (e) {
+        // no answer is not 「not saved」: see what the cloud has. Nobody can say: the new files stay, a row may name them
+        const rows = await fetchPlayerPhotos().catch(() => undefined)
+        if (!rows) { uploaded.length = 0; throw e }
+        const now = rows.find((r) => r.player === player), same = (now?.bg ?? null) === bgPath && (now?.fg ?? null) === fgPath
+        if (!same || (now && JSON.stringify(cleanLook(now.look)) !== JSON.stringify(cleanLook(JSON.parse(JSON.stringify(row.look)))))) { if (same) uploaded.length = 0; throw e }
+      }
+      // (the pages first: they go on showing the old files when the list cannot be read now)
+      if (await refreshPlayerPhotos()) await removePlayerPhotoFiles([savedRow?.bg, savedRow?.fg].filter((p): p is string => !!p && p !== bgPath && p !== fgPath))
+      if (here.current) onClose(late ? NOT_FOUND : undefined)
     } catch (e) {
       await removePlayerPhotoFiles(uploaded)
       setError(e instanceof Error ? e.message : '沒有存成功')
@@ -199,7 +216,7 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
   const placeNote = !wide ? '' : phone ? '位置調的是手機版。' : '位置調的是電腦版，手機版另外調。'
 
   return (
-    <Sheet open={open} onClose={onClose} ariaLabel="球員卡照片" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-4xl max-h-[94vh]" confirmClose={() => !changed || busy || window.confirm('還沒儲存，確定要關掉嗎？')}>
+    <Sheet open={open} onClose={() => onClose()} ariaLabel="球員卡照片" side="bottom" desktopFrom="sm" panelClassName="sm:max-w-4xl max-h-[94vh]" confirmClose={() => !busy && (!changed || window.confirm('還沒儲存，確定要關掉嗎？'))}>
       <div className="p-5 flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="text-[16px] font-semibold text-ink">球員卡照片・{player}</div>
@@ -213,7 +230,8 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
           </AtSize>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        {/* (while it is being saved nothing here changes what is on its way) */}
+        <fieldset disabled={busy} className="contents"><div className="grid gap-5 sm:grid-cols-2">
           <section className="flex flex-col gap-2.5" aria-label="背景照片">
             <h3 className="text-[13px] font-semibold text-ink">背景照片</h3>
             <input ref={bgFile} type="file" accept="image/*" className="sr-only" aria-label="選背景照片" onChange={(e) => { void pickBg(e.target.files?.[0]); e.target.value = '' }} />
@@ -269,11 +287,11 @@ export function PlayerPhotoDialog({ open, onClose, player, number, sub, lead }: 
             </>}
             <p className="text-[11.5px] text-muted">去背在這台裝置上算；按儲存才會上傳。{fgUrl && placeNote}{photoFor(preview, 'pitching') !== preview && '這張是他打擊的樣子：投球頁改放背景照片裡的他。'}</p>
           </section>
-        </div>
+        </div></fieldset>
 
         {error && <p className="text-[13px] text-critical-text" role="alert">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
-          <Button variant="ghost" onClick={onClose} disabled={busy}>取消</Button>
+          <Button variant="ghost" onClick={() => onClose()} disabled={busy}>取消</Button>
           <Button variant="primary" onClick={() => void save()} disabled={busy || !!cutting || !changed || photos.missing}>{busy ? '儲存中…' : '儲存'}</Button>
         </div>
       </div>

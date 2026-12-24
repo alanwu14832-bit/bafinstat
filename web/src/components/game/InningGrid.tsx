@@ -50,7 +50,7 @@ export function InningGrid({ sheet, side, stat, onName }: {
   const innings = Array.from({ length: sheet.innings }, (_, i) => i + 1)
   const showPos = rows.some((r) => r.player.pos)
   const showRbi = side === 'bat'
-  if (!rows.length) return <div className="text-[13px] text-muted px-4 py-8 text-center">沒有逐打席紀錄</div>
+  if (!rows.length) return <div className="text-[13px] text-muted px-[var(--card-x)] py-8 text-center">沒有逐打席紀錄</div>
   return (
     <div>
       <ScrollX className="scroll-x">
@@ -95,7 +95,7 @@ export function InningGrid({ sheet, side, stat, onName }: {
           </tbody>
         </table>
       </ScrollX>
-      <p className="px-4 py-2.5 border-t border-border text-[11px] text-muted leading-4">{INNING_GRID_LEGEND}</p>
+      <p className="px-[var(--card-x)] py-2.5 border-t border-border text-[11px] text-muted leading-4">{INNING_GRID_LEGEND}</p>
     </div>
   )
 }

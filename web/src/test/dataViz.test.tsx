@@ -167,7 +167,7 @@ describe('the charts', () => {
     expect(screen.getByRole('heading', { name: /10\/18 對 會計/ })).toBeInTheDocument()
     expect(screen.getByText('2 打點')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /2026-10-04 對 資管/ }))
-    expect(screen.getByRole('heading', { name: /10\/04 對 資管/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /10\/4 對 資管/ })).toBeInTheDocument()
     expect(within(screen.getByRole('complementary')).getByText('三振')).toBeInTheDocument()
   })
   it('落點 charts draw the same slices as 賽前近況: gaps go to their side, the catcher with the pitcher', () => {
@@ -183,7 +183,7 @@ describe('the charts', () => {
     for (const code of ['LF', 'LC', 'CF', 'RC', 'RF', '3B', 'SS', '2B', '1B']) expect(screen.getByText(code)).toBeInTheDocument()
     expect(screen.queryByText('游擊')).toBeNull()
     expect(screen.queryByRole('button', { name: '安打' })).toBeNull()
-    expect(screen.getByText('安打／球數，越深安打越多')).toBeInTheDocument()
+    expect(screen.getByText('安打／球數，顏色越濃安打越多')).toBeInTheDocument()
   })
   it('SprayFilterCard: the filters are there', () => {
     render(<SprayFilterCard rows={[]} />)

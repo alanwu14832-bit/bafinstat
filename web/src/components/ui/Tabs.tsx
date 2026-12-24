@@ -56,9 +56,9 @@ export function Tabs<T extends string>({ items, value, onChange, size = 'md', lo
     <div ref={strip} role="tablist" aria-label={rest['aria-label']} className={cx('flex gap-1.5 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
       {items.map((item) => (
         <button key={item.value} role="tab" type="button" aria-selected={item.value === value} onClick={() => onChange(item.value)}
-          className={cx('tap-44 relative shrink-0 h-9 px-3.5 rounded-full text-[14px] font-medium whitespace-nowrap cursor-pointer transition-colors motion-reduce:transition-none focus-visible:[outline-offset:-2px]',
+          className={cx('tap-44 relative shrink-0 h-9 px-3.5 rounded-full text-[14px] font-medium whitespace-nowrap cursor-pointer transition-colors motion-reduce:transition-none',
             item.value === value ? 'bg-ink text-bg' : 'bg-surface text-ink-2 ring-1 ring-inset ring-[var(--border)] hover:text-ink')}>
-          {item.label}{item.count !== undefined && <span className="ml-1.5 tnum font-normal opacity-75">{item.count}</span>}
+          {item.label}{item.count !== undefined && <span className="ml-1.5 tnum font-normal">{item.count}</span>}
         </button>
       ))}
     </div>

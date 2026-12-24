@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown } from 'lucide-react'
 import { Card } from './Card'
 import { BattedBall } from './BattedBall'
 import { PlayMark, PlayRow, ScoreFigure } from './PlayRow'
+import { EdgeFade } from './ScrollFade'
 import { EASE } from '../motion/Reveal'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { endWord } from '../../data/boardPlay'
@@ -73,10 +74,10 @@ export function Broadcast({ halves, weTop, theirs = '對手', allOpen = false, s
       {head}
       <div className="flex flex-col gap-1.5 @min-[560px]/feed:flex-row @min-[560px]/feed:justify-between @min-[560px]/feed:gap-3">
         {!empty && halves.length > 1 && (
-          <nav aria-label="跳到某一局" className="flex gap-[5px] min-w-0 overflow-x-auto -mr-[var(--card-x)] pr-[var(--card-x)] @min-[560px]/feed:mr-0 @min-[560px]/feed:pr-0 [scrollbar-width:none]">
+          <HalfRow now={last && !last.done ? last.key : ''}>
             {halves.map((h) => <button key={h.key} type="button" onClick={() => jump(h)} aria-label={`跳到${h.title.split(' ')[0]}`} aria-current={!h.done || undefined} className={pill(!h.done)}>{halfShort(h)}</button>)}
             {upcoming.map((u) => <span key={`${u.inning}${u.half}`} aria-hidden className={cx(PILL, 'text-ink-2 border border-dashed border-[#b9b9c0]')}>{halfShort(u)}</span>)}
-          </nav>
+          </HalfRow>
         )}
         {!empty && (
           <div className="flex gap-[5px] shrink-0" role="group" aria-label="篩選文字轉播">
@@ -89,16 +90,19 @@ export function Broadcast({ halves, weTop, theirs = '對手', allOpen = false, s
         : shown.map(({ h, items }, n) => {
           const open = toggled[h.key] ?? (allOpen || filter !== 'all' || n < 2)
           const end = h.done ? after.get(h.key) : undefined
+          // (the runs stand at the end of the line; on a phone the rest has a line of its own once the half is open)
+          const rest = h.done ? h.summary?.replace(/^\d+ 分・/, '') : undefined
           return (
             <section key={h.key} id={`feed-${h.key}`} aria-label={h.title} className="scroll-mt-[var(--game-pin,calc(136px-var(--bars-top)))]">
               <button type="button" aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [h.key]: !open }))} className="w-full flex items-baseline gap-3 pt-5 pb-2 text-left cursor-pointer">
                 <span className="sr-only">{h.title}</span>
                 <span aria-hidden className="shrink-0 font-display font-bold text-[20px] leading-[1.3]"><span className="figure text-[17px] text-ink-2 mr-1.5">{h.half === 'top' ? '▲' : '▼'}</span>{h.inning}局{h.half === 'top' ? '上' : '下'}</span>
-                <span className="min-w-0 flex-1 truncate text-[14px] text-ink-2">{h.pitcher}{h.done && h.summary && <span className="hidden @min-[560px]/feed:inline ml-3 tabular-nums">{h.summary}</span>}</span>
+                <span className="min-w-0 flex-1 truncate text-[14px] text-ink-2">{h.pitcher}{rest && <span className="hidden @min-[560px]/feed:inline ml-3 tabular-nums">{rest}</span>}</span>
                 <span className="shrink-0 text-[14px] font-medium text-ink-2 tabular-nums">{!h.done && !h.runs ? '進行中' : `${h.side === 'opp' ? `${theirs} ` : ''}${h.runs} 分`}</span>
                 {end && <ScoreFigure score={end} size="text-[17px]" label={`${h.title.split(' ')[0]}結束`} />}
                 <ChevronDown aria-hidden className={cx('size-4 -mr-1 self-center shrink-0 text-ink-2 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
               </button>
+              {open && rest && <p className="@min-[560px]/feed:hidden -mt-1 pb-2 text-[14px] text-ink-2 tabular-nums">{rest}</p>}
               {h.dueUp && <p className="pb-2 text-[14px] text-ink-2">準備上場<span className="ml-2 font-medium text-ink">{h.dueUp}</span></p>}
               {open && (
                 <ul className="m-0 p-0 list-none">
@@ -117,6 +121,29 @@ export function Broadcast({ halves, weTop, theirs = '對手', allOpen = false, s
           )
         })}
     </Card>
+  )
+}
+
+/** The row of half-innings: fading where it goes on, and opened on the half being played (on a phone it always stood at 1上). */
+function HalfRow({ now, children }: { now: string; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null), [past, setPast] = useState({ left: false, right: false })
+  const look = () => { const el = box.current; if (!el) return; const left = el.scrollLeft > 4, right = el.scrollWidth - el.clientWidth - el.scrollLeft > 4; setPast((p) => (p.left === left && p.right === right ? p : { left, right })) }
+  useLayoutEffect(() => {
+    const el = box.current, chip = el?.querySelector<HTMLElement>('[aria-current]')
+    // (the row only, never the page; 48: clear of the fade)
+    if (el && chip) { const a = el.getBoundingClientRect(), b = chip.getBoundingClientRect(); if (b.right > a.right - 48) el.scrollLeft += b.right - a.right + 48; else if (b.left < a.left + 48) el.scrollLeft += b.left - a.left - 48 }
+    look()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(look)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [now])
+  return (
+    <div className="relative min-w-0 -mr-[var(--card-x)] @min-[560px]/feed:mr-0">
+      {/* (4 px of its own round the chips: the ring of the one with the keyboard on it) */}
+      <nav ref={box} aria-label="跳到某一局" onScroll={look} className="flex gap-[5px] overflow-x-auto overscroll-x-contain -my-1 py-1 -ml-1 pl-1 pr-[var(--card-x)] @min-[560px]/feed:pr-1 [scrollbar-width:none]">{children}</nav>
+      <EdgeFade side="left" show={past.left} /><EdgeFade show={past.right} />
+    </div>
   )
 }
 

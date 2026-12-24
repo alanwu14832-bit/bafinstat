@@ -18,14 +18,14 @@ describe('長時間軸：helpers', () => {
     expect(spansSeasons([OLD, '2024-10-20'])).toBe(false)
     expect(spansSeasons([OLD, NEW])).toBe(true)
     expect(seasonsOf([NEW, OLD, ''])).toEqual([seasonOfDate(OLD), seasonOfDate(NEW)])
-    expect(pointDate(NEW, false)).toBe('03/14')
-    expect(pointDate(NEW, true)).toBe('2026/03/14')
+    expect(pointDate(NEW, false)).toBe('3/14')
+    expect(pointDate(NEW, true)).toBe('2026/3/14')
     expect(trendWindow(false)).toBe(5)
     expect(trendWindow(true)).toBe(10)
   })
   it('marks where each season starts, and a cumulative line starts again there', () => {
     const pts = [OLD, '2024-10-20', NEW, '2026-03-21'].map((d) => ({ date: d, name: pointDate(d, true) }))
-    expect(seasonBreaks(pts)).toEqual([{ x: '2026/03/14', label: seasonLabel(seasonOfDate(NEW)) }])
+    expect(seasonBreaks(pts)).toEqual([{ x: '2026/3/14', label: seasonLabel(seasonOfDate(NEW)) }])
     expect(seasonStarts(pts.map((p) => p.date))).toEqual([0, 0, 2, 2])
   })
   it('groups by month and by season', () => {

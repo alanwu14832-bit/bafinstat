@@ -34,8 +34,11 @@ export function PlayerStage({ photo, number, playKey, words, wide: asked, still,
   // (@2xl of the opening, which is as wide as the window at these sizes: the sidebar comes at 1024)
   const roomy = useMediaQuery('(min-width: 672px)')
   const wide = asked ?? roomy
-  const kind = stageKind(photo)
-  const bg = photo?.bg, fg = photo?.fg, look = photo?.look
+  // a photo that will not load (replaced since this page read the list, a line that dropped) is as if he had none: his number shows
+  const [gone, setGone] = useState<readonly string[]>([])
+  const miss = (src: string) => setGone((g) => (g.includes(src) ? g : [...g, src]))
+  const bg = photo?.bg && !gone.includes(photo.bg) ? photo.bg : undefined, fg = photo?.fg && !gone.includes(photo.fg) ? photo.fg : undefined, look = photo?.look
+  const kind = stageKind(photo && { ...photo, bg, fg })
 
   // the words come in with a new player, not with another photo of the same one (the list of photos arriving, 打擊 → 投球)
   const whose = useRef<string | null>(null)
@@ -74,7 +77,7 @@ export function PlayerStage({ photo, number, playKey, words, wide: asked, still,
             : kind === 'lit' ? <Portrait photo={photo} number={number} at={(wide ? lit.x : lit.px) / 100} tall={lit.size} top={litTop(lit.size)} width={DRAWN} wash="none" eager />
               : bg && look && (
                 <>
-                  <div className={cx('absolute inset-0', kind === 'front' && '[filter:brightness(0.42)_saturate(0.7)]')}><BgPhoto src={bg} x={look.bg.x} y={look.bg.y} zoom={look.bg.zoom} who={kind === 'front' ? look.who : undefined} wide={wide} onSlack={onSlack} /></div>
+                  <div className={cx('absolute inset-0', kind === 'front' && '[filter:brightness(0.42)_saturate(0.7)]')}><BgPhoto src={bg} x={look.bg.x} y={look.bg.y} zoom={look.bg.zoom} who={kind === 'front' ? look.who : undefined} wide={wide} onSlack={onSlack} onGone={() => miss(bg)} /></div>
                   <div className="absolute inset-0 bg-black" style={{ opacity: look.bg.dim }} />
                 </>
               )}
@@ -83,7 +86,7 @@ export function PlayerStage({ photo, number, playKey, words, wide: asked, still,
       {/* near: his cut-out, where the maintainer put it. The file keeps a little of its own photo round him; where he is known in it
           (`bat`) only he is drawn, so what stood behind him there (a sign, a fence) does not light up here */}
       {fg && look && (
-        <img ref={near} src={fg} alt="" decoding="async" className={cx('absolute bottom-0 max-w-none w-auto', !photo.bat && 'pcard-fg')}
+        <img ref={near} src={fg} alt="" decoding="async" onError={() => miss(fg)} className={cx('absolute bottom-0 max-w-none w-auto', !photo.bat && 'pcard-fg')}
           style={{ left: `${wide ? look.fg.x : look.fg.px}%`, height: `${Math.round(look.fg.size * 100)}%`, translate: '-50% calc(var(--hp, 0) * -16px)', filter: look.fg.bright !== 1 ? `brightness(${look.fg.bright})` : undefined, ...(photo.bat && onlyHim(photo.bat)) }} />
       )}
       {kind !== 'number' && <div className="pcard-wash absolute inset-0" />}
@@ -109,7 +112,7 @@ export interface Slack { x: boolean; y: boolean }
  */
 const HEAD = 0.05, BESIDE = [0.4, 0.2] as const
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-function BgPhoto({ src, x, y, zoom, who, wide, onSlack }: { src: string; x: number; y: number; zoom: number; who?: PhotoWho; wide?: boolean; onSlack?: (s: Slack) => void }) {
+function BgPhoto({ src, x, y, zoom, who, wide, onSlack, onGone }: { src: string; x: number; y: number; zoom: number; who?: PhotoWho; wide?: boolean; onSlack?: (s: Slack) => void; /** neither the smaller copy nor the photo itself loads */ onGone?: () => void }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<{ w: number; h: number } | null>(null)
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
@@ -143,7 +146,7 @@ function BgPhoto({ src, x, y, zoom, who, wide, onSlack }: { src: string; x: numb
     <div ref={boxRef} className="absolute inset-0 overflow-hidden">
       <img src={asked} alt="" decoding="async"
         onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setNat({ w: i.naturalWidth, h: i.naturalHeight }) }}
-        onError={() => { if (asked !== src) setPlain(src) }}
+        onError={() => { if (asked !== src) setPlain(src); else onGone?.() }}
         className={fit ? 'absolute max-w-none' : 'size-full object-cover'}
         style={fit
           ? { width: fit.w, height: fit.h, left: fit.left, top: fit.top }

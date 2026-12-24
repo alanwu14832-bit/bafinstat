@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { finalBoard } from '../../data/boardPlay'
 import type { PlayWords } from '../../data/broadcast'
+import { blewSave } from '../../data/gameStars'
 import { bestBatter } from '../../data/recap'
 import { isIntra, sideNames, storedId } from '../../data/intrasquad'
 import { LIVE_TEXT, resultText, type GameSummary } from '../../data/stats'
@@ -46,7 +47,7 @@ export function IdleBoard({ last, ds, next, note }: { last?: GameSummary; ds: Da
 /** Who the last line of a finished game is about: the winning pitcher (and who saved it), else its best batter. */
 export function decidedBy(g: GameSummary, ds: Dataset): PlayWords {
   const { winningPitcher: win, savePitcher: save, id } = g.game
-  if (g.result === 'W' && win) return { who: win, what: '勝投', back: save ? `${save} 救援成功` : '' }
+  if (g.result === 'W' && win && !blewSave(g, ds, win)) return { who: win, what: '勝投', back: save ? `${save} 救援成功` : '' }
   // (a 隊內賽: either side's)
   const best = bestBatter(ds, ds.batting.filter((p) => storedId(p.gameId) === id))
   if (!best || !(best.h + best.rbi)) return { who: '', what: `${resultText(g.result, id)}　${g.runsUs}:${g.runsOpp}`, back: '' }
@@ -55,8 +56,9 @@ export function decidedBy(g: GameSummary, ds: Dataset): PlayWords {
 
 /** How wide 「看這場的成績」 is. */
 const LINK = 132
-/** Where a game stands: over, being recorded, or not known yet (the list of games in progress is on its way: no result until it is in). */
-export type GameStage = 'over' | 'live' | 'unsure'
+/** Where a game stands: over, being recorded, not known yet (the list of games in progress is on its way: no result until it is in), or
+ *  without a single plate appearance (one that was started and left). */
+export type GameStage = 'over' | 'live' | 'unsure' | 'empty'
 /** No result yet: nobody has lost, no 勝. */
 const undecided = (f: Frame): Frame => ({ ...f, plaque: null, score: [{ ...f.score[0], dim: 0 }, { ...f.score[1], dim: 0 }], line: [{ ...f.line[0], r: { ...f.line[0].r, dim: 0 } }, { ...f.line[1], r: { ...f.line[1].r, dim: 0 } }] })
 
@@ -67,7 +69,7 @@ export function FinalBoard({ g, ds, head, link, stage = 'over', label, onAway }:
   const f = useMemo(() => { const over = rest(finalBoard(g, decidedBy(g, ds))); return stage !== 'over' ? undecided(over) : intra ? { ...over, plaque: null } : over }, [g, ds, stage, intra])
   const names = sideNames(g.game, TEAM_NAME), mark = (name: string) => (size: number) => <OppMark name={name} size={size} />
   const us: BoardTeam = { name: names.us, mark: intra ? mark(names.us) : (size) => <TeamLogo size={size} /> }, them: BoardTeam = { name: names.opp, mark: mark(names.opp) }
-  const word = stage === 'unsure' ? '確認中' : stage === 'live' ? resultText('live', g.game.id).replace(LIVE_TEXT, '進行中') : undefined
+  const word = stage === 'unsure' ? '確認中' : stage === 'empty' ? '還沒紀錄' : stage === 'live' ? resultText('live', g.game.id).replace(LIVE_TEXT, '進行中') : undefined
   useEffect(() => {
     const el = box.current
     if (!el || !onAway || typeof IntersectionObserver === 'undefined') return

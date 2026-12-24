@@ -4,6 +4,7 @@ import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Button } from '../components/ui/Button'
 import { GameView, type GameTab } from './GameView'
+import { useAccess } from '../hooks/useAccess'
 import { NotPlayed, notPlayed } from '../components/game/NotPlayed'
 import { useStats } from '../hooks/useStats'
 import { storedId } from '../data/intrasquad'
@@ -32,6 +33,7 @@ export function GamePage() {
   const game = s.full.games.find((g) => g.id === storedId(id))
   // (and again when the game starts or stops being recorded: 比賽進行中 instead of 勝／敗)
   const live = useLiveIds()
+  const { level } = useAccess()
   const summary = useMemo(() => (game ? summarizeGame(s.full, game, live) : null), [game, s.full, live])
   const tab = params.get('tab') as GameTab | null
   const inning = Number(params.get('inning')) || undefined
@@ -42,6 +44,6 @@ export function GamePage() {
   const fresh = useFreshArrival()
   if (!summary && fresh !== 'here') return fresh === 'failed' ? <NoData /> : <PageLoading note={<SlowNote />} />
   if (!summary) return <Card><EmptyState title="找不到這場比賽" description={`比賽 ID ${id} 不在目前的資料裡。`} action={<Button size="sm" variant="outline" to="/games?view=results">回比賽列表</Button>} /></Card>
-  if (notPlayed(s.full, game!, live)) return <NotPlayed game={game!} mode="page" onClose={back} />
+  if (notPlayed(s.full, game!, live, level >= 2)) return <NotPlayed game={game!} mode="page" onClose={back} />
   return <GameView key={game!.id} summary={summary} mode="page" onClose={back} initialTab={tab && TABS.includes(tab) ? tab : inning ? 'bat' : 'summary'} inning={inning} />
 }

@@ -100,17 +100,17 @@ describe('投球: the numbers of the page', () => {
     expect(era('丙').className).toContain('text-ink-2')
     expect(within(section('pitchers')).getByText('防禦率每 7 局。灰字：未滿 5 局')).toBeInTheDocument()
   })
-  it('最近四場: the four with a pitching row (the game typed in with its batting only is none), 沒記完 where pitches are missing', () => {
+  it('最近四場: the four with a pitching row (the game typed in with its batting only is none), 沒記完 where pitches are missing; the pitchers as in 誰可以投 beside it', () => {
     open()
     const table = screen.getByRole('table', { name: '最近四場的用球數' })
-    expect(within(table).getAllByRole('columnheader').slice(1).map((h) => h.textContent)).toEqual(['資管10/04', '會計10/10', '經濟10/10', '機械11/01'])
-    expect(cells('最近四場的用球數')).toEqual([['甲', '51', '', '', '42'], ['丁', '', '', '55', ''], ['乙', '', '43', '', ''], ['丙', '', '30', '', ''], ['戊', '', '', '', '沒記完']])
+    expect(within(table).getAllByRole('columnheader').slice(1).map((h) => h.textContent)).toEqual(['資管10/4', '會計10/10', '經濟10/10', '機械11/1'])
+    expect(cells('最近四場的用球數')).toEqual([['甲', '51', '', '', '42'], ['戊', '', '', '', '沒記完'], ['丁', '', '', '55', ''], ['乙', '', '43', '', ''], ['丙', '', '30', '', '']])
   })
   it('誰可以投: who has to rest first, then the last to have thrown; the ones without an outing by name', () => {
     open()
     // 42 pitches yesterday: one day of rest; 55 and 43 three weeks ago: long over
     expect(cells('誰可以投').map((r) => [r[0], r[1], r[2], r[3]])).toEqual([
-      ['甲', '11/01', '42', '11/03（二）起可投'], ['戊', '11/01', '沒記完', '可以上場'], ['丁', '10/10', '55', '可以上場'], ['乙', '10/10', '43', '可以上場'], ['丙', '10/10', '30', '可以上場'],
+      ['甲', '11/1', '42', '11/3（二）起可投'], ['戊', '11/1', '沒記完', '可以上場'], ['丁', '10/10', '55', '可以上場'], ['乙', '10/10', '43', '可以上場'], ['丙', '10/10', '30', '可以上場'],
     ])
     expect(screen.getByText('也可以上場：己')).toBeInTheDocument()
   })
@@ -118,7 +118,7 @@ describe('投球: the numbers of the page', () => {
     open()
     const line = last(charts.line) as { data: unknown[] }
     expect(line.data).toEqual([
-      { id: 'G1', name: '10/04', ERA: 1, WHIP: 0.14 }, { id: 'G2', name: '10/10', ERA: 2.5, WHIP: 0.64 }, { id: 'G3', name: '10/10', ERA: 2.67, WHIP: 0.57 }, { id: 'G5', name: '11/01', ERA: 2, WHIP: 0.43 },
+      { id: 'G1', name: '10/4', ERA: 1, WHIP: 0.14 }, { id: 'G2', name: '10/10', ERA: 2.5, WHIP: 0.64 }, { id: 'G3', name: '10/10', ERA: 2.67, WHIP: 0.57 }, { id: 'G5', name: '11/1', ERA: 2, WHIP: 0.43 },
     ])
   })
   it('a game without an out yet has no rate: no 0.00 on the line', () => {
@@ -200,15 +200,21 @@ describe('投球: 隊內賽', () => {
     expect(screen.getByRole('table', { name: '最近四場的用球數' }).textContent).not.toContain('隊內賽')
     const board = new Map(cells('誰可以投').map((r) => [r[0], r.slice(1)]))
     // (105 pitches: four days; 33: one)
-    expect(board.get('丙')).toEqual(['11/01', '105', '11/06（五）起可投'])
-    expect(board.get('乙')).toEqual(['11/01', '33', '11/03（二）起可投'])
+    expect(board.get('丙')).toEqual(['11/1', '105', '11/6（五）起可投'])
+    expect(board.get('乙')).toEqual(['11/1', '33', '11/3（二）起可投'])
   })
   it('counted in: one game, one column, the pitchers of both sides', async () => {
     open(intra)
     await act(async () => { useDataStore.getState().setFilters({ intra: 'include' }) })
     const table = screen.getByRole('table', { name: '最近四場的用球數' })
-    expect(within(table).getAllByRole('columnheader').slice(1).map((h) => h.textContent)).toEqual(['會計10/10', '經濟10/10', '機械11/01', '隊內賽11/01'])
+    expect(within(table).getAllByRole('columnheader').slice(1).map((h) => h.textContent)).toEqual(['會計10/10', '經濟10/10', '機械11/1', '隊內賽11/1'])
     const rows = new Map(cells('最近四場的用球數').map((r) => [r[0], r]))
     expect([rows.get('乙')![4], rows.get('丙')![4]]).toEqual(['33', '105'])
+  })
+  it('one who threw for both sides of it: one number, as in 誰可以投', async () => {
+    open({ ...intra, pitching: [...intra.pitching, ...half('G6', 8, '乙', [['內滾', ['F', 'IP']]])] })
+    await act(async () => { useDataStore.getState().setFilters({ intra: 'include' }) })
+    const of = (table: string) => cells(table).find((r) => r[0] === '乙')!
+    expect([of('最近四場的用球數')[4], of('誰可以投')[2]]).toEqual(['35', '35'])
   })
 })

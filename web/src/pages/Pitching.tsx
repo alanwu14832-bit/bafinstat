@@ -41,7 +41,7 @@ import { bySeason, pointDate, seasonBreaks, spansSeasons, trendWindow } from '..
 import { DumbbellCard } from '../components/charts/DumbbellCard'
 import { Fig, FigureTable, NameCell, nameWidth, RefBar, RefHead } from '../components/ui/FigureTable'
 import { PitchCountCard, type PitchOuting } from '../components/charts/PitchCountCard'
-import { AvailabilityCard, type LastDay } from '../components/charts/AvailabilityCard'
+import { availability, AvailabilityCard, type LastDay } from '../components/charts/AvailabilityCard'
 import { armOutings, outings, restBoard } from '../data/pitchRest'
 import { isIntra, storedId } from '../data/intrasquad'
 import { seasonOfDate } from '../data/seasons'
@@ -141,7 +141,7 @@ export function PitchingPage() {
   // the opening: the pitcher with the most innings, and every strikeout on its card
   const ace = useMemo(() => mostInnings(s.pitchers), [s.pitchers])
   const inOrder = useMemo(() => s.pitchers.filter((p) => p.bf > 0 || p.outs > 0).sort(byInnings), [s.pitchers])
-  const { photos, loaded } = usePlayerPhotos()
+  const { photos, settled } = usePlayerPhotos()
   const configured = useDataStore((st) => st.cloud.configured)
   const kRows = useMemo(() => {
     // (in the order of the games: a game typed in later may stand after a newer one in the rows)
@@ -169,19 +169,16 @@ export function PitchingPage() {
     }))
   }, [inOrder, s.pitching, s.allSummaries, params, multi])
   const seasons = useMemo(() => (multi ? bySeason(s.summaries, (g) => g.game.date).filter((b) => b.from).map(({ label, from, to }) => ({ label, from, to })) : []), [s.summaries, multi])
-  // 最近四場的用球數: the pitchers who threw in them, in 投手's order
-  const recentGames = useMemo(() => thrown.slice(-4), [thrown])
-  const recentRows = useMemo<RecentRow[]>(() => {
-    const ids = new Set(recentGames.map((g) => g.id)), by = new Map<string, RecentRow['by']>()
-    for (const o of allOutings) { const id = storedId(o.gameId); if (ids.has(id)) by.set(o.pitcher, (by.get(o.pitcher) ?? new Map()).set(id, { pitches: o.pitches, unknownPAs: o.unknownPAs })) }
-    return inOrder.filter((p) => by.has(p.name)).map((p) => ({ name: p.name, by: by.get(p.name)! }))
-  }, [allOutings, recentGames, inOrder])
   const dumbbell = useMemo(() => [...eraPool.list].filter((p) => p.era !== null && p.fip !== null).sort((a, b) => b.outs - a.outs).slice(0, 10).map((p) => ({ name: p.name, a: p.era as number, b: p.fip as number, n: `${p.ipDisplay} 局`, soft: p.outs < minOuts })), [eraPool, minOuts])
   const gameOutings = useMemo(() => {
-    const out = new Map<string, Map<string, PitchOuting>>(), partial = new Set(allOutings.filter((o) => o.unknownPAs).map((o) => `${o.gameId}|${o.pitcher}`))
+    const out = new Map<string, Map<string, PitchOuting>>(), outs = new Map<string, number>(), partial = new Set(allOutings.filter((o) => o.unknownPAs).map((o) => `${o.gameId}|${o.pitcher}`))
     for (const [gameId, lines] of pitchingByGame(s.pitching, [], params)) for (const [pitcher, l] of lines) {
       if (l.pc <= 0 && l.bf <= 0) continue
-      const m = out.get(pitcher) ?? new Map<string, PitchOuting>(); m.set(storedId(gameId), { pitches: l.pc, partial: partial.has(`${gameId}|${pitcher}`), ip: l.ipDisplay, r: l.r, k: l.k, bb: l.bb }); out.set(pitcher, m)
+      // (a 隊內賽 he pitched for both sides is one game of one arm)
+      const m = out.get(pitcher) ?? new Map<string, PitchOuting>(), id = storedId(gameId), was = m.get(id), n = (outs.get(`${id}|${pitcher}`) ?? 0) + l.outs
+      outs.set(`${id}|${pitcher}`, n)
+      m.set(id, { pitches: l.pc + (was?.pitches ?? 0), partial: partial.has(`${gameId}|${pitcher}`) || !!was?.partial, ip: ipDisplay(n), r: l.r + (was?.r ?? 0), k: l.k + (was?.k ?? 0), bb: l.bb + (was?.bb ?? 0) })
+      out.set(pitcher, m)
     }
     return out
   }, [s.pitching, params, allOutings])
@@ -202,6 +199,20 @@ export function PitchingPage() {
     }
     return out
   }, [arms, today])
+  // 最近四場的用球數: the pitchers who threw in them, in the order of 誰可以投 beside it (read across, a line is one man)
+  const recentGames = useMemo(() => thrown.slice(-4), [thrown])
+  const recentRows = useMemo<RecentRow[]>(() => {
+    const ids = new Set(recentGames.map((g) => g.id)), by = new Map<string, RecentRow['by']>()
+    for (const o of allOutings) {
+      const id = storedId(o.gameId)
+      if (!ids.has(id)) continue
+      // (a 隊內賽 he pitched for both sides: every pitch of that day, as 誰可以投 counts them)
+      const m: RecentRow['by'] = by.get(o.pitcher) ?? new Map(), was = m.get(id)
+      by.set(o.pitcher, m.set(id, { pitches: o.pitches + (was?.pitches ?? 0), unknownPAs: o.unknownPAs + (was?.unknownPAs ?? 0) }))
+    }
+    const { wait, thrown: may } = availability({ ...board, last: lastDays }), place = new Map([...wait, ...may].map((r, i) => [r.name, i]))
+    return inOrder.filter((p) => by.has(p.name)).map((p) => ({ name: p.name, by: by.get(p.name)! })).sort((a, b) => (place.get(a.name) ?? Infinity) - (place.get(b.name) ?? Infinity) || 0)
+  }, [allOutings, recentGames, inOrder, board, lastDays])
   const numbers = useMemo(() => new Map(s.dataset.roster.map((p) => [p.name, p.number])), [s.dataset.roster])
   const leaders = useMemo(() => {
     const q = (p: PitchingLine) => p.outs >= minOuts
@@ -259,7 +270,7 @@ export function PitchingPage() {
 
   if (!s.summary.games && !s.pitching.length) return <NoGames title="投球"><PlayerPeek tab="pitching" name={peek.name} order={order} onPick={peek.open} /></NoGames>
   const pick = (name: string) => openPlayer({ name })
-  const lead = <PitchingLead title="投球" team={s.teamPitch} games={new Set(s.allSummaries.map((g) => storedId(g.game.id))).size} pitcher={ace} number={ace && numbers.get(ace.name)} photo={ace && photos.get(ace.name)} ready={loaded || !configured} onPick={pick} />
+  const lead = <PitchingLead title="投球" team={s.teamPitch} games={new Set(s.allSummaries.map((g) => storedId(g.game.id))).size} pitcher={ace} number={ace && numbers.get(ace.name)} photo={ace && photos.get(ace.name)} ready={settled || !configured} onPick={pick} />
   const mayPitch = <AvailabilityCard available={board.available} resting={board.resting} idle={board.idle} last={lastDays} today={today} room={recentRows.length || undefined} onPick={pick} />
   const peekPanel = <PlayerPeek tab="pitching" name={peek.name} order={order} onPick={peek.open} />
   // one game: no line through one point, no FIP out of an inning or two (進階 has it), and its pitches are said once (用球數)

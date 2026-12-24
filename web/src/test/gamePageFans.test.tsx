@@ -50,7 +50,7 @@ describe('the header', () => {
     expect(tabs).not.toContainElement(screen.getByRole('button', { name: '分享' }))
     for (const x of ['分享', '限動', '更多動作']) expect(bar).toContainElement(screen.getByRole('button', { name: x }))
     expect(screen.queryByRole('button', { name: '列印' })).toBeNull()
-    expect(bar).toHaveTextContent('10/03 測試隊')
+    expect(bar).toHaveTextContent('10/3 測試隊')
     fireEvent.click(screen.getByRole('button', { name: '更多動作' }))
     expect(within(screen.getByRole('dialog', { name: '這場比賽' })).getByText('列印')).toBeInTheDocument()
   })

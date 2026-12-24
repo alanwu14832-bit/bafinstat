@@ -19,9 +19,10 @@ export function readerDate(iso: string): string {
 }
 /** The same without the weekday: '2026/12/13'. */
 export const slashDate = (iso: string) => iso.slice(0, 10).replace(/-/g, '/')
-/** '12/23' */
-/** 「9/28」: a day over a column or under a point, where there is no room for more and the year is plain. */
+/** 「9/28」: a day over a column or under a point, where there is no room for more and the year is plain; the one short date of the
+ *  pages in the 2026-12-24 art direction. */
 export const monthDay = (iso: string) => { const [, m, d] = iso.slice(0, 10).split('-').map(Number); return `${m}/${d}` }
+/** 「09/28」: 紀錄比賽, 賽前近況, 投手休息表. */
 export const md = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}`
 
 /** Local clock time 'HH:MM' of a Date or an ISO timestamp. */

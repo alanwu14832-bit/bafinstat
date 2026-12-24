@@ -11,6 +11,7 @@ import type { BattingPA, Dataset, PitchingPA, Player, StatParams } from './types
 import { DEFAULT_PARAMS, isPA, pitchesByPitcher } from './types'
 import { historyPlayers, type HistoryIndex } from './history'
 import { milestoneCandidates, milestoneFigure } from './milestones'
+import { monthDay } from '../lib/dates'
 
 export type StoryTone = 'good' | 'bad' | 'neutral'
 export interface Story {
@@ -164,7 +165,7 @@ export function playerStories(name: string, { dataset, summaries, batting, pitch
   const best = mine.reduce<{ gameId: string; h: number } | null>((a, g) => (g.h >= 3 && (!a || g.h > a.h) ? g : a), null)
   if (best) {
     const g = summaries.find((s) => s.game.id === best.gameId)!.game
-    add({ id: 'best', kicker: '單場最多安打', figure: String(best.h), tone: 'good', text: `${g.date.slice(5).replace('-', '/')} 對${g.opponent}` })
+    add({ id: 'best', kicker: '單場最多安打', figure: String(best.h), tone: 'good', text: `${monthDay(g.date)} 對${g.opponent}` })
   }
 
   const pl = pitchingLines(pitching, summaries.map((s) => s.game), params)

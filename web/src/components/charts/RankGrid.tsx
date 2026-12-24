@@ -6,6 +6,7 @@ export interface RankMetric {
   key: string; title: string; /** lower is better (三振率, 被打擊率…); the rows come sorted already */ low?: boolean
   avg: number | null; /** the full width of a bar */ max: number; format: (v: number) => string
   rows: Array<{ name: string; value: number }>
+  /** how many more read the same as the last of the four */ more?: number
 }
 
 /**
@@ -33,6 +34,7 @@ export function RankGrid({ title = '排行', subtitle, metrics, onPick, id, clas
                 </Tag>
               )
             })}
+            {!!m.more && <p className="m-0 pt-1.5 text-[14px] leading-[1.45] text-ink-2 text-right">還有 {m.more} 人 <span className="figure">{m.format(m.rows[m.rows.length - 1].value)}</span></p>}
           </section>
         ))}
       </div>
