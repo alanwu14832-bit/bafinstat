@@ -1,0 +1,1 @@
+import{f as u,r as m,fm as f,fn as c}from"./index-CeBw6uDi.js";function p(e){const r=u(t=>t.base.games),n=u(t=>t.registrations),s=e?.id,o=e?.date,i=e?.tournament;return m.useMemo(()=>{if(!s||!o)return"";const t=r.map(a=>a.id===s?{...a,date:o,tournament:(i??"").trim()||"未分類"}:a);return f(c(n,r,t))},[r,n,s,o,i])}export{p as u};

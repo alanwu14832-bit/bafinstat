@@ -1,0 +1,1 @@
+const o=r=>{const t=r?.[r.length-1];return t==="CS"||t==="S"};function s(r){const t=new Map;for(const e of r)e.result==="三振"&&e.pitcher&&t.set(e.pitcher,[...t.get(e.pitcher)??[],{gameId:e.gameId,called:o(e.pitches)}]);return t}export{s,o as t};

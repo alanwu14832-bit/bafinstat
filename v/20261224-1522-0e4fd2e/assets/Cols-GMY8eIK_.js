@@ -1,0 +1,1 @@
+import{j as s,c as r}from"./index-DMk-14QJ.js";const e=({className:a,children:i})=>s.jsx("div",{className:"@container",children:s.jsx("div",{className:r("grid grid-cols-1 gap-[var(--page-gap)] items-stretch [&>*]:min-w-0",a),children:i})});export{e as C};

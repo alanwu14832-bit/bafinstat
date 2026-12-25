@@ -1,0 +1,1 @@
+const t="沒有網路",e=/Failed to fetch|Load failed|NetworkError|Network request failed|fetch failed|network connection was lost|appears to be offline|hostname could not be found|AbortError/i,r=o=>e.test(o instanceof Error?o.message:String(o)),s=o=>r(o)?t:o instanceof Error?o.message:String(o);export{t as N,s as e,r as i};
