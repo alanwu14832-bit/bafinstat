@@ -5,6 +5,7 @@ import type { PlayerPhoto } from '../../data/playerPhotos'
 import { f2, f3, pct } from '../../lib/fmt'
 import { Lead, Seams, useLeadBand, type LeadBand } from './Lead'
 import { Portrait } from './Portrait'
+import { StatHint } from './StatHint'
 
 /** The most innings first; level on innings, the lower 防禦率, then the most batters. The opening's man and 投手's first row are one. */
 export const byInnings = (a: PitchingLine, b: PitchingLine): number =>
@@ -73,9 +74,9 @@ export function PitchingLead({ title, team, games, pitcher, number, photo, ready
       <ul className="mt-auto flex justify-between @2xl/lead:justify-start @2xl/lead:gap-x-10 @5xl/lead:gap-x-14">
         {figures.map((f) => (
           <li key={f.label}>
-            <Link to={f.to} title={f.title} className="block">
+            <Link to={f.to} className="block">
               <span className="figure proportional-nums block font-bold text-[28px] @5xl/lead:text-[40px] leading-none">{f.value}</span>
-              <span className="block text-[14px] leading-[1.6] text-[var(--board-soft)]">{f.label}</span>
+              <span className="block text-[14px] leading-[1.6] text-[var(--board-soft)]">{f.title ? <StatHint hint={{ title: f.label, text: f.title }} tab={false}>{f.label}</StatHint> : f.label}</span>
             </Link>
           </li>
         ))}

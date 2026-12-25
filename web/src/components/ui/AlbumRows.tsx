@@ -43,7 +43,7 @@ export function AlbumCard({ group, entries, open, onToggle, nameOf, scoreOf, usu
           </span>
           <span className="flex items-center gap-3">
             <span className="figure hidden md:inline text-[17px] font-medium text-ink-2">{days(group)}</span>
-            <ChevronDown aria-hidden className={cx('size-5 -mr-1 text-muted transition-transform duration-200 motion-reduce:transition-none group-hover/head:text-ink', open && 'rotate-180')} />
+            <ChevronDown aria-hidden className={cx('size-5 -mr-1 text-muted transition-transform motion-reduce:transition-none group-hover/head:text-ink', open && 'rotate-180')} />
           </span>
         </button>
       </h2>

@@ -5,6 +5,7 @@ import { f3, pct } from '../../lib/fmt'
 import { cx } from '../../lib/format'
 import { Lead, Seams } from './Lead'
 import { Plate } from './Plate'
+import { StatHint } from './StatHint'
 
 /** The seams of 投球's opening, where nobody stands on the field (on a phone further out: the sentence is longer). */
 const Bare = () => (
@@ -48,7 +49,7 @@ function Nine({ nine, only, numbers, onPick, className }: { nine: Record<FieldPo
           return (
             <li key={pos} data-pos={pos} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x / 2}%`, top: `${y / 1.84}%` }}>
               {man ? (
-                <button type="button" data-row-key={man.name} aria-label={`${POS_WORD[pos]} ${man.name}，守 ${ipDisplay(man.outs)} 局`} title={`${man.name}：${POS_WORD[pos]} ${ipDisplay(man.outs)} 局`} onClick={() => onPick(man.name)}
+                <button type="button" data-row-key={man.name} aria-label={`${POS_WORD[pos]} ${man.name}，守 ${ipDisplay(man.outs)} 局`} onClick={() => onPick(man.name)}
                   className="group/man tap-44 block p-0 bg-transparent text-[var(--board-ink)] cursor-pointer">
                   <span className="relative block w-fit mx-auto">{code(pos)}<Plate className={cx('flex! text-[17px] @2xl/lead:text-[20px]', plate)}>{numbers.get(man.name) || [...man.name][0]}</Plate></span>
                   <span className={cx('block mt-0.5 font-display font-bold text-[14px] @2xl/lead:text-[17px] leading-[1.25] whitespace-nowrap group-hover/man:underline underline-offset-4 decoration-1', [...man.name].length > 6 && 'max-w-[6.4em] truncate')} style={clear(pos)}>{man.name}</span>
@@ -99,9 +100,9 @@ export function FieldingLead({ title, games, only, nine, numbers, tc, fpct, erro
       <ul className="mt-6 @2xl/lead:mt-auto flex justify-between @2xl/lead:justify-start @2xl/lead:gap-x-10 @5xl/lead:gap-x-14">
         {figures.map((f) => (
           <li key={f.label}>
-            <Link to={f.to} title={f.title} className="tap-44 block">
+            <Link to={f.to} className="tap-44 block">
               <span className="figure proportional-nums block font-bold text-[28px] @5xl/lead:text-[40px] leading-none">{f.value}</span>
-              <span className="block text-[14px] leading-[1.6] text-[var(--board-soft)]">{f.label}</span>
+              <span className="block text-[14px] leading-[1.6] text-[var(--board-soft)]">{f.title ? <StatHint hint={{ title: f.label, text: f.title }} tab={false}>{f.label}</StatHint> : f.label}</span>
             </Link>
           </li>
         ))}

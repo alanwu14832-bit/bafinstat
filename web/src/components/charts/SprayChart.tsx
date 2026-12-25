@@ -1,6 +1,4 @@
-import { motion } from 'framer-motion'
 import { Card, type CardProps } from '../ui/Card'
-import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
 import { useUiStore } from '../../store/ui'
 import { FIELD_ZONES, ZONE_OF, type FieldZone } from '../../data/pregame'
@@ -48,19 +46,18 @@ export function PctSwitch() {
  * two figures in one place took the place of the 全部／安打／出局 switch); 百分比 writes each slice's share of the balls instead.
  */
 export function SprayChart({ counts, secondary, unit = '球', emptyText = '還沒有場內球資料', action, ...card }: SprayChartProps) {
-  const reduced = usePrefersReducedMotion()
   const pct = useUiStore((s) => s.sprayPct)
   const zones = zonesOf(counts), hits = secondary ? zonesOf(secondary) : undefined
   const total = FIELD_ZONES.reduce((a, z) => a + zones[z], 0)
   return (
     <Card {...card} action={action} className={cx('h-full', card.className)} bodyClassName="flex flex-col justify-center">
-      <motion.div initial={reduced ? false : { opacity: 0.01 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }} className="min-w-0">
+      <div className="min-w-0">
         <div className="w-full max-w-[560px] mx-auto"><FieldSlices zones={zones} hits={hits} label={typeof card.title === 'string' ? card.title : '落點分佈'} unit={unit} pct={pct} /></div>
         <div className="flex items-center justify-between flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-2 mt-3">
           <span className="flex items-center gap-4"><span>{total === 0 ? emptyText : `${total} ${unit}`}</span>{total > 0 && <PctSwitch />}</span>
           {total > 0 && <span>{pct ? '占全部球數' : hits ? '安打／球數，顏色越濃安打越多' : '顏色越濃越多'}</span>}
         </div>
-      </motion.div>
+      </div>
     </Card>
   )
 }

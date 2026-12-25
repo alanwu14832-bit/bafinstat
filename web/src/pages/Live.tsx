@@ -165,7 +165,7 @@ function Pitchers({ s, inPlay, opp }: { s: RecordState; inPlay: boolean; opp: st
   const max = speedFacts([...oppStintRows(s.batting, s.oppPitcher, s.oppPitcherFrom), ...(side === 'us' ? [{ pitches: s.pitches, speeds: s.speeds }] : [])]).max
   const them = theirPitcher(s, opp), named = !!s.oppPitcher?.name, now = <span className="ml-2 text-[14px] font-medium text-ink-2 whitespace-nowrap">投球中</span>
   return (
-    <Card title="今日投手" still className="[grid-area:arms]">
+    <Card title="今日投手" className="[grid-area:arms]">
       {ours.length ? (
         <FigureTable label="我隊今天的投手" rows={ours} rowKey={(r) => r.name} columns={[
           { key: 'name', head: <span className="sr-only">投手</span>, width: 42, align: 'left', cell: (r) => <span className="flex items-baseline"><NameCell name={r.name} />{r.on && now}</span> },
@@ -363,7 +363,7 @@ function LiveBoard({ live, error, wall: { big, open: openBig, close: closeBig } 
           </PlayedBoard>
           {!wall && atBat}
         </div>
-        {boxScore && <div className="bg-bg p-4 md:p-10"><Card title="Box Score" still flush>{boxScore}</Card></div>}
+        {boxScore && <div className="bg-bg p-4 md:p-10"><Card title="Box Score" flush>{boxScore}</Card></div>}
       </div>
     )
   }
@@ -381,7 +381,7 @@ function LiveBoard({ live, error, wall: { big, open: openBig, close: closeBig } 
           {atBat}
           <div className="[grid-area:text] self-start min-w-0">
             {panel === 'feed' || !boxScore ? <Broadcast head={tabs} up={false} halves={shown.feed} weTop={weTop} storageKey={FEED_FILTER_KEY} innings={reg} quiet={old} theirs={intra ? theirName : undefined} />
-              : <Card still label="Box Score" bodyClassName="!px-0 !pt-3 md:!pt-4 !pb-0"><div className="px-[var(--card-x)] flex">{tabs}</div>{boxScore}</Card>}
+              : <Card label="Box Score" bodyClassName="!px-0 !pt-3 md:!pt-4 !pb-0"><div className="px-[var(--card-x)] flex">{tabs}</div>{boxScore}</Card>}
           </div>
           <ScoringPlays feed={shown.feed} weTop={weTop} className="[grid-area:runs] self-start" />
           <Pitchers s={now} inPlay={inPlay && !held} opp={theirName} />

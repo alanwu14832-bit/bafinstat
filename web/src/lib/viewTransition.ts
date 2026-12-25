@@ -2,8 +2,8 @@
  * 連續變形 (2026-12-17, the user: 「做玻璃統一和動態」): a page change through the browser's View Transitions, so an
  * element with the same `view-transition-name` on both pages (球員快看's name and number → the 球員 card's) moves and
  * resizes into its new place instead of blinking. Browsers without it, and readers who asked for less motion, get the
- * plain change. While one runs the arriving page skips its own entrances (`viewTransitionActive`: PageTransition, Reveal,
- * the photo card): an ancestor still fading in when the browser hands the element back would make it dim and return.
+ * plain change. While one runs the arriving page skips its own entrances (`viewTransitionActive`: PageTransition and the photo
+ * card): an ancestor still fading in when the browser hands the element back would make it dim and return.
  */
 import { flushSync } from 'react-dom'
 
@@ -17,12 +17,14 @@ type Starter = (update: () => void | Promise<void>) => { finished: Promise<void>
  * Runs `update` (a navigation) inside a view transition. `ready`: when the new page is really on the screen (a lazy
  * page shows its placeholder first) — waited for up to `wait` ms before the browser takes the new picture.
  */
-export function withViewTransition(update: () => void, ready?: () => boolean, wait = 700): void {
+export function withViewTransition(update: () => void, ready?: () => boolean, { wait = 700, from }: { wait?: number; /** what the reader leaves by: a tile that grows into the next page's opening (index.css [data-from='tile']) */ from?: 'tile' } = {}): void {
   const start = typeof document === 'undefined' ? undefined : (document as unknown as { startViewTransition?: Starter }).startViewTransition
   const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   if (!start || reduced) { update(); return }
   active = true
-  const end = () => { active = false }
+  const root = document.documentElement
+  if (from) root.dataset.from = from
+  const end = () => { active = false; delete root.dataset.from }
   try {
     const t = start.call(document, async () => {
       flushSync(update)

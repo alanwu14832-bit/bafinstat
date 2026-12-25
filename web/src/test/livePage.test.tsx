@@ -46,7 +46,7 @@ describe('即時比分: who is up next, 本季, 本半局看點', () => {
     expect(a.next).toBe('丁、戊')
     // 2 for 5 before today (the three figures of the approved drawing; 2026-12-24)
     expect(a.figures).toEqual([['打擊率', '.400'], ['全壘打', '0'], ['打點', '0']])
-    expect(within(strip).getByRole('button', { name: /得點圈/ }).title).toBe('3 棒 丙 本季得點圈 5 打數 2 安')
+    expect(within(strip).getByRole('button', { name: /得點圈/ }).textContent).toContain('3 棒 丙 本季得點圈 5 打數 2 安')
     // (while we bat, the other side is up next; shown at two outs)
     expect(a.due).toBe('對方第 1、2、3 棒')
     // 大螢幕 (here as wide as a phone): the same strip under the board

@@ -1,5 +1,7 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useInView } from 'framer-motion'
 import type { Strikeout } from '../../data/strikeouts'
+import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
 import { KCard, Plate } from './Plate'
 
@@ -20,12 +22,24 @@ export function wallCards(cards: Strikeout[]): { older: number; shown: Strikeout
   return { older: cards.length - shown.length, shown }
 }
 
+/** the wall has been hung since the site was opened */
+let hungBefore = false
+/** The cards are hung as the wall comes into view, once: 'waiting' (none up yet), 'hang', or false: they hang there. */
+function useHang(wall: { current: HTMLElement | null }): 'waiting' | 'hang' | false {
+  const reduced = usePrefersReducedMotion()
+  const [wanted] = useState(() => !hungBefore && typeof IntersectionObserver !== 'undefined')
+  const seen = useInView(wall, { once: true, amount: 0.15 })
+  useEffect(() => { if (seen) hungBefore = true }, [seen])
+  return wanted && !reduced && (seen ? 'hang' : 'waiting')
+}
+
 /**
  * 三振牌 (2026-12-24): a card a strikeout, hung in the order they came, as fans hang them on the outfield wall — turned round for a
  * batter who took the third strike. A row a pitcher, the most first; a row opens him. A long season stays about a screen: smaller
  * cards, the last 28 of a pitcher with the older ones summed, and the six with the most until the reader asks for the rest.
  */
 export function KWall({ rows, onPick, id }: { rows: KRow[]; onPick: (name: string) => void; id?: string }) {
+  const wall = useRef<HTMLElement>(null), hang = useHang(wall)
   const [all, setAll] = useState(false)
   const total = rows.reduce((a, r) => a + r.cards.length, 0)
   if (!total) return null
@@ -34,7 +48,7 @@ export function KWall({ rows, onPick, id }: { rows: KRow[]; onPick: (name: strin
   // the names' column fits the longest of them (five characters are not rare), the counts' three figures once somebody has them
   const cols = { '--name': Math.min(6, Math.max(...rows.map((r) => [...r.name].length))), '--n': rows.some((r) => r.cards.length > 99) ? '52px' : '36px' } as CSSProperties
   return (
-    <section id={id} data-board aria-label={`${total} 次三振`} className="lead @container/wall border-t border-[var(--board-line)] mt-[calc(-1*var(--page-gap))] scroll-mt-[calc(var(--topbar-h)-var(--bars-top))]">
+    <section ref={wall} id={id} data-board aria-label={`${total} 次三振`} className="lead @container/wall border-t border-[var(--board-line)] mt-[calc(-1*var(--page-gap))] scroll-mt-[calc(var(--topbar-h)-var(--bars-top))]">
       <div className="lead-in pt-[22px] pb-6 @5xl/wall:pt-6 @5xl/wall:pb-7">
         <div className="flex items-end justify-between gap-x-4 gap-y-2 flex-wrap mb-4">
           <h2 className="font-display font-bold text-[28px] leading-[1.25]"><span className="figure mr-[.18em]">{total}</span>次三振</h2>
@@ -55,7 +69,7 @@ export function KWall({ rows, onPick, id }: { rows: KRow[]; onPick: (name: strin
                   <span className={cx('font-display font-bold text-[17px] @5xl/wall:text-[20px] truncate group-hover/k:underline underline-offset-4 decoration-1', small ? 'leading-6 @5xl/wall:leading-8' : 'leading-8 @5xl/wall:leading-10')}>{r.name}</span>
                   <span aria-hidden className={cx('flex flex-wrap', small ? 'gap-[3px] @5xl/wall:gap-1' : 'gap-1')}>
                     {older > 0 && <Plate tone="slot" className={cx('figure! text-[14px] text-[var(--board-soft)] rounded-[3px]!', small ? 'w-[39px] h-6 @5xl/wall:w-[52px] @5xl/wall:h-8' : 'w-[52px] h-8')}>+{older}</Plate>}
-                    {cards.map((c, i) => <KCard key={i} called={c.called} size={small ? 's' : 'm'} className={small ? '@5xl/wall:w-6 @5xl/wall:h-8' : '@5xl/wall:w-[30px] @5xl/wall:h-10 @5xl/wall:rounded-[4px] @5xl/wall:text-[28px]'} />)}
+                    {cards.map((c, i) => <KCard key={i} style={hang ? { '--i': (i * Math.min(1, 16 / cards.length)).toFixed(2) } as CSSProperties : undefined} called={c.called} size={small ? 's' : 'm'} className={cx(hang === 'hang' && 'k-hang', hang === 'waiting' && 'opacity-0 print:opacity-100', small ? '@5xl/wall:w-6 @5xl/wall:h-8' : '@5xl/wall:w-[30px] @5xl/wall:h-10 @5xl/wall:rounded-[4px] @5xl/wall:text-[28px]')} />)}
                   </span>
                   <span className={cx('figure font-bold text-[28px] text-right', small ? 'leading-6 @5xl/wall:leading-8' : 'leading-8 @5xl/wall:leading-10')}>{r.cards.length}<span className="sr-only"> 次三振{called > 0 && `，${called} 次沒揮棒`}</span></span>
                 </button>

@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { formatNumber, signed, type NumberFormat } from '../../lib/format'
 import { cx } from '../../lib/format'
 import { RollingNumber } from '../motion/RollingNumber'
-import { Reveal } from '../motion/Reveal'
 import { StatHint } from './StatHint'
 
 export interface StatTileProps {
@@ -77,8 +76,7 @@ export function StatTile({ label, value, format = 'int', display, delta, deltaFo
 }
 
 /** Grid of StatTiles, each its own floating tile. `flush` is kept for API compatibility. */
-export function StatGroup({ children, className, columns, still }: { children: ReactNode; className?: string; columns?: string; flush?: boolean; still?: boolean }) {
+export function StatGroup({ children, className, columns }: { children: ReactNode; className?: string; columns?: string; flush?: boolean }) {
   const cls = cx('grid gap-3', columns ?? 'grid-cols-2 md:grid-cols-4', className)
-  if (still) return <div className={cls}>{children}</div>
-  return <Reveal className={cls} y={8}>{children}</Reveal>
+  return <div className={cls}>{children}</div>
 }

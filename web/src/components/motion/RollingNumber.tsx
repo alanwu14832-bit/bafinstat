@@ -58,7 +58,7 @@ function Wheel({ digit, delay, reduced, fit }: { digit: number; delay: number; r
         className={cx('flex flex-col', fit && 'absolute inset-x-0 top-0 items-center print:hidden')}
         style={{
           transform: `translateY(${-shown * 10}%)`,
-          transition: reduced ? 'none' : `transform 460ms var(--ease-out) ${delay}ms`,
+          transition: reduced ? 'none' : `transform var(--dur-open) var(--ease-out) ${delay}ms`,
         }}
       >
         {DIGITS.map((d) => <span key={d} className="h-[1em] leading-none">{d}</span>)}

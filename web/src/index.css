@@ -252,7 +252,7 @@
     from { opacity: 0; transform: translateY(14px) scale(0.96); }
     to { opacity: 1; transform: none; }
   }
-  .hero-settle { animation: hero-settle 700ms var(--ease-out) both; }
+  .hero-settle { animation: hero-settle var(--dur-open) var(--ease-out) both; }
   /* 球員頁的開場 (components/ui/PlayerArt.tsx): the words stand on the left and along the foot of his picture, so the dark comes
      from there; the top is let down a little under the name. The cut-out's own feet fade before the foot does. */
   .pcard-wash {
@@ -277,19 +277,60 @@
     color-scheme: dark;
     text-shadow: 0 1px 12px rgb(0 0 0 / 0.35);
   }
+  /* 滑到哪，哪裡打開 (2026-12-24): one number, 0 shut → 1 open, runs on the part under the mouse and back on the one that was open; its
+     width, its photo and its words are all worked out from it, so they arrive together. */
+  .opens { --open: 0; transition: --open var(--dur-open) var(--ease-out); }
+  .opens[data-open] { --open: 1; }
+  /* 整季計分牌: the columns make room for the open one; what lies in its drawer is there before the plate has gone all the way */
+  .season-cols { transition: grid-template-columns var(--dur-open) var(--ease-out); }
+  .season-more { opacity: clamp(0, var(--open) * 1.8 - 0.5, 1); }
+  .season-cols[data-opened] > li:not([data-open]) [data-name] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; padding-inline: 0; }
+  /* 三振牌: hung one after the other from its top edge, as fans do; a row takes about half a second however many it has */
+  .hung .plate { transform-origin: 50% -4px; animation: hang var(--dur-slow) var(--ease-out) both; animation-delay: calc(var(--i) * 75ms); }
+  .hung > * > :not(.plate) { animation: hang-word var(--dur-base) var(--ease-out) both; animation-delay: calc(var(--i) * 75ms + 60ms); }
+  @keyframes hang { from { opacity: 0; transform: translateY(-14px) rotateX(70deg); } 65% { transform: rotateX(-14deg); } }
+  @keyframes hang-word { from { opacity: 0; } }
+  .k-hang { transform-origin: 50% -6px; animation: k-hang var(--dur-slow) var(--ease-out) both; animation-delay: calc(var(--i) * 45ms); }
+  @keyframes k-hang { from { opacity: 0; transform: translateY(-10px) rotate(-14deg); } 60% { transform: rotate(4deg); } }
+  /* (shortened to nothing the plates would still come one by one, each after its own wait) */
+  @media (prefers-reduced-motion: reduce) { .hung > * > *, .k-hang { animation: none; } }
+  .people { --fig: 40px; --fig-open: 60px; --unit: 14px; --unit-open: 20px; --what-open: 17px; --name-open: 28px; --num-open: 20px; transition: grid-template-columns var(--dur-open) var(--ease-out); }
+  @container (min-width: 42rem) { .people { --fig: 60px; --fig-open: 88px; --unit: 17px; --unit-open: 28px; --what-open: 20px; --name-open: 40px; --num-open: 28px; } }
+  .person-words { bottom: calc(20px + 8px * var(--open)); }
+  .person-figure { font-size: calc(var(--fig) + (var(--fig-open) - var(--fig)) * var(--open)); }
+  .person-unit { font-size: calc(var(--unit) + (var(--unit-open) - var(--unit)) * var(--open)); }
+  .person-what { font-size: calc(14px + (var(--what-open) - 14px) * var(--open)); }
+  .person-name { font-size: calc(var(--name) + (var(--name-open) - var(--name)) * var(--open)); }
+  .person-number { font-size: calc(17px + (var(--num-open) - 17px) * var(--open)); }
+  /* side by side the words are set once, in the sizes they have in the open tile, and a line is only moved and scaled to the sizes above:
+     set again in every size on the way they took a slow computer five times the work (measured: 1155 ms of layout against 198) */
+  @container (min-width: 46.25rem) {
+    .person-words { --m: 0px; --name-k: 0.5; bottom: 28px; width: max-content; white-space: nowrap; }
+    .person-words:has(.person-more) { --m: 72px; }
+    .person-words > *, .person-unit, .person-number { transform-origin: 0 100%; }
+    .person-figure { font-size: 88px; } .person-unit { font-size: 28px; } .person-what { font-size: 20px; } .person-name { font-size: 40px; } .person-number { font-size: 28px; }
+    .person-top { transform: translateY(calc((1 - var(--open)) * (70.7px - 54px * var(--name-k) + var(--m)))) scale(calc(0.682 + 0.318 * var(--open))); }
+    .person-what { transform: translateY(calc((1 - var(--open)) * (62px - 54px * var(--name-k) + var(--m)))) scale(calc(0.7 + 0.3 * var(--open))); }
+    .person-who { transform: translateY(calc((1 - var(--open)) * (8px + var(--m)))) scale(calc(var(--name-k) + (1 - var(--name-k)) * var(--open))); }
+    .person-unit { transform: scale(calc(0.89 + 0.11 * var(--open))); }
+    .person-number { transform: scale(calc(1.214 - 0.214 * var(--open))); }
+    .person-more { height: var(--m); opacity: clamp(0, var(--open) * 2.6 - 1.6, 1); }
+  }
+  /* (a shut tile of a narrow row holds the figure, what it counts and the name) */
+  @container (min-width: 46.25rem) and (max-width: 55.99rem) { .person-note, .person-number { opacity: var(--open); } }
   .draw-x {
     transform-origin: left;
-    animation: draw-x 600ms var(--ease-out) both;
+    animation: draw-x var(--dur-open) var(--ease-out) both;
   }
   /* Card-like things you can open lift toward a mouse and sink under a finger. Hover is gated to real
      pointers so a tap on a phone never leaves a card stuck in the raised state. */
   .lift {
-    transition: translate var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), scale var(--dur-press) var(--ease-out);
+    transition: translate var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), scale var(--dur-fast) var(--ease-out);
   }
-  .lift:is(:active, [data-pressed]) { translate: 0 0; scale: 0.985; transition-duration: var(--dur-press); }
+  .lift:is(:active, [data-pressed]) { translate: 0 0; scale: 0.985; transition-duration: var(--dur-fast); }
   /* Plain controls: a small squeeze the moment a finger lands (pointer-down, not release). */
   .press {
-    transition: scale var(--dur-press) var(--ease-out);
+    transition: scale var(--dur-fast) var(--ease-out);
   }
   .press:is(:active, [data-pressed]):not(:disabled) { scale: 0.97; }
   .hairline {
@@ -347,9 +388,28 @@ html[data-font="serif"] .font-bold { font-weight: 700; }
 }
 
 /* In the utilities layer (not components) so the raised shadow wins over a card's own shadow-[…] class. */
+/* a tile that becomes the next page's opening: the box grows, the player in it keeps his size and his place across it, the words change over */
+[data-from="tile"] #p-card .lead { view-transition-name: player-stage; }
+/* (the bars stay over it on its way) */
+[data-from="tile"] .glass.sticky.top-0 { view-transition-name: top-bar; }
+[data-from="tile"] [data-bottom-nav] { view-transition-name: bottom-tabs; }
+::view-transition-group(player-stage) { animation-duration: var(--dur-open); animation-timing-function: var(--ease-out); overflow: clip; border-radius: var(--radius); background: var(--board); }
+::view-transition-old(player-stage), ::view-transition-new(player-stage) { width: 100%; height: 100%; object-fit: none; object-position: 71% 0; mix-blend-mode: normal; }
+/* (the new picture comes up over the old one, which stays: two half-faded ones let the dark through and blink) */
+::view-transition-old(player-stage) { animation: none; }
+::view-transition-new(player-stage) { animation: hang-word var(--dur-slow) var(--ease-out) both; }
+/* (a phone's tile has no number: it comes up when the name is nearly there) */
+::view-transition-new(player-number):only-child { animation: hang-word var(--dur-slow) var(--ease-out) var(--dur-base) both; }
+/* (his page did not come in time: the tile goes with the page it stood on) */
+::view-transition-old(player-stage):only-child { animation: hang-word var(--dur-base) var(--ease-out) reverse both; }
+::view-transition-new(player-figures) { animation-duration: var(--dur-slow); animation-delay: var(--dur-base); animation-fill-mode: both; }
+::view-transition-old(player-figures) { animation-duration: var(--dur-fast); }
+::view-transition-old(player-figures), ::view-transition-new(player-figures) { width: 100%; height: 100%; object-fit: none; object-position: 0 100%; }
+::view-transition-group(player-name), ::view-transition-group(player-number) { animation-duration: var(--dur-open); animation-timing-function: var(--ease-out); }
+@property --open { syntax: '<number>'; inherits: true; initial-value: 0; }
 @layer utilities {
   @media (hover: hover) and (pointer: fine) {
-    .lift:hover { translate: 0 -2px; box-shadow: var(--shadow-hover); }
+    .lift:hover { box-shadow: var(--shadow-hover); }
   }
 }
 
@@ -432,10 +492,9 @@ html.record-large .record-zoom { zoom: 1.2; }
   /* (a sheet and the full-screen recording pad carry what is in them along) */
   .fixed.inset-0 > * { --shift: 0px; }
 }
-/* printed without scrolling to the end first: what waits to be scrolled to (Reveal) shows, the phone's tabs do not, and the
+/* printed without scrolling to the end first: what waits to be scrolled to (a chart's lines, the K wall) shows, the phone's tabs do not, and the
    charts keep the colours they are drawn with */
 @media print {
-  .reveal { opacity: 1 !important; transform: none !important; }
   [data-bottom-nav] { display: none !important; }
   main { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* the board was measured on the screen, and paper is narrower than most of them: its two halves one under the other, or the line

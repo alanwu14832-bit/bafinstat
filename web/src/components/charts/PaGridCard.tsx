@@ -36,7 +36,7 @@ export function PaGridCard({ games, cells, onGame, id, className }: { games: PaG
                   <button key={g.id} type="button" aria-pressed={on} onClick={() => setPicked(g.id)} aria-label={`${g.date} 對 ${g.opponent}：${paSummary(c)}`}
                     className={cx('w-[3.4rem] flex flex-col items-center gap-1.5 py-2 rounded-xl cursor-pointer border-0 bg-transparent', on ? 'bg-accent-soft ring-[1.5px] ring-[var(--accent)]' : 'hover:bg-surface-2')}>
                     <span className="flex flex-col-reverse gap-1 justify-start" style={{ height: tallest * 34 }}>
-                      {c.map((x, i) => <span key={i} title={`${x.inning} 局 ${x.result}`} className="size-[30px] rounded-[7px] grid place-items-center text-[12px] font-bold" style={sq(x)}>{x.label}</span>)}
+                      {c.map((x, i) => <span key={i} data-say={`${monthDay(g.date)}　${x.inning} 局 ${x.result}`} className="size-[30px] rounded-[7px] grid place-items-center text-[12px] font-bold" style={sq(x)}>{x.label}</span>)}
                     </span>
                     <b className="figure-body text-[14px]">{h}-{paAtBats(c)}</b>
                     <span className="figure-body text-[12px] text-ink-2">{monthDay(g.date)}</span>

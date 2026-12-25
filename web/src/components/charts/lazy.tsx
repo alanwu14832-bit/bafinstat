@@ -42,7 +42,7 @@ function PlotWait({ height, failed, again }: PartWait & { height: number }) {
 function ChartWait({ title, subtitle, action, id, className, height, legend, failed, again }: WaitProps) {
   return (
     <div className={cx('min-w-0 h-full', className)} aria-busy={!failed}>
-      <Card id={id} title={title} subtitle={subtitle} action={action} className="h-full" still>
+      <Card id={id} title={title} subtitle={subtitle} action={action} className="h-full">
         {legend && <div className="mb-3 h-5" aria-hidden />}
         <PlotWait height={height} failed={failed} again={again} />
       </Card>

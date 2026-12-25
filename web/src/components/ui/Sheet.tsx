@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { animate, motion, useMotionValue, useTransform, type AnimationPlaybackControls } from 'framer-motion'
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
+import { EASE, FAST, SPRING, SPRING_OUT } from '../../lib/motion'
 
 /**
  * The one overlay. On phones it is a sheet that slides from an edge and can be grabbed at any moment: the
@@ -11,8 +12,7 @@ import { cx } from '../../lib/format'
  * it becomes a centred dialog that materialises with a critically damped spring. The scrim's opacity is
  * derived from the sheet position every frame, so the two never drift apart.
  *
- * Springs follow Apple's drawer defaults: response 0.3 s, damping 0.8 (bounce 0.2); momentum releases may
- * bounce a touch more. Reduced motion: a 120 ms crossfade, drag still tracks 1:1 but release resolves instantly.
+ * It moves with the site's one spring (lib/motion). Reduced motion: a short crossfade, drag still tracks 1:1 but release resolves instantly.
  */
 export interface SheetProps {
   open: boolean
@@ -37,8 +37,6 @@ export interface SheetProps {
 }
 
 const rubber = (d: number) => (0.55 * d * 120) / (d + 120)
-const OPEN_SPRING = { type: 'spring', visualDuration: 0.3, bounce: 0.2 } as const
-const SETTLE_SPRING = { type: 'spring', visualDuration: 0.32, bounce: 0 } as const
 
 // Sheets can lie over one another (the menu over a summary): the page's own scrolling comes back when the last one is gone,
 // whichever closes first, and Esc and Tab belong to the one on top (2026-12-22: each sheet used to put back what it had
@@ -79,9 +77,9 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
     if (closing.current) return
     closing.current = true
     stop()
-    if (centered) { anim.current = animate(alpha, 0, { duration: reduced ? 0.12 : 0.18, ease: 'easeOut', onComplete: finishClose }); if (!reduced) animate(scale, 0.97, { duration: 0.18, ease: 'easeOut' }); return }
-    if (reduced) { anim.current = animate(alpha, 0, { duration: 0.12, onComplete: finishClose }); return }
-    anim.current = animate(pos, measure(), { ...OPEN_SPRING, visualDuration: 0.25, bounce: 0, velocity, restDelta: 1, restSpeed: 20, onComplete: finishClose })
+    if (centered) { anim.current = animate(alpha, 0, { duration: FAST, ease: EASE, onComplete: finishClose }); if (!reduced) animate(scale, 0.97, { duration: FAST, ease: EASE }); return }
+    if (reduced) { anim.current = animate(alpha, 0, { duration: FAST, onComplete: finishClose }); return }
+    anim.current = animate(pos, measure(), { ...SPRING_OUT, velocity, restDelta: 1, restSpeed: 20, onComplete: finishClose })
   }, [alpha, centered, finishClose, pos, reduced, scale])
 
   // open → mount and spring in; close → spring out then unmount
@@ -91,8 +89,8 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
       // nothing brought it back)
       if (closing.current) {
         stop()
-        if (centered || reduced) { anim.current = animate(alpha, 1, { duration: 0.12 }); animate(scale, 1, reduced ? { duration: 0 } : SETTLE_SPRING) }
-        else anim.current = animate(pos, 0, SETTLE_SPRING)
+        if (centered || reduced) { anim.current = animate(alpha, 1, { duration: FAST }); animate(scale, 1, reduced ? { duration: 0 } : SPRING_OUT) }
+        else anim.current = animate(pos, 0, SPRING_OUT)
       }
       closing.current = false; setMounted(true)
     }
@@ -103,10 +101,10 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
     if (!mounted || !open) return
     stop()
     alpha.set(1); scale.set(1)
-    if (centered) { pos.set(0); if (!reduced) { alpha.set(0); scale.set(0.96); animate(alpha, 1, { duration: 0.16 }); anim.current = animate(scale, 1, SETTLE_SPRING) } return }
-    if (reduced) { pos.set(0); alpha.set(0); anim.current = animate(alpha, 1, { duration: 0.12 }); return }
+    if (centered) { pos.set(0); if (!reduced) { alpha.set(0); scale.set(0.96); animate(alpha, 1, { duration: FAST }); anim.current = animate(scale, 1, SPRING_OUT) } return }
+    if (reduced) { pos.set(0); alpha.set(0); anim.current = animate(alpha, 1, { duration: FAST }); return }
     pos.set(measure())
-    anim.current = animate(pos, 0, OPEN_SPRING)
+    anim.current = animate(pos, 0, SPRING)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, centered])
 
@@ -185,8 +183,8 @@ export function Sheet({ open, onClose, ariaLabel, side = 'bottom', desktopFrom =
     const cur = pos.get()
     if (reduced) { if (cur > 0.4 * sizeRef.current && mayClose()) { finishClose(); onClose() } else pos.set(0); return }
     const projected = cur + v * 0.12
-    if ((projected > 0.4 * sizeRef.current || v > 800) && mayClose()) { closing.current = true; anim.current = animate(pos, sizeRef.current, { type: 'spring', visualDuration: 0.25, bounce: 0, velocity: v, restDelta: 1, restSpeed: 20, onComplete: () => { finishClose(); onClose() } }) }
-    else anim.current = animate(pos, 0, { type: 'spring', visualDuration: 0.3, bounce: Math.abs(v) > 600 ? 0.25 : 0.1, velocity: v })
+    if ((projected > 0.4 * sizeRef.current || v > 800) && mayClose()) { closing.current = true; anim.current = animate(pos, sizeRef.current, { ...SPRING_OUT, velocity: v, restDelta: 1, restSpeed: 20, onComplete: () => { finishClose(); onClose() } }) }
+    else anim.current = animate(pos, 0, { ...SPRING, velocity: v })
   }
   const handleProps = centered ? {} : {
     onPointerDown: (e: ReactPointerEvent) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); beginDrag(coord(e)) },

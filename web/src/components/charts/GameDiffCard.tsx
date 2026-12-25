@@ -56,7 +56,7 @@ export function GameDiffCard({ games, onPick, onMonth, title = '逐場得失分�
               const h = c.d === 0 ? 3 : Math.max(6, (Math.abs(c.d) / max) * H)
               const Tag = c.onClick ? 'button' : 'div', figure = 'figure font-bold text-[17px] leading-[24px] whitespace-nowrap', small = 'figure-body text-[14px] leading-5 whitespace-nowrap'
               return (
-                <Tag key={i} role={c.onClick ? undefined : 'img'} {...(c.onClick ? { type: 'button' as const, onClick: c.onClick } : {})} title={c.title} aria-label={c.aria}
+                <Tag key={i} role={c.onClick ? undefined : 'img'} {...(c.onClick ? { type: 'button' as const, onClick: c.onClick } : {})} data-say={c.title} aria-label={c.aria}
                   className={cx('relative flex flex-col items-center bg-transparent rounded-lg py-1 text-ink', 'flex-1 min-w-[3rem]', c.onClick && 'cursor-pointer hover:bg-surface-2',
                     c.divider && i > 0 && 'before:absolute before:-left-[4px] before:top-1 before:bottom-1 before:border-l before:border-dashed before:border-[var(--axis)]')}>
                   <span className="flex flex-col justify-end items-center w-full" style={{ height: up }}>

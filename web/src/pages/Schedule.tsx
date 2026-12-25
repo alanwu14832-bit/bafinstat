@@ -44,7 +44,7 @@ function GameForm({ initial, onSave, onCancel, onDelete }: { initial: Game | nul
     await run('save', () => onSave({ ...g, opponent: g.opponent.trim(), tournament: g.tournament.trim() || '未分類', venue: g.venue?.trim() || undefined, note: g.note?.trim() || undefined, time: g.time || undefined }, initial ? undefined : sent.current))
   }
   return (
-    <Card still title={initial ? '編輯賽程' : '新增賽程'} subtitle="比賽當天在「紀錄比賽」選這場就能直接開始記，不用重填">
+    <Card title={initial ? '編輯賽程' : '新增賽程'} subtitle="比賽當天在「紀錄比賽」選這場就能直接開始記，不用重填">
       <datalist id="sch-tournaments">{opts.tournamentNames.map((t) => <option key={t} value={t} />)}</datalist>
       <datalist id="sch-opponents">{opts.opponents.map((t) => <option key={t} value={t} />)}</datalist>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

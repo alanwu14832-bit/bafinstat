@@ -5,6 +5,7 @@ import type { Column } from './DataTable'
 import { EmptyState } from './EmptyState'
 import { Select } from './Select'
 import { cx } from '../../lib/format'
+import { SPRING } from '../../lib/motion'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 
 export interface StatCardsProps<Row> {
@@ -125,7 +126,7 @@ export function StatCards<Row extends object>({ columns, rows, rowKey, defaultSo
             const cls = cx('w-full text-left flex flex-col gap-2 rounded-[16px] px-3.5 py-3 shadow-[var(--shadow-sm)]', on ? 'bg-[color-mix(in_srgb,var(--accent)_14%,var(--surface))]' : 'bg-surface')
             return (
               // a new order: each card travels to its new place, so the eye can follow who went up and who went down
-              <motion.li key={k} layout={moves ? 'position' : false} transition={{ type: 'spring', visualDuration: 0.38, bounce: 0.1 }}>
+              <motion.li key={k} layout={moves ? 'position' : false} transition={SPRING}>
                 {onRowClick
                   ? <button type="button" data-row-key={k} data-highlight={on ? '' : undefined} onClick={() => onRowClick(r)} className={cx(cls, 'cursor-pointer active:bg-surface-3')}>{inner}</button>
                   : <div data-highlight={on ? '' : undefined} className={cls}>{inner}</div>}

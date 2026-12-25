@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { EASE_CSS, SLOW } from '../lib/motion'
 
 /** a touch that starts this close to the left edge opens the menu (AppShell), not this */
 const EDGE = 28
@@ -27,7 +28,7 @@ export function useSwipeStep(ref: RefObject<HTMLElement | null>, onStep: (dir: 1
     const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     let start: { x: number; y: number } | null = null, claimed = false, dx = 0
     const reset = (animate: boolean) => {
-      if (animate && !reduced()) { el.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)'; window.setTimeout(() => { el.style.transition = '' }, 200) }
+      if (animate && !reduced()) { el.style.transition = 'transform var(--dur-base) var(--ease-out)'; window.setTimeout(() => { el.style.transition = '' }, 220) }
       el.style.transform = ''
     }
     const ts = (e: TouchEvent) => {
@@ -55,7 +56,7 @@ export function useSwipeStep(ref: RefObject<HTMLElement | null>, onStep: (dir: 1
       const dir: 1 | -1 = dx < 0 ? 1 : -1
       reset(false)
       step.current(dir)
-      if (!reduced()) el.animate?.([{ transform: `translateX(${dir * 36}px)`, opacity: 0.55 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+      if (!reduced()) el.animate?.([{ transform: `translateX(${dir * 36}px)`, opacity: 0.55 }, { transform: 'translateX(0)', opacity: 1 }], { duration: SLOW * 1000, easing: EASE_CSS })
     }
     const tc = () => { start = null; reset(true) }
     el.addEventListener('touchstart', ts, { passive: true }); el.addEventListener('touchmove', tm, { passive: true })

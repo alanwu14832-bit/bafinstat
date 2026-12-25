@@ -6,6 +6,7 @@ import { useDepthScroll } from '../../hooks/useDepthScroll'
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { DEFAULT_LIT, type PhotoWho, type PlayerPhoto } from '../../data/playerPhotos'
 import { cx } from '../../lib/format'
+import { EASE_CSS, OPEN, SLOW } from '../../lib/motion'
 
 /** The four ways a player stands in his opening: his cut-out in front of the background, him lit in the background he is in, the
  *  background as it was placed (nobody found in it), or, without a photo, his number. */
@@ -56,12 +57,12 @@ export function PlayerStage({ photo, number, playKey, words, wide: asked, still,
     void Promise.race([Promise.all([loaded(bg && photoSrc(bg, pixels(DRAWN))), loaded(fg)]), new Promise((done) => setTimeout(done, 1500))]).then(() => {
       if (!live) return
       show()
-      const settle = 'cubic-bezier(.2,.75,.2,1)'
-      far.current?.animate([{ transform: 'scale(1.08)', opacity: 0, filter: 'blur(8px)' }, { transform: 'none', opacity: 1, filter: 'none' }], { duration: 1200, easing: settle, fill: 'backwards' })
+      const go = (delay: number, length = OPEN) => ({ duration: length * 1000, delay, easing: EASE_CSS, fill: 'backwards' as const })
+      far.current?.animate([{ transform: 'scale(1.05)', opacity: 0, filter: 'blur(8px)' }, { transform: 'none', opacity: 1, filter: 'none' }], go(0))
       // the light comes up on him (the second picture of a Portrait is the lit one)
-      if (!fg) far.current?.querySelector('[data-portrait="photo"] > div > img')?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay: 350, easing: 'ease-out', fill: 'backwards' })
-      near.current?.animate([{ transform: 'translateY(60px) scale(0.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 900, delay: 300, easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'backwards' })
-      text?.animate([{ transform: 'translateX(-20px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 600, delay: 550, easing: 'ease-out', fill: 'backwards' })
+      if (!fg) far.current?.querySelector('[data-portrait="photo"] > div > img')?.animate?.([{ opacity: 0 }, { opacity: 1 }], go(150))
+      near.current?.animate([{ transform: 'translateY(40px) scale(0.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], go(120))
+      text?.animate([{ transform: 'translateX(-20px)', opacity: 0 }, { transform: 'none', opacity: 1 }], go(240, SLOW))
     })
     return () => { live = false; show() }
   }, [playKey, bg, fg, still, reduced, words])

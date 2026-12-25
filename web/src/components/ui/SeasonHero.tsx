@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { cx } from '../../lib/format'
 import { f3, signed } from '../../lib/fmt'
 import { RollingNumber } from '../motion/RollingNumber'
-import { Reveal } from '../motion/Reveal'
 import { HERO_STAGE_DRAWN, HERO_TITLE_DRAWN, HeroPlanes } from './HeroArt'
 import { HERO, heroArrived } from '../../config/hero'
 import { useDepthScroll } from '../../hooks/useDepthScroll'
@@ -22,14 +21,11 @@ function HeroPhoto({ onError }: { onError: () => void }) {
       {HERO.mobile && <source media="(max-width: 639px)" srcSet={HERO.mobile} />}
       <img src={HERO.photo} alt="" decoding="async" draggable={false} onLoad={() => setLoaded(true)} onError={onError}
         ref={(img) => { if (img?.complete && img.naturalWidth > 0) setLoaded(true) }}
-        className={cx('absolute left-0 -top-[4%] w-full h-[108%] max-w-none object-cover transition-opacity duration-700 motion-reduce:transition-none', loaded ? 'opacity-100' : 'opacity-0')}
+        className={cx('absolute left-0 -top-[4%] w-full h-[108%] max-w-none object-cover transition-opacity duration-[var(--dur-open)] motion-reduce:transition-none', loaded ? 'opacity-100' : 'opacity-0')}
         style={{ objectPosition: HERO.focus, translate: '0 calc(var(--hp, 0) * 4%)', scale: 'calc(1 + var(--hp, 0) * 0.04)' }} />
     </picture>
   )
 }
-
-/** the opening has been on the screen without its numbers: its words do not fade in a second time when they come */
-let opened = false
 
 /** The opening's picture with the team's name (the page's h1) and what is under it, running out into the board's dark ground.
  *  The words sit on the wash below the faces. */
@@ -37,7 +33,6 @@ function HeroStage({ title, line, children }: { title: string; line?: ReactNode;
   const stage = useRef<HTMLDivElement>(null)
   useDepthScroll(stage)
   const [photo, setPhoto] = useState(!!HERO.photo)
-  const [still] = useState(() => opened)
   const words = (
     <>
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
@@ -54,7 +49,7 @@ function HeroStage({ title, line, children }: { title: string; line?: ReactNode;
         ? 'bg-[linear-gradient(180deg,transparent_28%,color-mix(in_srgb,var(--board)_62%,transparent)_60%,var(--board)_96%)] @2xl/lead:bg-[linear-gradient(180deg,transparent_34%,color-mix(in_srgb,var(--board)_55%,transparent)_66%,var(--board)_100%),linear-gradient(90deg,color-mix(in_srgb,var(--board)_62%,transparent),transparent_58%)]'
         : 'bg-[linear-gradient(180deg,transparent_82%,var(--board)_100%)]')} />
       <div className="lead-in pt-6 pb-2 @2xl/lead:pb-2.5">
-        {still ? words : <Reveal y={10}>{words}</Reveal>}
+        {words}
       </div>
     </div>
   )
@@ -73,7 +68,6 @@ const RECORD = 'text-[88px] @5xl/lead:text-[136px]'
 /** The opening before the first data (2026-12-22): the team's picture and name need none, so a first visit starts with
  *  them; the record's and the board's places are kept, so nothing moves when the numbers come. */
 export function SeasonHeroWaiting({ title }: { title: string }) {
-  useEffect(() => { opened = true }, [])
   const bar = 'block rounded-[6px] bg-[var(--board-line)] animate-pulse motion-reduce:animate-none'
   return (
     <section data-board aria-label="球季概況" aria-busy="true" className="lead @container/lead">
@@ -93,7 +87,7 @@ export function SeasonHeroWaiting({ title }: { title: string }) {
  * the team's name and its record, the page's one largest figure, and right under it on the same dark ground the season as one line
  * score (SeasonBoard). The planes part slightly as the page scrolls.
  */
-export function SeasonHero({ summary, summaries, next, title }: { summary: TeamSummary; summaries: GameSummary[]; next?: Game; title: string }) {
+export function SeasonHero({ summary, summaries, next, title, board }: { summary: TeamSummary; summaries: GameSummary[]; next?: Game; title: string; board?: Pick<Parameters<typeof SeasonBoard>[0], 'starsOf' | 'metOf'> }) {
   // the numbers beside the record count the same games: a game being recorded is in none of them (戰績先不算)
   const done = useMemo(() => (summary.live ? teamSummary(finishedSummaries(summaries)) : summary), [summary, summaries])
   const playing = summaries.some((s) => s.result === 'live' && !isSuspendedGame(s.game.id))
@@ -122,7 +116,7 @@ export function SeasonHero({ summary, summaries, next, title }: { summary: TeamS
           </dl>
         </div>
       </HeroStage>
-      <SeasonBoard summaries={summaries} next={next} />
+      <SeasonBoard summaries={summaries} next={next} hang {...board} />
     </section>
   )
 }

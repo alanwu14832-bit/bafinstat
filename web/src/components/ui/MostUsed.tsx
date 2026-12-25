@@ -20,13 +20,13 @@ const NOTE_AT_TITLE = '[&>header]:flex-row [&>header]:flex-wrap [&>header]:items
  * player. The full table is on 打擊. Where fewer than eleven have batted, everyone is here and nobody 「最多」. Beside a taller card the
  * rows share its height, so the team's dashed line is one line down the whole table (`data-line`), not a piece in every row.
  */
-export function TopBattersCard({ batters, team, onOpen, id, className }: { batters: BattingLine[]; team: BattingLine; onOpen: (name: string) => void; id?: string; className?: string }) {
+export function TopBattersCard({ batters, team, onOpen, id, className, action }: { batters: BattingLine[]; team: BattingLine; onOpen: (name: string) => void; id?: string; className?: string; action?: ReactNode }) {
   const all = batters.filter((b) => b.pa > 0).sort((a, b) => b.pa - a.pa || (b.ops ?? 0) - (a.ops ?? 0)), rows = all.slice(0, 10)
   if (!rows.length) return null
   const most = Math.max(team.ops ?? 0, ...rows.map((r) => r.ops ?? 0)) * 1.04 || 1
   const title = all.length > rows.length ? '打席最多的十個人' : '打者', wider = nameShare(rows.map((r) => r.name)), bar = 35 - wider
   return (
-    <Card id={id} title={title} className={className} bodyClassName="@container/table">
+    <Card id={id} title={title} className={className} bodyClassName="@container/table" action={action}>
       <div className="relative h-full">
       <FigureTable<BattingLine> className={cx(TOUCH_ROWS, 'h-full')} label={title} rows={rows} rowKey={(r) => r.name} onRow={(r) => onOpen(r.name)}
         rowLabel={(r) => `${r.name}：${r.pa} 打席，打擊率 ${f3(r.avg)}，OPS ${f3(r.ops)}`}
@@ -41,7 +41,7 @@ export function TopBattersCard({ batters, team, onOpen, id, className }: { batte
       {/* (as wide as the bar column is, less the space before the bars: with 打擊率 out the other columns' 87 share the table) */}
       {team.ops !== null && (
         <span aria-hidden data-line="team" className="absolute right-0 top-7 bottom-0 pointer-events-none w-[calc(var(--bar-narrow)-14px)] @lg/table:w-[calc(var(--bar)-20px)]" style={{ '--bar': `${bar}%`, '--bar-narrow': `${((bar / 87) * 100).toFixed(3)}%` } as CSSProperties}>
-          <span className="absolute inset-y-0 border-l-2 border-dashed border-ink" style={{ left: `${((team.ops / most) * 100).toFixed(2)}%` }} />
+          <span className="absolute inset-y-0 border-l-2 border-dashed border-ink transition-[left] duration-[var(--dur-open)] ease-out motion-reduce:transition-none" style={{ left: `${((team.ops / most) * 100).toFixed(2)}%` }} />
         </span>
       )}
       </div>

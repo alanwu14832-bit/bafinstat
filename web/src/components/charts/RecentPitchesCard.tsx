@@ -31,7 +31,7 @@ export function RecentPitchesCard({ games, rows, dailyMax, onGame, onPick, id, c
           ...games.map((g) => ({
             key: g.id, align: 'left' as const,
             head: (
-              <button type="button" onClick={() => onGame(g.id)} title={g.opponent} className="tap-44 block w-full pr-1 bg-transparent text-left font-medium cursor-pointer hover:underline underline-offset-2">
+              <button type="button" onClick={() => onGame(g.id)} className="tap-44 block w-full pr-1 bg-transparent text-left font-medium cursor-pointer hover:underline underline-offset-2">
                 <span className="line-clamp-2 whitespace-normal text-balance [overflow-wrap:anywhere] leading-[1.25]">{g.opponent}</span>
                 <span className="figure block font-semibold leading-[1.35]">{shortDate(g.date)}</span>
               </button>

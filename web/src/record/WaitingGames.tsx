@@ -19,7 +19,7 @@ export function WaitingGames({ onOpen, onAgain }: { onOpen: ((w: WaitingGame) =>
         : w.error ? `沒有存成功：${w.error}`
           : '存在這台裝置：回到有網路的地方再打開網站，就會自動上傳'
   return (
-    <Card title={games.length ? '還沒上傳的比賽' : '已上傳'} still flush>
+    <Card title={games.length ? '還沒上傳的比賽' : '已上傳'} flush>
       <ul className="divide-y divide-[var(--border)]">
         {games.map((w) => {
           const sc = score(w.state)

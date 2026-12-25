@@ -4,9 +4,10 @@
  * them does: a game being recorded keeps its column with the score so far and is in no sum.
  */
 import { isIntra } from './intrasquad'
+import { playedGames } from './filters'
 import { scheduledGames } from './schedule'
-import { finishedSummaries, type GameSummary } from './stats'
-import type { Filters, Game } from './types'
+import { finishedSummaries, resultText, summarizeGame, type GameSummary } from './stats'
+import type { Dataset, Filters, Game } from './types'
 
 /** What a group of games adds up to. */
 export interface Tally { games: number; w: number; l: number; t: number; us: number; opp: number }
@@ -37,6 +38,13 @@ export function nextGame(games: Game[], f: Filters, today: string): Game | undef
   const one = (picked: string[], v: string) => !picked.length || picked.includes(v)
   return scheduledGames(games).find((g) => g.date >= today && !isIntra(g) && one(f.tournament, g.tournament) && one(f.opponent, g.opponent)
     && (!f.from || g.date >= f.from) && (!f.to || g.date <= f.to) && (f.homeAway === 'all' || g.homeAway === f.homeAway))
+}
+
+/** How the last game against the team of a coming one ended: 「上次 3:9 敗」. */
+export function lastMeeting(ds: Dataset, next: Game): string {
+  const before = playedGames(ds).filter((g) => !isIntra(g) && g.opponent.trim() === next.opponent.trim() && g.date <= next.date)
+  const last = finishedSummaries(before.map((g) => summarizeGame(ds, g))).pop()
+  return last ? `上次 ${last.runsUs}:${last.runsOpp} ${resultText(last.result)}` : '還沒交手過'
 }
 
 export interface InningTotal { inning: number; us: number; opp: number; /** games that got that far */ games: number }

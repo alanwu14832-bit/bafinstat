@@ -69,7 +69,7 @@ export function PlayerLead({ name, number, sub, data, photo, wide, still, picker
             </>
           )}
         </div>
-        <div className="mt-auto pt-10 w-full flex flex-col gap-3 @2xl/lead:gap-6">
+        <div className="mt-auto pt-10 w-full flex flex-col gap-3 @2xl/lead:gap-6" style={travels('player-figures')}>
           <LeadFigures data={data} figureClass="text-[88px] @5xl/lead:text-[136px]" factClass="text-[28px] @5xl/lead:text-[40px]" />
         </div>
       </div>

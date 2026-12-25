@@ -12,6 +12,7 @@ import { RosterSortToggle } from '../components/ui/RosterSortToggle'
 import { BOARD, CountLights } from '../components/ui/Scoreboard'
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
 import { cx } from '../lib/format'
+import { SPRING } from '../lib/motion'
 import { OUT_AT_LABEL, POSITIONS, posNum, type OutAt } from '../data/types'
 import { FIELD_POSITIONS, UNKNOWN_FIELDER } from '../data/errors'
 import { TEAM } from '../config/team'
@@ -24,7 +25,7 @@ function Num({ value, className }: { value: number | string; className?: string 
   return (
     <span className={cx('relative inline-grid overflow-hidden', className)}>
       <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span key={value} initial={{ y: '-60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '60%', opacity: 0 }} transition={{ type: 'spring', visualDuration: 0.32, bounce: 0.1 }}>{value}</motion.span>
+        <motion.span key={value} initial={{ y: '-60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '60%', opacity: 0 }} transition={SPRING}>{value}</motion.span>
       </AnimatePresence>
     </span>
   )

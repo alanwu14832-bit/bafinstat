@@ -40,7 +40,7 @@ export function PitcherTable({ rows, team, minOuts, minIP, inningsPerGame, seaso
             <span className="flex items-center gap-[7px]">
               {r.outs > 0 && <span aria-hidden data-bar className="flex gap-0.5 h-4 md:h-[18px] min-w-1" style={{ width: `calc((100% - 50px) * ${(r.outs / max).toFixed(4)})` }}>
                 {/* (a phone's bars are too short to be cut) */}
-                {(wide && r.seasons?.length ? r.seasons : [{ label: '', outs: 1, ip: '' }]).map((s) => <span key={s.label} title={s.label ? `${s.label}：${s.ip} 局` : undefined} className="block h-full min-w-px bg-[var(--ours)]" style={{ flex: `${s.outs} 1 0` }} />)}
+                {(wide && r.seasons?.length ? r.seasons : [{ label: '', outs: 1, ip: '' }]).map((s) => <span key={s.label} data-say={s.label ? `${s.label}：${s.ip} 局` : undefined} className="block h-full min-w-px bg-[var(--ours)]" style={{ flex: `${s.outs} 1 0` }} />)}
               </span>}
               <Fig className="relative -top-0.5">{r.ip}</Fig>
             </span>

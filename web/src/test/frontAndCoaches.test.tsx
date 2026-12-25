@@ -9,7 +9,6 @@ import { MemoryRouter } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { PeopleTiles } from '../components/ui/PeopleTiles'
 import { SeasonHero } from '../components/ui/SeasonHero'
-import { Reveal } from '../components/motion/Reveal'
 import { GamesPage } from '../pages/Games'
 import { PregamePage } from '../pages/Pregame'
 import { defaultPregameGame, pregameReport, todayGame } from '../data/pregame'
@@ -168,9 +167,4 @@ describe('賽前近況', () => {
     expect(pregameReport(base, NEXT, 5, regs).rest.resting.concat(pregameReport(base, NEXT, 5, regs).rest.available).map((s) => s.name)).toEqual(['甲'])
     expect(pregameReport(base, { ...NEXT, tournament: '別的杯' }, 5, regs).rest.idle).toEqual(['乙', '丁', '丙'])
   })
-})
-
-it('what waits to be scrolled to carries `reveal`, which index.css shows on paper', () => {
-  render(<Reveal className="p-1">字</Reveal>)
-  expect(screen.getByText('字')).toHaveClass('reveal', 'p-1')
 })

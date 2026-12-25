@@ -6,10 +6,10 @@ import { AuthDialog } from '../ui/AuthDialog'
 import { useDataStore } from '../../store/data'
 import { signOut } from '../../data/supabase'
 import { cx } from '../../lib/format'
+import { EASE, FAST } from '../../lib/motion'
 import { ROLE_LABEL } from '../../hooks/useAccess'
 import { TEAM } from '../../config/team'
 
-const EASE = [0.22, 1, 0.36, 1] as const
 
 /** Account block at the bottom of the sidebar: sign in, or who is signed in + sign out. Hidden in local mode. */
 export function SidebarAccount({ collapsed, reduced }: { collapsed: boolean; reduced: boolean }) {
@@ -29,7 +29,7 @@ export function SidebarAccount({ collapsed, reduced }: { collapsed: boolean; red
         <button type="button" onClick={() => { if (!cloud.user || pending) setOpen(true) }} title={cloud.user ? label : '登入'} aria-label={cloud.user ? `已登入 ${label}` : '登入'}
           className={cx('flex items-center h-10 flex-1 min-w-0 rounded-[var(--radius-sm)] pl-[13px] pr-2 overflow-hidden whitespace-nowrap text-left', (!cloud.user || pending) && 'hover:bg-surface-2 cursor-pointer', 'transition-colors motion-reduce:transition-none')}>
           <span className={cx('size-[18px] shrink-0 inline-flex items-center justify-center', cloud.user ? 'text-ink' : 'text-ink-2')}>{cloud.user ? <UserRound className="size-[18px]" strokeWidth={1.8} /> : <LogIn className="size-[18px]" strokeWidth={1.8} />}</span>
-          <motion.span className="ml-3 min-w-0" initial={false} animate={{ opacity: collapsed ? 0 : 1 }} transition={reduced ? { duration: 0 } : { duration: 0.16, ease: EASE }} aria-hidden={collapsed}>
+          <motion.span className="ml-3 min-w-0" initial={false} animate={{ opacity: collapsed ? 0 : 1 }} transition={reduced ? { duration: 0 } : { duration: FAST, ease: EASE }} aria-hidden={collapsed}>
             <span className="block text-[12.5px] font-medium text-ink truncate">{label}</span>
             <span className="block text-[11px] text-muted truncate">{sub}</span>
           </motion.span>

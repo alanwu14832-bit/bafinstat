@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ArrowUpRight } from 'lucide-react'
 import { cx } from '../../lib/format'
-import { Reveal } from '../motion/Reveal'
 import { HeroGlow } from './HeroGlow'
 import { PlateBadge } from './Scoreboard'
 import { useInfoNote } from './InfoNote'
@@ -76,7 +75,7 @@ export function LeaderStrip({ leaders, numbers, caption, id, rule, whole }: { le
       </div>
       {/* phones swipe through the leaders (like the homepage 看點); wider screens show them side by side */}
       <ul className={cx('relative flex overflow-x-auto snap-x snap-mandatory scroll-px-[calc(var(--card-x)-12px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-[calc(var(--card-x)-12px)] pt-2 pb-[calc(var(--card-y)-12px)] md:grid md:overflow-visible', leaders.length >= 5 ? 'md:grid-cols-5' : leaders.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
-        {leaders.map((l, i) => {
+        {leaders.map((l) => {
           const first = l.names[0]
           // nobody qualifies yet: the rate says so instead of crowning a tiny sample
           if (!first) return (
@@ -90,7 +89,6 @@ export function LeaderStrip({ leaders, numbers, caption, id, rule, whole }: { le
           )
           return (
             <li key={l.label} className="min-w-0 shrink-0 w-[44%] snap-start md:w-auto">
-              <Reveal delay={0.04 * i} y={6} className="h-full">
                 <Link to={l.to} className="lift group h-full flex flex-col gap-1.5 rounded-[var(--radius-sm)] px-3 py-3 hover:bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)]">
                   <span className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-medium text-ink-2">{l.label}</span>
@@ -104,7 +102,6 @@ export function LeaderStrip({ leaders, numbers, caption, id, rule, whole }: { le
                   </span>
                   {l.note && <span className={cx('text-[13px] text-ink-2', whole ? 'text-pretty' : 'truncate')}>{l.note}</span>}
                 </Link>
-              </Reveal>
             </li>
           )
         })}

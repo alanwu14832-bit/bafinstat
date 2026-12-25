@@ -3,7 +3,7 @@
  * who has batted and pitched the most, the running difference. What each says, what a click does, and what is there with little data.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { InningTotalsCard } from '../components/charts/InningTotalsCard'
@@ -14,6 +14,7 @@ import { gamesThatFit, SeasonBoard } from '../components/ui/SeasonBoard'
 import { TEAM } from '../config/team'
 import { setLiveGameIds, setSuspendedGameIds } from '../data/liveGames'
 import type { PersonFact } from '../data/people'
+import { lastMeeting } from '../data/seasonBoard'
 import { battingLines, pitchingLines, summarizeGame, teamBatting } from '../data/stats'
 import type { Role } from '../data/supabase'
 import { DEFAULT_FILTERS, DEFAULT_PARAMS, EMPTY_DATASET, type BattingPA, type Dataset, type Game, type PitchingPA } from '../data/types'
@@ -93,6 +94,46 @@ describe('整季計分牌', () => {
     expect(screen.getByText('總分 4 比 3，每場 2.0 比 1.5')).toBeInTheDocument()
     cleanup(); setSuspendedGameIds([gid(3)]); show(ds)
     expect(within(board()).getAllByRole('link').at(-1)).toHaveAccessibleName('10/3（六）對對手3，保留中，目前 3 比 0')
+  })
+  it('the game under the mouse opens to its innings and who decided it, the last one gives its room back; no white label of the browser', () => {
+    // (jsdom lays nothing out: a desktop's opening, three columns of 84 px)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.tagName === 'OL' ? 268 : 1192 })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }); vi.setSystemTime(new Date(2026, 9, 20, 10, 0))
+    try {
+      const ds = season([3, 1], [1, 2])
+      render(<MemoryRouter><section className="lead"><SeasonBoard summaries={of(ds)} next={NEXT} starsOf={() => [{ label: '勝投', name: '投手1' }]} metOf={(g) => lastMeeting(ds, g)} /></section></MemoryRouter>)
+      const over = (i: number, pointerType = 'mouse') => { const e = new MouseEvent('pointerover', { bubbles: true }); Object.defineProperty(e, 'pointerType', { value: pointerType }); fireEvent(within(board()).getAllByRole('listitem')[i], e); act(() => { vi.advanceTimersByTime(200) }) }
+      const opened = () => within(board()).getAllByRole('listitem').map((li) => li.hasAttribute('data-open'))
+      expect(opened()).toEqual([false, false, false])
+      over(0, 'touch'); expect(opened()).toEqual([false, false, false])
+      over(0); expect(opened()).toEqual([true, false, false])
+      const drawer = within(board()).getAllByRole('listitem')[0].textContent!
+      expect(drawer).toContain('週四・系際盃'); expect(drawer).toContain('勝投 投手1')
+      over(2); expect(opened()).toEqual([false, false, true])
+      expect(within(board()).getAllByRole('listitem')[2].textContent).toContain('10 天後還沒交手過・新生球場')
+      fireEvent.pointerLeave(board()); act(() => { vi.advanceTimersByTime(400) })
+      // (jsdom's pointerleave has no pointerType: the keyboard's way out)
+      act(() => within(board()).getAllByRole('link')[1].focus()); act(() => { vi.advanceTimersByTime(50) }); expect(opened()).toEqual([false, true, false])
+      act(() => (document.activeElement as HTMLElement).blur()); act(() => { vi.advanceTimersByTime(200) }); expect(opened()).toEqual([false, false, false])
+      expect(board().querySelector('[title]')).toBeNull()
+    } finally { vi.restoreAllMocks() }
+  })
+  it('the first time the plates are hung one after the other and the total adds up; what is read out is the whole season', () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 20, 10, 0))
+    const ds = season([3, 1], [1, 2], [2, 2]), ui = <MemoryRouter><SeasonBoard summaries={of(ds)} hang /></MemoryRouter>
+    const total = () => screen.getByText('總分').parentElement!.querySelector('.plate')!.textContent
+    const { unmount } = render(ui)
+    expect(board().querySelectorAll('.hung')).toHaveLength(3)
+    expect(total()).toBe('0'); expect(screen.getByText('總分 6 比 5，每場 2.0 比 1.7')).toBeInTheDocument()
+    act(() => { vi.advanceTimersByTime(150) }); expect(total()).toBe('3')
+    act(() => { vi.advanceTimersByTime(1000) }); expect(total()).toBe('6'); expect(board().querySelectorAll('.hung')).toHaveLength(0)
+    // back on the page they hang there already
+    unmount(); render(ui); expect(total()).toBe('6'); expect(board().querySelectorAll('.hung')).toHaveLength(0)
+  })
+  it('the last meeting with the next opponent: the newest finished game against them, and 還沒交手過 without one', () => {
+    const ds = season([3, 1], [1, 2]), again = { ...NEXT, opponent: '對手2' }
+    expect(lastMeeting(ds, again)).toBe('上次 1:2 敗')
+    expect(lastMeeting(ds, NEXT)).toBe('還沒交手過')
   })
   it('seven games have a column of their own; fewer where a column would be narrower than its date', () => {
     // [the opening's width, what the words have of it, a next game?]

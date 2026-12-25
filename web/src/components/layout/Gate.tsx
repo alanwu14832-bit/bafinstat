@@ -5,7 +5,6 @@ import { ARCHIVE } from '../../config/archive'
 import { LEVEL_LABEL, ROLE_LABEL, canCoach, useAccess, type Level } from '../../hooks/useAccess'
 import { AuthDialog } from '../ui/AuthDialog'
 import { HeroGlow } from '../ui/HeroGlow'
-import { Reveal } from '../motion/Reveal'
 import { PageLoading } from './PageData'
 
 /** A page for `level` and up: anyone below sees why, and (signed out) a way to sign in. */
@@ -39,7 +38,7 @@ export function GateNotice({ level, title, extra, head: headText, text: bodyText
   return (
     <section aria-label={title ?? head} className="relative overflow-hidden rounded-[var(--radius)] bg-surface shadow-[var(--shadow-card)] p-6 md:p-9">
       <HeroGlow size="sm" />
-      <Reveal className="relative flex flex-col gap-4 max-w-xl">
+      <div className="relative flex flex-col gap-4 max-w-xl">
         <span className="inline-flex items-center justify-center size-11 rounded-full bg-accent-soft text-accent-text"><Lock className="size-5" /></span>
         <div>
           {title && <div className="text-[12px] text-muted tracking-[0.08em]">{title}</div>}
@@ -54,7 +53,7 @@ export function GateNotice({ level, title, extra, head: headText, text: bodyText
           <Link to="/live" className="press inline-flex items-center h-10 px-5 rounded-full bg-surface-2 text-ink text-[14px] font-medium hover:bg-surface-3 transition-colors">即時比分</Link>
           {!ARCHIVE && extra}
         </div>
-      </Reveal>
+      </div>
       <AuthDialog open={open} onClose={() => setOpen(false)} title="登入" />
     </section>
   )

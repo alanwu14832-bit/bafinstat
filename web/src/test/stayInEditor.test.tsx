@@ -43,7 +43,7 @@ describe('即時比分: 球速', () => {
     // the 本打席 strip under the board: every pitch with the count after it and its 球速, 未測 where none was taken
     const table = await screen.findByRole('table', { name: '本打席 3 球' })
     const cells = within(table).getAllByRole('cell')
-    expect(cells.map((c) => c.getAttribute('title'))).toEqual(['第 1 球 好球 0-1，136 公里', '第 2 球 壞球 1-1', '第 3 球 擊出界外球 1-2，129 公里'])
+    expect(cells.map((c) => c.querySelector('.sr-only')?.textContent)).toEqual(['第 1 球 好球 0-1，136 公里', '第 2 球 壞球 1-1', '第 3 球 擊出界外球 1-2，129 公里'])
     expect(within(cells[1]).getByText('未測')).toBeTruthy()
     expect(within(cells[0]).getByText('136').className).toContain('text-critical')   // 紅
     expect(within(cells[2]).getByText('129').className).toContain('text-warning')    // 黃

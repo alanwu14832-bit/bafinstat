@@ -25,7 +25,7 @@ export function PlayRow({ mark, it, weTop, brief, right, open, onToggle, childre
   const cls = 'w-full flex items-center gap-3 min-h-[58px] py-[7px] text-left'
   return (
     <>
-      {onToggle ? <button type="button" aria-expanded={open} onClick={onToggle} title={open ? '收起逐球' : '看每一球'} className={cx(cls, 'cursor-pointer focus-visible:[outline-offset:-2px]')}>{line}</button> : <div className={cls}>{line}</div>}
+      {onToggle ? <button type="button" aria-expanded={open} onClick={onToggle} className={cx(cls, 'cursor-pointer focus-visible:[outline-offset:-2px]')}>{line}</button> : <div className={cls}>{line}</div>}
       {open && children}
     </>
   )

@@ -81,7 +81,7 @@ export function InningGrid({ sheet, side, stat, onName }: {
                     <td key={i} className={cx(td, 'text-center whitespace-nowrap')}>
                       {(r.cells[i] ?? []).map((c, n) => (
                         <Fragment key={n}>
-                          <div title={c.title} className={cx('leading-5', TONE[c.tone])}>{c.text}</div>
+                          <div data-say={c.title} className={cx('leading-5', TONE[c.tone])}>{c.text}</div>
                         </Fragment>
                       ))}
                     </td>

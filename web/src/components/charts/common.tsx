@@ -6,6 +6,7 @@ import { Card, type CardProps } from '../ui/Card'
 import { readThemeTokens, seriesColor, useThemeTokens, type ThemeTokens } from '../../theme/tokens'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
+import { EASE, OPEN, SLOW } from '../../lib/motion'
 
 export interface SeriesConfig {
   key: string
@@ -92,7 +93,7 @@ export function useChartAnimation() {
   useEffect(() => { const id = requestAnimationFrame(() => setMounted(true)); return () => cancelAnimationFrame(id) }, [])
   return {
     isAnimationActive: !reduced && mounted,
-    animationDuration: 350,
+    animationDuration: SLOW * 1000,
     animationEasing: 'ease-out' as const,
     animationBegin: 0,
   }
@@ -198,14 +199,10 @@ export interface ChartFrameProps extends Omit<CardProps, 'children'> {
   legend?: ReactNode
   children: ReactNode
   footer?: ReactNode
-  /** The plot wipes in from the left the first time it scrolls into view (總覽's charts: a change of state, not another fade). */
+  /** The plot wipes in from the left the first time it scrolls into view (總覽's charts). */
   wipe?: boolean
 }
 
-/**
- * Card wrapper for charts. Rises in on mount via framer-motion and is
- * visible immediately (no intersection observer gating).
- */
 /**
  * Recharts only learns which column is under the pointer from mouse movement, so a finger tap reaches the
  * chart's onClick with no column. Replaying the touch point as a mousemove first lets the tap pick (and
@@ -223,18 +220,13 @@ export function ChartFrame({ height = 260, legend, footer, children, wipe, ...ca
   const seen = useInView(plot, { once: true, amount: 0.35 })
   return (
     <ChartSay.Provider value={say}>
-    <motion.div
-      initial={reduced ? false : { opacity: 0.01 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      className={cx('min-w-0 h-full', card.className)}
-    >
+    <div className={cx('min-w-0 h-full', card.className)}>
       <Card {...card} className="h-full">
         {legend && <div className="mb-3">{legend}</div>}
         {/* (the box that is watched is never clipped itself: a fully clipped box would not count as on screen) */}
         <div ref={plot} style={{ height, width: '100%' }} className="min-w-0" onPointerDownCapture={primeTouch}>
           {wipe && !reduced ? (
-            <motion.div className="size-full print:[clip-path:none]!" initial={false} animate={{ clipPath: seen ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)' }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}>
+            <motion.div className="size-full print:[clip-path:none]!" initial={false} animate={{ clipPath: seen ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)' }} transition={{ duration: OPEN, ease: EASE }}>
               {children}
             </motion.div>
           ) : children}
@@ -242,7 +234,7 @@ export function ChartFrame({ height = 260, legend, footer, children, wipe, ...ca
         <p ref={say} aria-live="polite" className="sr-only" />
         {footer && <div className="mt-3 text-xs text-muted">{footer}</div>}
       </Card>
-    </motion.div>
+    </div>
     </ChartSay.Provider>
   )
 }

@@ -68,7 +68,7 @@ export function FieldSlices({ zones, hits, label, unit = '球', pct = false, sma
   return (
     <div role="img" aria-label={`${label}：${words || '沒有記到落點'}`} className={cx('@container/field relative w-full aspect-[4/3]', className)}>
       <svg aria-hidden viewBox="0 0 400 300" className="absolute inset-0 size-full block">
-        {FIELD_ZONES.map((z) => <path key={z} data-zone={z} d={SHAPES[z].d} fill={paint(depthOf(by[z], max, tone), zones[z] > 0, tone)} stroke="var(--surface)" strokeWidth="3"><title>{`${ZONE_AT[z].name}：${hover(z)}`}</title></path>)}
+        {FIELD_ZONES.map((z) => <path key={z} data-zone={z} d={SHAPES[z].d} fill={paint(depthOf(by[z], max, tone), zones[z] > 0, tone)} stroke="var(--surface)" strokeWidth="3" data-say={`${ZONE_AT[z].name}：${hover(z)}`} />)}
       </svg>
       {FIELD_ZONES.map((z) => {
         const { x, y } = SHAPES[z], over = stack !== 'no' && INFIELD.includes(z) && cx('flex flex-col items-center gap-px', stack === 'narrow' && '@sm/field:block')
