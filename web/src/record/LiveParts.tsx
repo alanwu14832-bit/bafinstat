@@ -74,7 +74,7 @@ export function LiveBar({ state, us, opp, balls, strikes, side, who, onRunners, 
   ]
   if (!weTop) rows.reverse()
   return (
-    <div className={cx('sticky z-20', focus ? 'top-2' : 'top-[65px]')}>
+    <div className={cx('sticky z-20', focus ? 'top-2' : 'top-[calc(65px+var(--shift,0px))]')}>
       <div data-board className="relative overflow-hidden rounded-[var(--radius)] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.55)] ring-1 ring-black/10" style={{ background: BOARD.bg, color: BOARD.ink }}>
         {flash > 0 && (
           <motion.div key={flash} aria-hidden className="pointer-events-none absolute inset-0" initial={{ opacity: reduced ? 0.18 : 0.42 }} animate={{ opacity: 0 }} transition={{ duration: reduced ? 0.25 : 0.9, ease: [0.2, 0.7, 0.3, 1] }}

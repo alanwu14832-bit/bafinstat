@@ -1175,7 +1175,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
                 {/* the summary and 送出 stay in reach at the bottom of the screen while the details are filled in (2026-12-22: they
                     sat inside the row above, which let them stick to nothing — on a phone, an iPad on its side or under
                     大字 the button was a scroll away on every plate appearance) */}
-                <div className="sticky bottom-0 z-10 -mx-3 md:-mx-4 -mb-3 md:-mb-4 px-3 md:px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] rounded-b-[var(--radius-sm)] bg-surface border-t border-border flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4">
+                <div className="sticky bottom-[calc(0px-var(--shift,0px))] z-10 -mx-3 md:-mx-4 -mb-3 md:-mb-4 px-3 md:px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] rounded-b-[var(--radius-sm)] bg-surface border-t border-border flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4">
                   <div className="min-w-0 sm:flex-1">
                     <p className="text-[12px] text-ink-2 truncate" aria-live="polite">{planSummary}</p>
                     {(needBall || needErrBy) && <span id="pa-missing" className="text-[12px] font-medium text-ink-2 flex flex-col">{[missingBattedBallText(missingBall), needErrBy ? '還沒點誰失誤' : ''].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</span>}

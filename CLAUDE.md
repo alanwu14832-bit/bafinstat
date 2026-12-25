@@ -682,6 +682,13 @@ A database change needs a migration in both repos, and the user must run it in b
   device, two devices, two windows, fixes typed in 修改資料 meanwhile.
   `src/test/offlineWorker.test.ts`, `offlineCopy.test.ts`, `offlineSignIn.test.ts`, `waitingGames.test.tsx`, `scheduleEntries.test.tsx`, `waitingLine.test.tsx`;
   `tools/gamesim/offline.mjs` plays a whole day with the network cut (rerun it after changes to the worker, the sign-in or the saving). A real iPad was not tried.
+- 上下兩排不跟著跑 (2026-12-25, the user's screenshot of 即時比分 on an iPhone: the bottom tabs stood in the middle of the screen and moved with
+  the page, the top bar was gone; all three sites): iOS can go on counting a keyboard that has closed (WebKit 297779, 300523), and then
+  everything pinned to the window stands up to a keyboard's height too high. `lib/steadyBars.ts` (started in main.tsx, touch screens only)
+  reads `visualViewport` and puts the distance in `--shift` on <html> (`data-shifted`); index.css puts back the bars, sheets, toasts and the docked
+  球員快看 by it. As a field is left it moves the page a point and back, and a link pressed while typing takes the focus off the field first.
+  **A new bar pinned to the window needs its line there** (`.glass.sticky.top-0` / `.top-14`, `.fixed.inset-x-0`, `.fixed.inset-0` have one; others
+  use `var(--shift,0px)` in their own top / bottom). Tested with a pretended `visualViewport` only: the fault itself was not reproduced on an iPhone.
 - 美術更新 A＋B (2026-12-24, the user's pick 「A 和 B 一起做」 of the art-direction proposal; all three sites; the look stays each site's own —
   serif titles, Barlow figures, white cards, stitches, team colours): 即時比分 and 大螢幕 (A), 總覽／打擊／投球／比賽／球員 (B). **C, the
   紀錄格 (scorebook diamonds, 整季紀錄紙, 重播得分), is not built: a recorder has to confirm the marks first.** 守備, 賽前近況, 紀錄簿 and

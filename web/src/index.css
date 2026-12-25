@@ -423,6 +423,15 @@ html.record-large .record-zoom { zoom: 1.2; }
   :root:has([data-bottom-nav]) { --bottom-nav: 61px; }
 }
 @media print { :root { --bottom-nav: 0px !important; } }
+/* iOS still counting a closed keyboard (lib/steadyBars, 2026-12-25): everything pinned to the window stands `--shift` too high, and is put
+   back by it. What sticks moves its line, so a row further down the page still waits its turn; what is fixed is moved. */
+:root[data-shifted] {
+  .glass.sticky.top-0 { top: var(--shift); }
+  .glass.sticky.top-14 { top: calc(56px + var(--shift)); }
+  [data-bottom-nav], .fixed.inset-0, .fixed.inset-x-0, .fixed[data-testid="player-peek"] { translate: 0 var(--shift); }
+  /* (a sheet and the full-screen recording pad carry what is in them along) */
+  .fixed.inset-0 > * { --shift: 0px; }
+}
 /* printed without scrolling to the end first: what waits to be scrolled to (Reveal) shows, the phone's tabs do not, and the
    charts keep the colours they are drawn with */
 @media print {
