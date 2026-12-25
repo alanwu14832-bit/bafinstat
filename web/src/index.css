@@ -284,7 +284,7 @@
   /* 整季計分牌: the columns make room for the open one; what lies in its drawer is there before the plate has gone all the way */
   .season-cols { transition: grid-template-columns var(--dur-open) var(--ease-out); }
   .season-more { opacity: clamp(0, var(--open) * 1.8 - 0.5, 1); }
-  .season-cols[data-opened] > li:not([data-open]) [data-name] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; padding-inline: 0; }
+  .season-cols[data-opened] > li:not([data-open]) [data-name] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines) !important; overflow: hidden; padding-inline: 0 !important; width: calc(100% + 6px) !important; margin-inline: -3px; }
   /* 三振牌: hung one after the other from its top edge, as fans do; a row takes about half a second however many it has */
   .hung .plate { transform-origin: 50% -4px; animation: hang var(--dur-slow) var(--ease-out) both; animation-delay: calc(var(--i) * 75ms); }
   .hung > * > :not(.plate) { animation: hang-word var(--dur-base) var(--ease-out) both; animation-delay: calc(var(--i) * 75ms + 60ms); }

@@ -697,8 +697,8 @@ A database change needs a migration in both repos, and the user must run it in b
   `components/live`), the rolling figures, the recording board's flash, 限動.
   打開 — `PeopleTiles` (總覽): the tile under the mouse (or the keyboard) grows, the open one gives its room back, the last one stays; the open one has
   three more numbers (`data/personMore`: good news only). One number, `--open` 0 → 1 (index.css `@property`, `.opens`), moves width, photo and words
-  together. Only where the four stand side by side; phones and iPads as before. `SeasonBoard`: a game's column opens to its innings, the cup and who
-  decided it, the next game's to 「N 天後」 and `lastMeeting`; its height never changes. 跟著走 — a click on a tile grows it into the 球員 page's opening
+  together. Only where the four stand side by side; phones and iPads as before. `SeasonBoard`: a game's column opens (from a window of about 1366 px:
+  under that the shut plates would not hold two digits) to its innings, the cup and who decided it, the next game's to 「N 天後」 and `lastMeeting`; its height never changes. 跟著走 — a click on a tile grows it into the 球員 page's opening
   (`withViewTransition(…, { from: 'tile' })` → `[data-from="tile"]` in index.css names `#p-card .lead` `player-stage` for that one move only);
   `useRowsMove` in every `FigureTable` slides rows to their new places and runs the bars (each cell's content: Safari draws no moved rows).
   掛上去 — the season's plates (the total adds up with them) and 投球's 三振牌, once each time the site is opened.
