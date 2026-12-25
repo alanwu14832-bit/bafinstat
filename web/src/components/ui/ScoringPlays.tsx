@@ -33,7 +33,7 @@ export function ScoringPlays({ feed, weTop, story, split, note = '還沒有得�
   const rows = scoringRows(feed)
   if (!story) rows.reverse()
   return (
-    <Card title="得分經過" still className={className} bodyClassName="!pb-3">
+    <Card title="得分經過" className={className} bodyClassName="!pb-3">
       {rows.length ? (
         <ul className={cx('m-0 p-0 list-none', rows.some((r) => r.h.inning >= 10) && '[--mark:39px]', split && '@min-[760px]/game:columns-2 gap-x-12')}>
           {rows.map((r) => (

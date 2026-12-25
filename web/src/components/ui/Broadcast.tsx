@@ -5,12 +5,12 @@ import { Card } from './Card'
 import { BattedBall } from './BattedBall'
 import { PlayMark, PlayRow, ScoreFigure } from './PlayRow'
 import { EdgeFade } from './ScrollFade'
-import { EASE } from '../motion/Reveal'
+import { EASE, SLOW } from '../../lib/motion'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { endWord } from '../../data/boardPlay'
 import { itemText, scoredItem, type FeedHalf, type FeedItem, type Score2 } from '../../data/broadcast'
 import { cx } from '../../lib/format'
-import { kmhText, speedClass } from '../../data/speeds'
+import { speedClass } from '../../data/speeds'
 
 /** 全部 / 得分 (MLB's Scoring Plays) / 安打 */
 export type FeedFilter = 'all' | 'runs' | 'hits'
@@ -70,7 +70,7 @@ export function Broadcast({ halves, weTop, theirs = '對手', allOpen = false, s
     window.requestAnimationFrame(() => document.getElementById(`feed-${h.key}`)?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }))
   }
   return (
-    <Card title={head ? undefined : '文字轉播'} label={head ? '文字轉播' : undefined} still className={cx('@container/feed', className)} bodyClassName={cx('!pb-3', head ? '!pt-3 md:!pt-4' : '', bodyClassName)}>
+    <Card title={head ? undefined : '文字轉播'} label={head ? '文字轉播' : undefined} className={cx('@container/feed', className)} bodyClassName={cx('!pb-3', head ? '!pt-3 md:!pt-4' : '', bodyClassName)}>
       {head}
       <div className="flex flex-col gap-1.5 @min-[560px]/feed:flex-row @min-[560px]/feed:justify-between @min-[560px]/feed:gap-3">
         {!empty && halves.length > 1 && (
@@ -108,7 +108,7 @@ export function Broadcast({ halves, weTop, theirs = '對手', allOpen = false, s
                 <ul className="m-0 p-0 list-none">
                   <AnimatePresence initial={false}>
                     {items.map((it) => (
-                      <motion.li key={it.key} initial={reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} transition={{ duration: 0.32, ease: EASE }} className="border-t border-border-strong overflow-clip">
+                      <motion.li key={it.key} initial={reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} transition={{ duration: SLOW, ease: EASE }} className="border-t border-border-strong overflow-clip">
                         <Item it={it} weTop={weTop} quiet={quiet} open={!!openPA[it.key]} onToggle={() => setOpenPA((o) => ({ ...o, [it.key]: !o[it.key] }))} />
                       </motion.li>
                     ))}
@@ -195,7 +195,7 @@ function Pitches({ it }: { it: PaItem }) {
           <span key={p.n} className="block min-w-[52px] border-t-[3px] pt-[5px]" style={{ borderTopColor: BAR[p.code] ?? 'var(--ink)' }}>
             <span className="block text-[14px] leading-[1.3] font-medium whitespace-nowrap">{word}</span>
             <span className={cx('block leading-[1.25] font-bold whitespace-nowrap', over ? 'text-[14px] pt-0.5' : 'figure text-[17px]')}>{over ? (end === word ? '上一壘' : end) : p.count}</span>
-            {measured && <span className={cx('block figure text-[14px] leading-[1.3] tabular-nums', p.kmh ? speedClass(p.kmh) || 'text-ink-2' : 'text-ink-2')} title={p.kmh ? kmhText(p.kmh) : undefined}>{p.kmh ?? '未測'}</span>}
+            {measured && <span className={cx('block figure text-[14px] leading-[1.3] tabular-nums', p.kmh ? speedClass(p.kmh) || 'text-ink-2' : 'text-ink-2')}>{p.kmh ?? '未測'}</span>}
           </span>
         )
       })}

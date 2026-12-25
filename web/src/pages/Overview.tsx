@@ -15,9 +15,11 @@ import { oppSlg } from '../components/ui/AverageLead'
 import { TopBattersCard, TopPitchersCard } from '../components/ui/MostUsed'
 import { PeopleTiles } from '../components/ui/PeopleTiles'
 import { useStats } from '../hooks/useStats'
+import { gameStars } from '../data/gameStars'
+import { personMore } from '../data/personMore'
 import { finishedSummaries, teamBatting } from '../data/stats'
 import { seasonPeople } from '../data/people'
-import { inningTotals, nextGame, tally } from '../data/seasonBoard'
+import { inningTotals, lastMeeting, nextGame, tally } from '../data/seasonBoard'
 import { f3 } from '../lib/fmt'
 import { TEAM_NAME } from '../data/seed'
 import { useDataStore } from '../store/data'
@@ -36,7 +38,6 @@ import { TeamSeasonsTable } from '../components/ui/TeamSeasonsTable'
 import { pointDate, seasonBreaks, spansSeasons, trendWindow } from '../data/timeScale'
 import { DEFAULT_FILTERS } from '../data/types'
 import { FilterChips, scopeText } from '../components/layout/FilterChips'
-import { Reveal } from '../components/motion/Reveal'
 
 export { resultBadge } from '../components/ui/ResultBadge'
 
@@ -97,10 +98,10 @@ function Overview() {
   const title = filters.tournament.length ? `${TEAM.org}・${filters.tournament.join('、')}` : TEAM.org
   const opening = (links: boolean): ReactNode => (
     <>
-      <SeasonHero summary={summary} summaries={summaries} next={next} title={title} />
+      <SeasonHero summary={summary} summaries={summaries} next={next} title={title} board={{ starsOf: (g) => gameStars(g, s.dataset), metOf: (g) => lastMeeting(s.dataset, g) }} />
       <FilterChips />
       <DemoBanner />
-      <PeopleTiles people={people} numberOf={(name) => numbers.get(name)} links={links} />
+      <PeopleTiles people={people} numberOf={(name) => numbers.get(name)} links={links} moreOf={(f) => personMore(f, { batters: s.batters, team, pitchers: s.pitchers, teamPitch, games: summaries.length })} />
     </>
   )
   // The player pages are closed to this reader, so the four people are no links; his way on is the games
@@ -112,12 +113,11 @@ function Overview() {
           <h2 className="text-[28px] text-ink leading-[1.35]">近期比賽</h2>
           <Button variant="ghost" size="sm" to="/games?view=results" aria-label="近期比賽：全部比賽">全部比賽 →</Button>
         </div>
-        {/* (they come in from the side: cut at the page's own edge, or a tablet's page could be dragged sideways until they had) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-[var(--page-gap)] -mx-[var(--page-x)] px-[var(--page-x)] overflow-x-clip">
+        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-[var(--page-gap)]">
           {[...summaries].reverse().slice(0, 4).map((g, i) => (
-            <Reveal key={g.game.id} x={28} y={0} delay={0.07 * i} className={cx('min-w-0 flex', i === 3 && 'hidden sm:flex')}>
+            <div key={g.game.id} className={cx('min-w-0 flex', i === 3 && 'hidden sm:flex')}>
               <GameCard s={g} teamName={TEAM_NAME} star={gameStar(s.dataset, g.game.id)} onOpen={() => openGame({ id: g.game.id })} className="w-full" />
-            </Reveal>
+            </div>
           ))}
         </div>
       </section>

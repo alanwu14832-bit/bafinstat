@@ -69,7 +69,7 @@ export function CompareGrid({ kind, players, rows, onPick, scope, poolNote, foot
                   <span className="flex flex-col items-center gap-1">
                     <PlateBadge size={24} active={i === 0}>{p.number ?? p.name.slice(0, 1)}</PlateBadge>
                     {i === 0 ? <span className="text-[13px] font-semibold text-ink truncate max-w-[72px]" data-testid="compare-name">{p.name}</span> : (
-                      <button type="button" onClick={() => onPick(p.name)} title={`改看 ${p.name}`} data-testid="compare-name"
+                      <button type="button" onClick={() => onPick(p.name)} data-testid="compare-name"
                         className="text-[13px] font-medium text-ink truncate max-w-[72px] underline decoration-dotted underline-offset-[3px] cursor-pointer min-h-9 pointer-fine:min-h-0">{p.name}</button>
                     )}
                     <span className="text-[11px] text-muted whitespace-nowrap">{p.none ?? p.note}</span>
@@ -88,7 +88,7 @@ export function CompareGrid({ kind, players, rows, onPick, scope, poolNote, foot
                     <span className={cx('inline-flex items-center justify-center min-w-[60px] h-7 px-1.5 rounded-[8px] tnum',
                       c.best ? 'font-bold text-ink ring-2 ring-ink' : c.more ? 'font-bold text-ink' : c.small ? 'text-muted' : 'text-ink-2')}
                       style={c.pr !== null && !c.small ? { background: `color-mix(in oklab, ${prMix(c.pr)} 22%, transparent)` } : undefined}
-                      title={c.pr !== null ? `隊內 PR ${c.pr}${c.small ? '（樣本少）' : ''}` : undefined}>
+                      data-say={c.pr !== null ? `隊內 PR ${c.pr}${c.small ? '（樣本少）' : ''}` : undefined}>
                       {c.text.replace(/^-(?=[\d.])/, '−')}{c.best && <span className="sr-only">（最佳）</span>}{c.more && <span className="sr-only">（較多）</span>}
                     </span>
                   </td>

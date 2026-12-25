@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { hintFor, type Hint } from '../../data/glossary'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
+import { EASE, FAST } from '../../lib/motion'
 
 /**
  * Floating explanation that follows a stat name: appears when the pointer rests on it (or it is focused),
@@ -25,7 +26,7 @@ export function HintCard({ hint, anchor, open, id }: { hint: Hint; anchor: HTMLE
       {open && pos && (
         <div role="tooltip" id={id} className={cx('pointer-events-none fixed z-[80] -translate-x-1/2', !pos.below && '-translate-y-full')} style={{ left: pos.x, top: pos.y }}>
           <motion.div initial={reduced ? false : { opacity: 0, y: pos.below ? -4 : 4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduced ? undefined : { opacity: 0, y: pos.below ? -3 : 3 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: FAST, ease: EASE }}
             className="w-[260px] max-w-[calc(100vw-24px)] rounded-[8px] bg-ink text-bg px-3 py-2.5 shadow-[var(--shadow-modal)] text-left whitespace-normal">
             <div className="text-[12px] font-semibold leading-4 mb-0.5">{hint.title}</div>
             <div className="text-[12px] leading-[1.55] opacity-85">{hint.text}</div>

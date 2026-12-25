@@ -18,6 +18,7 @@ import { registrationByKey, registrationFor, registrationKey, unscheduledRegistr
 import { gameLabel, scheduledGames } from '../data/schedule'
 import { POSITION_LABEL } from '../lib/fmt'
 import { cx } from '../lib/format'
+import { SPRING_OUT } from '../lib/motion'
 import { localDate, slashDate } from '../lib/dates'
 import { RestHint } from '../components/ui/RestHint'
 import { OpponentScoutCard } from '../components/game/OpponentScoutCard'
@@ -83,7 +84,7 @@ interface OrderItem { key: number; name: string }
 function OrderRow({ item, index, last, pos, names, taken, onPick, onMove }: { item: OrderItem; index: number; last: boolean; pos: string; names: string[]; taken: Set<string>; onPick: (name: string) => void; onMove: (d: number) => void }) {
   const controls = useDragControls()
   return (
-    <Reorder.Item value={item} dragListener={false} dragControls={controls} as="li" transition={{ type: 'spring', visualDuration: 0.3, bounce: 0 }}
+    <Reorder.Item value={item} dragListener={false} dragControls={controls} as="li" transition={SPRING_OUT}
       className="relative flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 bg-surface border-b border-border last:border-b-0"
       whileDrag={{ scale: 1.015, boxShadow: 'var(--shadow-hover)', zIndex: 5, backgroundColor: 'var(--surface)' }}>
       <button type="button" tabIndex={-1} aria-label="拖曳調整棒次" title="拖曳調整棒次" onPointerDown={(e) => { e.preventDefault(); controls.start(e) }}

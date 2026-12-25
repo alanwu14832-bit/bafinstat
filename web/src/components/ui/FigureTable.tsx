@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
+import { useRowsMove } from '../../hooks/useRowsMove'
 import { cx } from '../../lib/format'
 
 /**
@@ -18,9 +19,11 @@ export function FigureTable<T>({ label, columns, rows, rowKey, onRow, rowLabel, 
   /** the last row, under a dark line (全隊…): one cell a column */
   foot?: ReactNode[]; className?: string
 }) {
+  const table = useRef<HTMLTableElement>(null)
+  useRowsMove(table)
   const side = (c: FigureColumn<T>) => (c.align === 'left' ? 'text-left' : 'text-right')
   return (
-    <table aria-label={label} className={cx('w-full table-fixed border-separate border-spacing-0 text-ink', className)}>
+    <table ref={table} aria-label={label} className={cx('w-full table-fixed border-separate border-spacing-0 text-ink', className)}>
       <colgroup>{columns.map((c) => <col key={c.key} className={cx('text-[17px] md:text-[20px]', c.hide)} style={{ width: typeof c.width === 'number' ? `${c.width}%` : c.width }} />)}</colgroup>
       <thead>
         <tr>{columns.map((c) => <th key={c.key} scope="col" className={cx('h-7 p-0 pb-1.5 align-bottom text-[14px] font-medium text-ink-2 whitespace-nowrap', side(c), c.hide)}>{c.head}</th>)}</tr>

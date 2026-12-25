@@ -70,14 +70,16 @@ beforeEach(() => { Element.prototype.scrollIntoView = () => {}; try { localStora
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useDataStore.setState({ filters: DEFAULT_FILTERS }) })
 
 describe('守備: the opening', () => {
-  it('我隊守備率 large, four figures under it, each a way to where it is told', () => {
+  it('我隊守備率 large, four figures under it, each a way to where it is told', async () => {
     open()
     expect(within(lead()).getByRole('link', { name: '我隊守備率 .911' })).toHaveAttribute('href', '/fielding?sort=fpct#stats')
     const links = within(within(lead()).getAllByRole('list')[0]).getAllByRole('link')
     // (an error nobody was given is the team's all the same; three men had a part in the one double play)
     expect(links.map((a) => a.textContent)).toEqual(['101守備機會', '9失誤', '1雙殺', '27.3%阻殺率'])
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/fielding?sort=tc#stats', '/fielding#errors', '/fielding?sort=dp#stats', '/fielding#catchers'])
-    expect(links[3]).toHaveAttribute('title', '阻殺 ÷（被盜＋阻殺）：3／11')
+    // (what 阻殺率 counts stands in the site's own hint)
+    fireEvent.focus(within(links[3]).getByText('阻殺率'))
+    expect((await screen.findByRole('tooltip')).textContent).toBe('阻殺率阻殺 ÷（被盜＋阻殺）：3／11')
     for (const id of ['stats', 'errors', 'catchers', 'leaders', 'by-game']) expect(section(id)).toBeInTheDocument()
   })
   it('the nine: at each position the man with the most innings there, his number on the plate; nobody yet is an empty place', () => {
@@ -136,7 +138,7 @@ describe('守備: 每個守位', () => {
     expect(within(section('errors')).getByText('沒有失誤')).toBeInTheDocument()
     // (nobody has stood in right in these games: its code alone, nothing to press, no row of zeros)
     expect(within(section('errors')).queryByRole('button', { name: /^右外野/ })).toBeNull()
-    expect(section('errors').querySelector('[data-pos=RF]')).toHaveTextContent('右外野：還沒有人守過')
+    expect(section('errors').querySelector('[data-pos=RF]')).toHaveAttribute('data-say', '右外野：還沒有人守過')
   })
   it('守備機會: opens on the position with the most of them, and one picked stays picked', () => {
     open()

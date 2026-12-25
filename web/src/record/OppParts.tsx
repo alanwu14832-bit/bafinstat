@@ -161,7 +161,7 @@ export function OppPitcherSheet({ open, onClose, current, options, earlierRows, 
 export function LastOppLineupButton({ opponent, date, onClick }: { opponent: string; date: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
-      className="self-start max-w-full min-h-9 pointer-fine:min-h-8 px-3 py-1.5 rounded-[var(--radius-sm)] text-left text-[13px] font-medium text-ink-2 [overflow-wrap:anywhere] hover:bg-surface-3/70 hover:text-ink active:bg-surface-3 transition-colors duration-150 motion-reduce:transition-none cursor-pointer">
+      className="self-start max-w-full min-h-9 pointer-fine:min-h-8 px-3 py-1.5 rounded-[var(--radius-sm)] text-left text-[13px] font-medium text-ink-2 [overflow-wrap:anywhere] hover:bg-surface-3/70 hover:text-ink active:bg-surface-3 transition-colors duration-[var(--dur-fast)] motion-reduce:transition-none cursor-pointer">
       帶入上次對 {opponent} 的打序（<span className="tnum">{date}</span>）
     </button>
   )

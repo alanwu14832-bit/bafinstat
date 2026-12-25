@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { cx } from '../../lib/format'
+import { EASE, FAST } from '../../lib/motion'
 
 export type ButtonVariant = 'primary' | 'outline' | 'ghost'
 export type ButtonSize = 'sm' | 'md' | 'lg'
@@ -30,7 +31,7 @@ const sizeCls: Record<ButtonSize, string> = {
 }
 const base =
   'inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap select-none ' +
-  'transition-[background-color,color,border-color] duration-150 motion-reduce:transition-none disabled:opacity-50 disabled:pointer-events-none cursor-pointer [&>svg]:shrink-0'
+  'transition-[background-color,color,border-color] duration-[var(--dur-fast)] motion-reduce:transition-none disabled:opacity-50 disabled:pointer-events-none cursor-pointer [&>svg]:shrink-0'
 
 const MotionLink = motion.create(Link)
 
@@ -42,7 +43,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const cls = cx(base, variantCls[variant], sizeCls[size], !children && 'px-0 aspect-square', className)
   const reduced = usePrefersReducedMotion()
   // press feedback on pointer-down, release springs back (critically damped)
-  const press = reduced ? {} : { whileTap: { scale: 0.97 }, transition: { type: 'spring' as const, visualDuration: 0.12, bounce: 0 } }
+  const press = reduced ? {} : { whileTap: { scale: 0.97 }, transition: { duration: FAST, ease: EASE } }
   // (a link takes a click handler too: 球員快看's 看完整球員頁 goes through a view transition)
   if (to) return <MotionLink data-press="none" to={to} className={cls} aria-label={rest['aria-label']} title={rest.title} onClick={rest.onClick as unknown as MouseEventHandler<HTMLAnchorElement> | undefined} {...press}>{icon}{children}</MotionLink>
   if (href) return <motion.a data-press="none" href={href} download={download} className={cls} aria-label={rest['aria-label']} title={rest.title} target={/^https?:/.test(href) ? '_blank' : undefined} rel={/^https?:/.test(href) ? 'noreferrer' : undefined} {...press}>{icon}{children}</motion.a>

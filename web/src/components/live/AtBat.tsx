@@ -85,7 +85,7 @@ function Marks({ a }: { a: AtBatData }) {
       {n ? (
         <div role="row" className="flex gap-1.5 w-max">
           {a.marks.map((m) => (
-            <div key={m.key} role="cell" data-mark={m.key} title={m.title} className="shrink-0 min-w-[52px] @min-[600px]/ab:min-w-[58px] border-t-[3px] pt-[5px]" style={{ borderTopColor: BAR[m.tone] }}>
+            <div key={m.key} role="cell" data-mark={m.key} className="shrink-0 min-w-[52px] @min-[600px]/ab:min-w-[58px] border-t-[3px] pt-[5px]" style={{ borderTopColor: BAR[m.tone] }}>
               <span className="sr-only">{m.title}</span>
               <div aria-hidden className="text-[14px] leading-[1.3] font-medium whitespace-nowrap">{m.word}</div>
               <div aria-hidden className={cx('leading-[1.25] font-bold whitespace-nowrap', m.end || !/^\d/.test(m.foot) ? 'text-[14px] pt-0.5' : 'figure text-[17px] @min-[600px]/ab:text-[20px]')}>{m.foot}</div>
@@ -106,7 +106,7 @@ function HalfLine({ card, due }: { card?: HalfCard | null; due?: string }) {
   return (
     <div className="mx-[var(--row-in)] border-t border-border-strong py-1.5 text-[14px] leading-[1.5]">
       {card && (
-        <button key={card.id} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={card.text} className={cx('w-full min-h-9 flex gap-2.5 text-left cursor-pointer', open ? 'items-start py-1.5' : 'items-center')}>
+        <button key={card.id} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cx('w-full min-h-9 flex gap-2.5 text-left cursor-pointer', open ? 'items-start py-1.5' : 'items-center')}>
           <span className="shrink-0 font-bold text-accent-text whitespace-nowrap">{card.kicker}{card.figure && <span className="figure ml-1 text-[17px] leading-none tabular-nums">{card.figure}</span>}</span>
           <span className={cx('min-w-0', !open && 'truncate')}>{card.text}</span>
         </button>

@@ -71,7 +71,7 @@ export function AlbumForm({ initial, gameId, inCard, onSave, onCancel, onDelete 
       </div>
     </>
   )
-  return inCard ? <Card still title={heading} subtitle={how}>{body}</Card> : <InRow heading={heading} how={how}>{body}</InRow>
+  return inCard ? <Card title={heading} subtitle={how}>{body}</Card> : <InRow heading={heading} how={how}>{body}</InRow>
 }
 
 /** In its row: named, and where the keyboard (and a screen reader) goes when it opens. */

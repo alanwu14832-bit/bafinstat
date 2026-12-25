@@ -929,7 +929,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
       <div className="record-zoom grid grid-cols-1 xl:grid-cols-12 [@media_(orientation:landscape)_and_(max-height:520px)]:grid-cols-12 gap-4 md:gap-5 items-start">
         <div className="xl:col-span-8 [@media_(orientation:landscape)_and_(max-height:520px)]:col-span-8 flex flex-col gap-4 min-w-0">
           <div ref={upRef} aria-hidden className="scroll-mt-[196px] sm:scroll-mt-[150px]" />
-          <Card still bodyClassName="p-4 md:p-5 flex flex-col gap-4">
+          <Card bodyClassName="p-4 md:p-5 flex flex-col gap-4">
             {held && (
               <div role="status" className="flex flex-col gap-2 rounded-[var(--radius-sm)] border border-border-strong bg-surface-2 p-3">
                 <div className="text-[15px] font-semibold text-ink">這場比賽保留中：{names.us} {sc.us} : {sc.opp} {names.opp}・第 {state.inning} 局{state.half === 'top' ? '上' : '下'}</div>
@@ -1175,7 +1175,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
                 {/* the summary and 送出 stay in reach at the bottom of the screen while the details are filled in (2026-12-22: they
                     sat inside the row above, which let them stick to nothing — on a phone, an iPad on its side or under
                     大字 the button was a scroll away on every plate appearance) */}
-                <div className="sticky bottom-0 z-10 -mx-3 md:-mx-4 -mb-3 md:-mb-4 px-3 md:px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] rounded-b-[var(--radius-sm)] bg-surface border-t border-border flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4">
+                <div className="sticky bottom-[calc(0px-var(--shift,0px))] z-10 -mx-3 md:-mx-4 -mb-3 md:-mb-4 px-3 md:px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] rounded-b-[var(--radius-sm)] bg-surface border-t border-border flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4">
                   <div className="min-w-0 sm:flex-1">
                     <p className="text-[12px] text-ink-2 truncate" aria-live="polite">{planSummary}</p>
                     {(needBall || needErrBy) && <span id="pa-missing" className="text-[12px] font-medium text-ink-2 flex flex-col">{[missingBattedBallText(missingBall), needErrBy ? '還沒點誰失誤' : ''].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</span>}
@@ -1189,7 +1189,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
         </div>
 
         <div className="xl:col-span-4 [@media_(orientation:landscape)_and_(max-height:520px)]:col-span-4 flex flex-col gap-4 md:gap-5 min-w-0">
-          <Card still title="逐打席" action={<Tabs size="sm" aria-label="紀錄" value={logTab} onChange={setLogTab} items={[{ value: 'bat', label: '打擊', count: state.batting.length }, { value: 'pit', label: '投球', count: state.pitching.length }]} />} flush>
+          <Card title="逐打席" action={<Tabs size="sm" aria-label="紀錄" value={logTab} onChange={setLogTab} items={[{ value: 'bat', label: '打擊', count: state.batting.length }, { value: 'pit', label: '投球', count: state.pitching.length }]} />} flush>
             <div className="max-h-[420px] overflow-y-auto">
               {logTab === 'bat' ? <BattingPlayByPlay pas={state.batting} onOpen={(i) => setFixPa({ side: 'bat', i })} /> : <PitchingPlayByPlay pas={state.pitching} onOpen={(i) => setFixPa({ side: 'pit', i })} />}
             </div>
@@ -1200,7 +1200,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
               </div>
             )}
           </Card>
-          <Card still title={intra ? `${names.us}打線` : '打線'} subtitle="點棒次可跳到該打者" flush>
+          <Card title={intra ? `${names.us}打線` : '打線'} subtitle="點棒次可跳到該打者" flush>
             <ul className="divide-y divide-[var(--border)]">
               {state.lineup.map((l, i) => (
                 <li key={i}>
@@ -1219,7 +1219,7 @@ function Live({ state, apply, undo, canUndo, onFinish, onAbandon, save, focus, o
             </div>
           </Card>
           {other && (
-            <Card still title={`${names.opp}打線`} subtitle={`換人在「${names.opp}${theyBat ? '代打／換人' : '換投／換人'}」`} flush>
+            <Card title={`${names.opp}打線`} subtitle={`換人在「${names.opp}${theyBat ? '代打／換人' : '換投／換人'}」`} flush>
               <ul className="divide-y divide-[var(--border)]">
                 {other.lineup.map((l, i) => l.name ? (
                   <li key={i} className={cx('flex items-center gap-3 px-4 py-2', i === state.oppOrder - 1 && theyBat && 'bg-surface-2')}>
@@ -1888,7 +1888,7 @@ function RecordScreen({ practice }: { practice: boolean }) {
         <div className="max-w-md flex flex-col gap-4">
           <CloudPanel />
           {!ARCHIVE && (
-            <Card still bodyClassName="p-4 flex flex-col gap-3">
+            <Card bodyClassName="p-4 flex flex-col gap-3">
               <p className="text-[13px] text-ink-2 leading-relaxed">還沒有紀錄員帳號？可以先用練習模式熟悉按鈕（不用登入、不會存檔）</p>
               <Button variant="outline" size="sm" icon={<PenLine />} to="/record?practice=1" className="self-start">開始練習</Button>
             </Card>

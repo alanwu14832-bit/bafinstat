@@ -12,7 +12,7 @@ import { byMonth, spansSeasons } from '../../data/timeScale'
 const H = 150, TOP = 34, FIG = 20, DOT = 6
 
 /** One column: a game, or across seasons a month (its errors and unearned runs a game, so a 6-game month and a 2-game one compare). */
-interface Col { id: string; us: number; unearned: number | null; label: string; /** the day alone, where the game before was in the same month */ day?: string; season?: string; aria: string; divider?: boolean
+interface Col { id: string; us: number; unearned: number | null; label: string; /** the day alone, where the game before was in the same month */ day?: string; season?: string; aria: string; /** beside the title while the pointer is on it */ say?: string; divider?: boolean
   /** picked: what it is, and what opens it */ name: ReactNode; open?: () => void; openLabel: string }
 
 /** A figure over the chart that is its key as well: `line` is how the chart draws it. */
@@ -47,6 +47,7 @@ export function ErrorsByGameCard({ games, onPick, onMonth, id, className }: { ga
     })
     : games.map((g, i) => ({ id: g.id, us: g.us, unearned: g.unearned, label: shortDate(g.date), day: i && games[i - 1].date.slice(0, 7) === g.date.slice(0, 7) ? String(Number(g.date.slice(8, 10))) : undefined,
       aria: `${g.date} 對 ${g.opponent}：失誤 ${g.us}${red ? `，非自責分 ${g.unearned}` : ''}，${resultText(g.result as never)}`,
+      say: `${shortDate(g.date)} 對 ${g.opponent}：失誤 ${g.us}${red ? `，非自責分 ${g.unearned}` : ''}`,
       name: <><span className="figure">{shortDate(g.date)}</span><span className="truncate">對 {g.opponent}</span><span className="text-ink-2">{resultText(g.result as never)}</span></>, open: onPick && (() => onPick(g.id)), openLabel: '看這場' }))
   const fmt = (v: number) => (monthly ? f1(v) : String(v))
   // one scale for both: errors and unearned runs are counts of the same size
@@ -75,7 +76,7 @@ export function ErrorsByGameCard({ games, onPick, onMonth, id, className }: { ga
                 {cols.map((c, i) => {
                   const on = c.id === sel.id
                   return (
-                    <button key={c.id} type="button" aria-label={c.aria} aria-pressed={on} title={c.aria} onClick={() => setPicked(c.id)}
+                    <button key={c.id} type="button" aria-label={c.aria} data-say={c.say ?? c.aria} aria-pressed={on} onClick={() => setPicked(c.id)}
                       className={cx('group/col relative flex-1 flex flex-col items-center p-0 border-0 rounded-none cursor-pointer', dense ? 'min-w-[2.75rem] @md/errors:min-w-[2.2rem]' : 'min-w-[2.5rem]', on ? 'bg-surface-2' : 'bg-transparent hover:bg-surface-2',
                         c.divider && i > 0 && 'before:absolute before:left-0 before:top-1 before:bottom-1 before:border-l before:border-dashed before:border-[var(--axis)]')}>
                       <span className="relative w-full border-b border-border-strong" style={{ height: TOP + H + 1 }}>

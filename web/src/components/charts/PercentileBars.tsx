@@ -49,7 +49,7 @@ function Bar({ r }: { r: PctRow }) {
             <span aria-hidden className={cx('absolute left-0 h-1.5 rounded-full', r.small && 'opacity-60')} style={{ width: `${at}%`, background: fill }} />
             <span className="absolute -translate-x-1/2" style={{ left: `clamp(12px, ${at}%, calc(100% - 12px))` }}>
               <StatHint hint={{ title: `${r.name} PR ${pr}`, text: pctTitle(r) }} className="no-underline!">
-                <span title={pctTitle(r)} aria-label={`PR ${pr}，${pctTitle(r)}`}
+                <span aria-label={`PR ${pr}，${pctTitle(r)}`}
                   className="grid place-items-center size-6 rounded-full text-[11px] font-bold figure tnum shadow-[var(--shadow-sm)]"
                   style={{ background: r.small ? SMALL_FILL : fill, color: r.small ? 'var(--ink)' : prInk(pr) }}>{pr}</span>
               </StatHint>

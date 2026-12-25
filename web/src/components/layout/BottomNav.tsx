@@ -9,6 +9,7 @@ import { useLiveIds } from '../../hooks/useLiveGames'
 import { anyPlaying } from '../../data/liveGames'
 import { useUiStore } from '../../store/ui'
 import { cx } from '../../lib/format'
+import { SPRING } from '../../lib/motion'
 import { openGameId } from '../../lib/pageViews'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { useGameWaits } from './WaitingLine'
@@ -81,7 +82,7 @@ export function BottomNav() {
   // the lit pill is one element that moves to the tab now open (framer's shared layout), not five that switch on and off
   const mark = (on: boolean, Icon: NavIcon, extra?: 'live' | 'waits' | 'lock') => (
     <span className="relative inline-flex items-center justify-center h-7 w-[52px]">
-      {on && <motion.span layoutId="bottom-tab-pill" className="absolute inset-0 rounded-full bg-accent-soft" transition={reduced ? { duration: 0 } : { type: 'spring', visualDuration: 0.28, bounce: 0.15 }} />}
+      {on && <motion.span layoutId="bottom-tab-pill" className="absolute inset-0 rounded-full bg-accent-soft" transition={reduced ? { duration: 0 } : SPRING} />}
       <Icon className={cx('relative size-[22px]', on && 'text-accent-text')} strokeWidth={on ? 2.1 : 1.8} />
       {extra === 'live' && <span aria-hidden data-live-dot className="absolute top-0.5 right-3 size-2.5 rounded-full bg-[var(--critical)] ring-2 ring-[var(--bg)] motion-safe:animate-pulse" />}
       {extra === 'waits' && <span aria-hidden data-waits-dot className="absolute top-0.5 right-3 size-2.5 rounded-full bg-[var(--warning)] ring-2 ring-[var(--bg)]" />}

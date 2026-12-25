@@ -12,6 +12,7 @@ import { RosterSortToggle } from '../components/ui/RosterSortToggle'
 import { BOARD, CountLights } from '../components/ui/Scoreboard'
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
 import { cx } from '../lib/format'
+import { SPRING } from '../lib/motion'
 import { OUT_AT_LABEL, POSITIONS, posNum, type OutAt } from '../data/types'
 import { FIELD_POSITIONS, UNKNOWN_FIELDER } from '../data/errors'
 import { TEAM } from '../config/team'
@@ -24,7 +25,7 @@ function Num({ value, className }: { value: number | string; className?: string 
   return (
     <span className={cx('relative inline-grid overflow-hidden', className)}>
       <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span key={value} initial={{ y: '-60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '60%', opacity: 0 }} transition={{ type: 'spring', visualDuration: 0.32, bounce: 0.1 }}>{value}</motion.span>
+        <motion.span key={value} initial={{ y: '-60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '60%', opacity: 0 }} transition={SPRING}>{value}</motion.span>
       </AnimatePresence>
     </span>
   )
@@ -74,7 +75,7 @@ export function LiveBar({ state, us, opp, balls, strikes, side, who, onRunners, 
   ]
   if (!weTop) rows.reverse()
   return (
-    <div className={cx('sticky z-20', focus ? 'top-2' : 'top-[65px]')}>
+    <div className={cx('sticky z-20', focus ? 'top-2' : 'top-[calc(65px+var(--shift,0px))]')}>
       <div data-board className="relative overflow-hidden rounded-[var(--radius)] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.55)] ring-1 ring-black/10" style={{ background: BOARD.bg, color: BOARD.ink }}>
         {flash > 0 && (
           <motion.div key={flash} aria-hidden className="pointer-events-none absolute inset-0" initial={{ opacity: reduced ? 0.18 : 0.42 }} animate={{ opacity: 0 }} transition={{ duration: reduced ? 0.25 : 0.9, ease: [0.2, 0.7, 0.3, 1] }}

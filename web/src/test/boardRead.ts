@@ -36,7 +36,7 @@ export function readAtBat(el: HTMLElement) {
   return {
     who: q.queryByRole('heading')?.textContent ?? null, text: el.textContent!,
     figures: [...el.querySelectorAll('dl > div')].map((d) => [d.querySelector('dt')!.textContent!, d.querySelector('dd')!.textContent!]),
-    marks: [...el.querySelectorAll<HTMLElement>('[data-mark]')].map((m) => m.title),
+    marks: [...el.querySelectorAll<HTMLElement>('[data-mark]')].map((m) => m.querySelector('.sr-only')?.textContent ?? ''),
     pitcher: pair('投手'), batter: pair('打者'), next: pair('下一棒'), bases: pair('壘上'),
     due: [...el.querySelectorAll('span')].find((x) => x.textContent === '攻守交換後')?.nextElementSibling?.textContent ?? null,
   }

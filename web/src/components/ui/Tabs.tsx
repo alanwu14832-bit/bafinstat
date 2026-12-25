@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { useEffect, useId, useRef, type CSSProperties } from 'react'
 import { cx } from '../../lib/format'
+import { SPRING } from '../../lib/motion'
 import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { EdgeFade, useMoreRight } from './ScrollFade'
 
@@ -83,7 +84,7 @@ export function Tabs<T extends string>({ items, value, onChange, size = 'md', lo
             >
               {active && (
                 <motion.span layoutId={layoutId} className="absolute inset-0 rounded-[6px] bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_var(--border)]"
-                  transition={reduced ? { duration: 0 } : { type: 'spring', visualDuration: 0.25, bounce: 0.05 }} />
+                  transition={reduced ? { duration: 0 } : SPRING} />
               )}
               <span className="relative">
                 {item.label}

@@ -27,7 +27,7 @@ export function KeyPlays({ events, rows, onPick }: { events: GameEvent[]; rows: 
         return (
           <li key={`${e.side}-${e.row}-${i}`} className="border-t border-border-strong">
             {onPick
-              ? <button type="button" onClick={() => onPick(e)} className="w-full py-2.5 flex items-center gap-3 text-left cursor-pointer hover:bg-surface-2 transition-colors motion-reduce:transition-none" title={`看第 ${e.inning} 局${e.half === 'top' ? '上' : '下'}的逐球`}>{body}</button>
+              ? <button type="button" onClick={() => onPick(e)} className="w-full py-2.5 flex items-center gap-3 text-left cursor-pointer hover:bg-surface-2 transition-colors motion-reduce:transition-none">{body}</button>
               : <div className="py-2.5 flex items-center gap-3">{body}</div>}
           </li>
         )

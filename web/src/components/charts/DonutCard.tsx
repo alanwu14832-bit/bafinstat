@@ -1,8 +1,6 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { motion } from 'framer-motion'
 import { Card, type CardProps } from '../ui/Card'
 import { chartName, ChartTooltip, resolveSeries, useChartAnimation } from './common'
-import { usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { seriesColor } from '../../theme/tokens'
 import { cx } from '../../lib/format'
 
@@ -25,7 +23,6 @@ export interface DonutCardProps extends Omit<CardProps, 'children'> {
 
 export function DonutCard({ segments, centerValue, centerCaption, size = 180, formatValue, ...card }: DonutCardProps) {
   const anim = useChartAnimation()
-  const reduced = usePrefersReducedMotion()
   const segs = segments.slice(0, 6)
   const resolved = resolveSeries(segs.map((s, i) => ({ key: s.key, label: s.label, color: s.color ?? seriesColor(i) })))
   const total = segs.reduce((a, s) => a + s.value, 0)
@@ -33,12 +30,7 @@ export function DonutCard({ segments, centerValue, centerCaption, size = 180, fo
   const data = segs.map((s, i) => ({ name: s.label, value: s.value, color: resolved[i].color }))
 
   return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0.01 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      className={cx('min-w-0 h-full', card.className)}
-    >
+    <div className={cx('min-w-0 h-full', card.className)}>
       <Card {...card} className="h-full">
         <div className="flex flex-col sm:flex-row flex-wrap items-center gap-6 min-w-0">
           <div className="relative shrink-0" style={{ width: size, height: size }}>
@@ -84,6 +76,6 @@ export function DonutCard({ segments, centerValue, centerCaption, size = 180, fo
           </ul>
         </div>
       </Card>
-    </motion.div>
+    </div>
   )
 }

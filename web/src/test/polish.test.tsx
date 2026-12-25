@@ -16,7 +16,7 @@ afterEach(cleanup)
 
 describe('a card and its ⓘ', () => {
   it('keeps the explanation folded until the ⓘ is pressed, and folds it again', () => {
-    render(<Card still title="打擊成績" subtitle="點欄位標題排序">表格</Card>)
+    render(<Card title="打擊成績" subtitle="點欄位標題排序">表格</Card>)
     const note = screen.getByText('點欄位標題排序')
     const button = screen.getByRole('button', { name: '看打擊成績的說明' })
     expect(button).toHaveAttribute('aria-expanded', 'false')
@@ -31,7 +31,7 @@ describe('a card and its ⓘ', () => {
     expect(note).toHaveClass('hidden')
   })
   it('has no ⓘ without an explanation, and opens with it shown when asked (a warning)', () => {
-    render(<><Card still title="A">x</Card><Card still title="戰報摘要" subtitle="這場有 2 項待核對" noteOpen>y</Card></>)
+    render(<><Card title="A">x</Card><Card title="戰報摘要" subtitle="這場有 2 項待核對" noteOpen>y</Card></>)
     expect(screen.getAllByRole('button')).toHaveLength(1)
     expect(screen.getByText('這場有 2 項待核對')).not.toHaveClass('hidden')
   })

@@ -74,7 +74,7 @@ export function StrikeRatioCard({ rows, onPick, className }: { rows: StrikeRatio
                 </>
               )
               return (
-                <li key={r.name} data-row-key={r.name} className="border-t border-border-strong" title={`${r.name}：好球 ${r.strikes}、壞球 ${r.balls}（好球率 ${(share * 100).toFixed(1)}%）`}>
+                <li key={r.name} data-row-key={r.name} className="border-t border-border-strong" data-say={`好球 ${r.strikes}、壞球 ${r.balls}`}>
                   {onPick
                     ? <button type="button" onClick={() => onPick(r.name)} aria-label={`${r.name} 好球率 ${label}，${n} 球`} style={cols} className={cx(grid, 'w-full h-[41px] items-center bg-transparent hover:bg-surface-2 cursor-pointer text-left')}>{inner}</button>
                     : <div style={cols} className={cx(grid, 'h-[41px] items-center')}>{inner}</div>}

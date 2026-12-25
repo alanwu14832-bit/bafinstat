@@ -116,16 +116,13 @@
   --tracking-heading: 0;
   --font-features: "cv11", "ss01", "calt";
 
-  /* Motion: one easing family for the whole site. ease-out for anything entering or responding,
-     ease-in-out for things moving across the screen, the drawer curve for sheets. Never ease-in.
-     Everything the user waits on stays under 300ms. */
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-press: 120ms;
+  /* Motion: one curve and four lengths for the whole site (lib/motion.ts has the same ones, 2026-12-25): the answer to a press or a
+     hover, something coming or going, a larger part of it, and something that opens while its neighbours make room. */
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 150ms;
   --dur-base: 200ms;
   --dur-slow: 300ms;
+  --dur-open: 480ms;
 
   --sidebar-w: 248px;
   --sidebar-w-collapsed: 72px;

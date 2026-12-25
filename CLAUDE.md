@@ -682,6 +682,29 @@ A database change needs a migration in both repos, and the user must run it in b
   device, two devices, two windows, fixes typed in 修改資料 meanwhile.
   `src/test/offlineWorker.test.ts`, `offlineCopy.test.ts`, `offlineSignIn.test.ts`, `waitingGames.test.tsx`, `scheduleEntries.test.tsx`, `waitingLine.test.tsx`;
   `tools/gamesim/offline.mjs` plays a whole day with the network cut (rerun it after changes to the worker, the sign-in or the saving). A real iPad was not tried.
+- 上下兩排不跟著跑 (2026-12-25, the user's screenshot of 即時比分 on an iPhone: the bottom tabs stood in the middle of the screen and moved with
+  the page, the top bar was gone; all three sites): iOS can go on counting a keyboard that has closed (WebKit 297779, 300523), and then
+  everything pinned to the window stands up to a keyboard's height too high. `lib/steadyBars.ts` (started in main.tsx, touch screens only)
+  reads `visualViewport` and puts the distance in `--shift` on <html> (`data-shifted`); index.css puts back the bars, sheets, toasts and the docked
+  球員快看 by it. As a field is left it moves the page a point and back, and a link pressed while typing takes the focus off the field first.
+  **A new bar pinned to the window needs its line there** (`.glass.sticky.top-0` / `.top-14`, `.fixed.inset-x-0`, `.fixed.inset-0` have one; others
+  use `var(--shift,0px)` in their own top / bottom). Tested with a pretended `visualViewport` only: the fault itself was not reproduced on an iPhone.
+- 動畫只做三件事 (2026-12-25, the user's pick of the motion proposal: 「滑鼠到哪該頁面就會放大 原本的會縮小」, 「好」 to 圖一多三個數字、停在最後一張 and 圖二 A; all three
+  sites): something **opens**, something **goes along**, plates are **hung** — and the rest stands still. Where an older entry above says that a card
+  fades or rises in, that tiles come from the side, or that a hover lifts by 2 px, this one stands. **One set** in `lib/motion.ts` (FAST .15 / BASE .2 /
+  SLOW .3 / OPEN .48 s, one curve EASE, one SPRING, SPRING_OUT without the bounce) and the same in styles/tokens.css (`--dur-*`, `--ease-out`): new
+  movement takes these; `src/test/motion.test.tsx` fails on any other length, curve or spring. Clocks of their own: 得分動畫 (`lib/scoreMotion`,
+  `components/live`), the rolling figures, the recording board's flash, 限動.
+  打開 — `PeopleTiles` (總覽): the tile under the mouse (or the keyboard) grows, the open one gives its room back, the last one stays; the open one has
+  three more numbers (`data/personMore`: good news only). One number, `--open` 0 → 1 (index.css `@property`, `.opens`), moves width, photo and words
+  together. Only where the four stand side by side; phones and iPads as before. `SeasonBoard`: a game's column opens (from a window of about 1366 px:
+  under that the shut plates would not hold two digits) to its innings, the cup and who decided it, the next game's to 「N 天後」 and `lastMeeting`; its height never changes. 跟著走 — a click on a tile grows it into the 球員 page's opening
+  (`withViewTransition(…, { from: 'tile' })` → `[data-from="tile"]` in index.css names `#p-card .lead` `player-stage` for that one move only);
+  `useRowsMove` in every `FigureTable` slides rows to their new places and runs the bars (each cell's content: Safari draws no moved rows).
+  掛上去 — the season's plates (the total adds up with them) and 投球's 三振牌, once each time the site is opened.
+  **No white tooltips on figures**: a part of a chart carries `data-say`, and `hooks/useSaid` (in `Card`, and in 球員快看's sections) writes it beside the
+  card's title while the pointer or the keyboard is on it. `title=` is left for buttons with only an icon, badges and what a rule means. Under
+  prefers-reduced-motion nothing moves: things open and change at once.
 - 美術更新 A＋B (2026-12-24, the user's pick 「A 和 B 一起做」 of the art-direction proposal; all three sites; the look stays each site's own —
   serif titles, Barlow figures, white cards, stitches, team colours): 即時比分 and 大螢幕 (A), 總覽／打擊／投球／比賽／球員 (B). **C, the
   紀錄格 (scorebook diamonds, 整季紀錄紙, 重播得分), is not built: a recorder has to confirm the marks first.** 守備, 賽前近況, 紀錄簿 and

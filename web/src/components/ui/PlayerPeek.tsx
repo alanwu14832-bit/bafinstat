@@ -8,6 +8,7 @@ import { Sheet } from './Sheet'
 import { useStats } from '../../hooks/useStats'
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useMediaQuery'
 import { useSwipeStep } from '../../hooks/useSwipeStep'
+import { useSaid } from '../../hooks/useSaid'
 import { useUiStore } from '../../store/ui'
 import { peekData, type PeekData, type PeekTab } from '../../data/peek'
 import { pctTitle, type PctRow } from '../../data/playerMetrics'
@@ -19,6 +20,7 @@ import { FieldSlices } from '../charts/FieldSlices'
 import { PlayerStage } from './PlayerArt'
 import { paSummary, type PaCell } from '../../data/playerView'
 import { cx } from '../../lib/format'
+import { BASE, EASE, FAST, SPRING } from '../../lib/motion'
 import { POSITION_LABEL, prInk, prMix, shortDate } from '../../lib/fmt'
 import { withViewTransition } from '../../lib/viewTransition'
 import { FILTER_PARAMS } from '../layout/FilterChips'
@@ -147,12 +149,18 @@ const Head = ({ children, note }: { children: ReactNode; note?: ReactNode }) => 
   </div>
 )
 
+/** A part whose pieces say what they are at its head (hooks/useSaid). */
+function Said({ title, note, gap, children }: { title: ReactNode; note?: ReactNode; gap: string; children: ReactNode }) {
+  const [said, over] = useSaid()
+  return <section className={cx('flex flex-col', gap)} {...over}><Head note={said || note}>{title}</Head>{children}</section>
+}
+
 /** 隊內百分位, the short form: the name, a track filled to the PR with the PR in a circle, the value (球員 has the full card). */
 function PctBar({ r }: { r: PctRow }) {
   const at = r.pr === null ? 0 : Math.max(0, Math.min(100, r.pr))
   const fill = r.small || r.pr === null ? 'var(--pr-mid)' : prMix(r.pr)
   return (
-    <li className="grid grid-cols-[52px_minmax(0,1fr)_46px] items-center gap-2 min-h-7" title={pctTitle(r)}>
+    <li className="grid grid-cols-[52px_minmax(0,1fr)_46px] items-center gap-2 min-h-7" data-say={pctTitle(r)}>
       {/* (a long name gives way to its code: 每局被上壘 → WHIP) */}
       <span className="text-[12px] text-ink-2 truncate">{r.name.length > 4 ? r.label : r.name}</span>
       <span className="relative h-5 flex items-center">
@@ -233,14 +241,13 @@ function PeekBody({ data, sub, photo, order, onPick, onClose, docked }: { data: 
           </ul>
         )}
         {data.recent.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <Head>近 {data.recent.length} 場</Head>
+          <Said gap="gap-2" title={<>近 {data.recent.length} 場</>}>
             {data.tab === 'batting' ? (
               <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${data.recent.length}, minmax(0, 1fr))` }}>
                 {data.recent.map((g) => {
                   const cells = g.cells ?? [], h = cells.filter((c) => c.kind === 'hit').length
                   return (
-                    <Link key={g.id} to={`/games/${encodeURIComponent(g.id)}`} aria-label={`${shortDate(g.date)} 對 ${g.opponent}：${paSummary(cells)}`} title={`對 ${g.opponent}：${paSummary(cells)}`}
+                    <Link key={g.id} to={`/games/${encodeURIComponent(g.id)}`} aria-label={`${shortDate(g.date)} 對 ${g.opponent}：${paSummary(cells)}`} data-say={`對 ${g.opponent}：${paSummary(cells)}`}
                       className="flex flex-col items-center gap-1 py-1.5 rounded-[10px] hover:bg-surface-2 h-full">
                       {cells.slice(0, 6).map((c, k) => <span key={k} aria-hidden className="w-8 h-[18px] rounded-[4px] grid place-items-center text-[11px] font-semibold leading-none" style={sq(c)}>{c.label}</span>)}
                       <span className="mt-auto pt-1 flex flex-col items-center leading-tight">
@@ -264,13 +271,12 @@ function PeekBody({ data, sub, photo, order, onPick, onClose, docked }: { data: 
                 ))}
               </ul>
             )}
-          </section>
+          </Said>
         )}
         {data.pct.length > 0 ? (
-          <section className="flex flex-col gap-1.5">
-            <Head note={`和 ${data.pctAmong} 人比・100 最佳`}>隊內百分位</Head>
+          <Said gap="gap-1.5" title="隊內百分位" note={`和 ${data.pctAmong} 人比・100 最佳`}>
             <ul className="flex flex-col">{data.pct.map((r) => <PctBar key={r.key} r={r} />)}</ul>
-          </section>
+          </Said>
         ) : data.pctNote ? (
           <section className="flex flex-col gap-1.5">
             <Head>隊內百分位</Head>
@@ -456,7 +462,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
   // (from ✕ too, not only Esc; the row is taken before the page moves on)
   const close = () => { held.current = null; const row = side && name ? rowFor(name) : null; onPick(null); keyStop(row)?.focus({ preventScroll: true }) }
   const body = data ? (
-    <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
+    <motion.div key={data.name} initial={reduced || !dir ? false : { opacity: 0.3, y: dir * 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: BASE, ease: EASE }}>
       <PeekBody data={data} sub={sub} photo={photo} order={order} onPick={step} onClose={close} docked={side} />
     </motion.div>
   ) : none ? <PeekNone name={none.name} number={none.number} sub={sub} photo={photo} tab={tab} onClose={close} /> : null
@@ -473,7 +479,7 @@ export function PlayerPeek({ tab, name, order, onPick }: PlayerPeekProps) {
       {shown && (
         <motion.aside key="peek" ref={box} tabIndex={-1} aria-label={`${shown} 的摘要`} data-testid="player-peek"
           initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28, y: startY, scale: 0.97 }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
-          transition={reduced ? { duration: 0.12 } : { type: 'spring', visualDuration: 0.28, bounce: 0.12 }}
+          transition={reduced ? { duration: FAST } : SPRING}
           className={cx('print:hidden fixed z-20 right-4 top-[72px] w-[min(380px,calc(100vw-32px))] max-h-[calc(100vh-88px-var(--bottom-nav))] overflow-y-auto rounded-[var(--radius)] bg-surface outline-none [overscroll-behavior:contain]', docked ? 'shadow-[var(--shadow-hover)]' : 'shadow-[var(--shadow-modal)] ring-1 ring-[var(--border)]')}>
           {body}
         </motion.aside>

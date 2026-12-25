@@ -11,7 +11,7 @@ import { resolve } from 'node:path'
 import { AppShell } from '../components/layout/AppShell'
 import { SectionNav } from '../components/layout/SectionNav'
 import { BottomNav } from '../components/layout/BottomNav'
-import { PageTransition, Reveal } from '../components/motion/Reveal'
+import { PageTransition } from '../components/motion/PageTransition'
 import { BattingPage } from '../pages/Batting'
 import { PlayersPage } from '../pages/Players'
 import { viewTransitionActive, withViewTransition } from '../lib/viewTransition'
@@ -74,11 +74,10 @@ describe('連續變形: a page change through the view transition', () => {
     ;(document as unknown as Doc).startViewTransition = (cb: () => Promise<void> | void) => { ran = cb(); return { finished } }
     let ready = false
     const update = vi.fn(() => { expect(viewTransitionActive()).toBe(true) })
-    withViewTransition(update, () => ready, 2000)
+    withViewTransition(update, () => ready, { wait: 2000 })
     expect(update).toHaveBeenCalledTimes(1)
     // an entrance that mounts now is carried in whole: no fade of its own
-    render(<><Reveal data-testid="r">x</Reveal><PageTransition id="/players"><span data-testid="p">y</span></PageTransition></>)
-    expect(screen.getByTestId('r').style.opacity).toBe('')
+    render(<PageTransition id="/players"><span data-testid="p">y</span></PageTransition>)
     expect(screen.getByTestId('p').parentElement!.style.opacity).toBe('1')
     let settled = false
     void Promise.resolve(ran).then(() => { settled = true })
@@ -91,8 +90,8 @@ describe('連續變形: a page change through the view transition', () => {
     expect(viewTransitionActive()).toBe(false)
     cleanup()
     // afterwards an entrance fades in as before
-    render(<Reveal data-testid="r2">x</Reveal>)
-    expect(screen.getByTestId('r2').style.opacity).toBe('0')
+    render(<PageTransition id="/players"><span data-testid="p2">x</span></PageTransition>)
+    expect(screen.getByTestId('p2').parentElement!.style.opacity).toBe('0')
   })
   it('球員快看 and the 球員 card name the same two things; 看完整球員頁 goes through the transition', async () => {
     function Where() { const l = useLocation(); return <div data-testid="where">{l.pathname}{l.search}</div> }

@@ -79,16 +79,16 @@ export function PitcherRestPage() {
         </div>
       </Card>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5 items-start">
-        <Card still title={`可以出賽（${canPitch} 人）`} flush>
+        <Card title={`可以出賽（${canPitch} 人）`} flush>
           <div className="divide-y divide-[var(--border)]">
             {board.available.length > 0 && rows(board.available)}
             {board.idle.length > 0 && <p className="px-4 py-3 text-[13px] text-ink-2">最近 {rules.windowDays} 天沒出賽：{board.idle.join('、')}（都可以出賽）</p>}
             {!canPitch && empty(board.resting.length ? '最近有出賽的投手都還在休息' : `最近 ${rules.windowDays} 天沒有投手出賽`)}
           </div>
         </Card>
-        <Card still title={`休息中（${board.resting.length} 人）`} flush>{board.resting.length ? rows(board.resting) : empty('沒有人在休息')}</Card>
+        <Card title={`休息中（${board.resting.length} 人）`} flush>{board.resting.length ? rows(board.resting) : empty('沒有人在休息')}</Card>
       </div>
-      <Card still title="規則" subtitle={rules.source}>
+      <Card title="規則" subtitle={rules.source}>
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[13px] text-ink">
           {rulesText(rules).map((l) => <li key={l}>{l}</li>)}
         </ul>
